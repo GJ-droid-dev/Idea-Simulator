@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
+from app.agents.gemini_client import extract_slots_with_gemini
 from app.models.schemas import (
+    BusinessMode,
     ChatIntakeResponse,
     ChatMessageInput,
     CurrencyCode,
@@ -63,6 +65,19 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             answers[payload.selected_question_id] = payload.selected_option_ids[0]
 
     extracted = parse_free_text_metrics(payload.message)
+    gemini_data = extract_slots_with_gemini(payload.message, answers) if payload.message.strip() else None
+    gemini_reply = None
+    if gemini_data:
+        gemini_reply = gemini_data.pop("assistant_reply", None)
+        for k, v in gemini_data.items():
+            if v is not None and k not in extracted:
+                if k == "currency" and v in ("INR", "USD"):
+                    extracted[k] = CurrencyCode(v)
+                elif k == "mode_hint" and v in ("new_idea", "running_business"):
+                    extracted[k] = BusinessMode(v)
+                else:
+                    extracted[k] = v
+
     twin, summary = build_twin_from_state(
         answers=answers,
         extracted_text=extracted,
@@ -112,7 +127,9 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
         )
         route = "ready_to_simulate"
     else:
-        if answered_count == 0:
+        if gemini_reply:
+            msg = gemini_reply
+        elif answered_count == 0:
             msg = (
                 f"I'd love to help validate your {twin.category} concept before you crunch numbers. "
                 "Let's start with a quick tap:"
