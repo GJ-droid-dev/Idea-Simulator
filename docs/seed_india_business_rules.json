@@ -1,0 +1,165 @@
+[
+  {
+    "rule_id": "IND_LOG_001",
+    "name": "Cash-on-Delivery (COD) & RTO Logistics Penalty Rule",
+    "category": "LOGISTICS_AND_RTO",
+    "target_geography": "India",
+    "target_archetypes": ["D2C", "E-Commerce"],
+    "target_categories": ["Apparel", "Footwear", "Lifestyle", "Beauty"],
+    "trigger_expression": "cod_order_percentage >= 0.30 and return_rate_percentage < 0.15",
+    "quantitative_bounds": {
+      "benchmark_cod_share_min": 0.35,
+      "benchmark_cod_share_max": 0.50,
+      "benchmark_cod_rto_min": 0.22,
+      "benchmark_cod_rto_max": 0.38,
+      "forward_shipping_inr": 70,
+      "reverse_shipping_inr": 60,
+      "cod_handling_fee_inr": 35
+    },
+    "mathematical_formula_adjustment": "rto_loss = orders * cod_pct * rto_rate * (forward_shipping + reverse_shipping + packaging_loss)",
+    "severity": "CRITICAL_CONTRADICTION",
+    "contradiction_message": "Unrealistic Return/RTO Assumption: For Indian D2C brands, COD accounts for 35%–50% of orders with a 22%–38% Return-to-Origin (RTO) rate. Assuming a flat <15% return rate masks severe reverse logistics cash drain.",
+    "iceberg_root_cause": "COD orders rejected at the doorstep generate ₹0 revenue while incurring unrecoverable two-way courier shipping fees (~₹130/order) plus damaged packaging.",
+    "recommended_experiment": "Deploy an automated WhatsApp OTP verification flow for COD orders or offer an instant 5% UPI discount at checkout to migrate COD customers to prepaid.",
+    "citation": {
+      "title": "How India Shops Online 2025",
+      "url": "https://www.bain.com/insights/how-india-shops-online-2025/",
+      "organization": "Bain & Company",
+      "publication_year": 2025,
+      "excerpt": "Return to Origin (RTO) remains one of the largest margin drains for emerging D2C brands, with COD orders seeing failure rates upwards of 25–30% compared to sub-6% for digital prepaid."
+    },
+    "is_active": true
+  },
+  {
+    "rule_id": "IND_MKT_002",
+    "name": "Quick Commerce Delivery SLA & Category Cannibalization",
+    "category": "CHANNEL_AND_QCOMMERCE",
+    "target_geography": "India",
+    "target_archetypes": ["D2C"],
+    "target_categories": ["Snacks", "Personal Care", "Impulse Beauty", "Beverages"],
+    "trigger_expression": "average_order_value < 800 and delivery_time_days > 2",
+    "quantitative_bounds": {
+      "qcommerce_market_share_metro": 0.30,
+      "cac_inflation_penalty": 0.35
+    },
+    "mathematical_formula_adjustment": "cac = cac * 1.35 if competing_directly_with_qcommerce else cac",
+    "severity": "OPERATIONAL_FRICTION",
+    "contradiction_message": "Quick Commerce Delivery Friction: In Tier 1 Indian metros, 10–15 minute delivery platforms (Blinkit, Zepto, Instamart) capture 25%–35% of low-AOV impulse categories (<₹800). Standalone D2C with 3–5 day delivery faces 35%+ CAC inflation.",
+    "iceberg_root_cause": "Urban consumers will not wait 3–5 days for everyday impulse products unless bundled, highly differentiated, or offering deep customization.",
+    "recommended_experiment": "Pivot marketing from single-SKU impulse purchases to high-AOV variety bundles (>₹1,200) or subscription replenishment to circumvent Q-Commerce competition.",
+    "citation": {
+      "title": "India E-Commerce Marketplaces, Social & Quick Commerce 2025",
+      "url": "https://merchantspring.io/resources/india-ecommerce-marketplaces-social-quick-commerce-2025",
+      "organization": "MerchantSpring",
+      "publication_year": 2025,
+      "excerpt": "Quick commerce platforms have fundamentally altered delivery expectations in top Indian metros, cannibalizing standard D2C shipping for basket sizes under ₹1,000."
+    },
+    "is_active": true
+  },
+  {
+    "rule_id": "IND_GEO_003",
+    "name": "Tier 2/3 City Price Elasticity & Unit Margin Compression",
+    "category": "PRICING_AND_ELASTICITY",
+    "target_geography": "India",
+    "target_archetypes": ["D2C", "E-Commerce"],
+    "target_categories": ["Apparel", "Footwear", "Home"],
+    "trigger_expression": "target_tier == 'Tier 2/3' and (average_order_value > 1400 or free_shipping_threshold < 500)",
+    "quantitative_bounds": {
+      "tier2_median_aov_min": 450,
+      "tier2_median_aov_max": 850,
+      "shipping_cost_pct_threshold": 0.15
+    },
+    "mathematical_formula_adjustment": "shipping_burden_pct = shipping_cost / aov",
+    "severity": "PLAUSIBILITY_WARNING",
+    "contradiction_message": "Tier 2/3 Price Elasticity Mismatch: Over 60% of new online shoppers in India are from Tier 2+ cities with median basket values of ₹500–₹800. An AOV > ₹1,400 with paid shipping leads to severe checkout abandonment.",
+    "iceberg_root_cause": "High fixed courier fees (₹70–₹90) represent over 15% of a low-ticket order, destroying unit contribution margins when free shipping is offered below ₹500.",
+    "recommended_experiment": "Test a 'Buy 2 Get Free Shipping' bundle gate at ₹899 to protect gross margin against courier shipping floors.",
+    "citation": {
+      "title": "E-Commerce Industry in India",
+      "url": "https://www.ibef.org/industry/ecommerce",
+      "organization": "IBEF",
+      "publication_year": 2024,
+      "excerpt": "Tier 2 and Tier 3 cities account for over 60% of overall online transactions, characterized by high price sensitivity, vernacular content consumption, and heavy UPI/COD utilization."
+    },
+    "is_active": true
+  },
+  {
+    "rule_id": "IND_CHL_004",
+    "name": "Marketplace Commission vs ONDC Network Parity",
+    "category": "CHANNEL_AND_QCOMMERCE",
+    "target_geography": "India",
+    "target_archetypes": ["Marketplace", "D2C"],
+    "target_categories": ["All"],
+    "trigger_expression": "primary_channel == 'Amazon/Flipkart' and marketplace_take_rate < 0.20",
+    "quantitative_bounds": {
+      "traditional_marketplace_take_rate": 0.28,
+      "ondc_take_rate": 0.08,
+      "d2c_gateway_fee": 0.02
+    },
+    "mathematical_formula_adjustment": "channel_fee = aov * 0.28 if channel == 'Marketplace' else (aov * 0.08 if channel == 'ONDC' else aov * 0.02)",
+    "severity": "CRITICAL_CONTRADICTION",
+    "contradiction_message": "Underestimated Marketplace Take-Rates: Amazon and Flipkart charge 20%–35% in all-inclusive commissions, fixed fees, and mandatory logistics. ONDC enables 5%–10% network fees.",
+    "iceberg_root_cause": "Founders calculate top-line gross sales without modeling closing fees, return penalties, and category referral percentages charged by legacy platforms.",
+    "recommended_experiment": "List parallel SKU catalog on ONDC-enabled seller apps to compare net realization against traditional marketplace seller margins.",
+    "citation": {
+      "title": "E-Commerce in India: Emerging Trends, Opportunities and Challenges",
+      "url": "https://ijsrem.com/download/e-commerce-in-india-emerging-trends-opportunities-and-challenges/fulltext.pdf",
+      "organization": "IJSERM",
+      "publication_year": 2024,
+      "excerpt": "High platform commissions on established aggregators leave early-stage sellers with compressed margins, driving adoption of open protocols and direct-to-consumer storefronts."
+    },
+    "is_active": true
+  },
+  {
+    "rule_id": "IND_FIN_005",
+    "name": "Festive Quarter Seasonality & Post-Discount Churn",
+    "category": "SEASONALITY_AND_CHURN",
+    "target_geography": "India",
+    "target_archetypes": ["D2C", "E-Commerce"],
+    "target_categories": ["All"],
+    "trigger_expression": "linear_monthly_growth == True and seasonal_variance == False",
+    "quantitative_bounds": {
+      "festive_quarter_revenue_share": 0.38,
+      "post_discount_churn_rate": 0.72
+    },
+    "mathematical_formula_adjustment": "monthly_revenue[october_november] *= 2.2; monthly_revenue[january_february] *= 0.65",
+    "severity": "PLAUSIBILITY_WARNING",
+    "contradiction_message": "Linear Revenue Projection Trap: Indian retail concentrates 30%–40% of annual sales into the 45-day festive window (Diwali/Navratri). Assuming flat linear monthly growth creates inventory stockouts in Q3 and cash crunches in Q4.",
+    "iceberg_root_cause": "Acquiring customers via heavy festive discounts yields high churn (>70% one-and-done buyers) unless followed up with personalized loyalty or replenishment programs.",
+    "recommended_experiment": "Model a 2-month cash working capital buffer in August for festival inventory pre-booking and implement store-credit cashbacks to encourage repeat purchases in January.",
+    "citation": {
+      "title": "A Look at the Current State of E-Commerce in India",
+      "url": "https://www.talon.one/blog/a-look-at-the-current-state-of-ecommerce-in-india",
+      "organization": "Talon.one",
+      "publication_year": 2024,
+      "excerpt": "Indian consumers are heavily promotion-driven, with festive sale peaks dominating annual revenue and requiring sophisticated retention mechanics to avoid steep single-purchase churn."
+    },
+    "is_active": true
+  },
+  {
+    "rule_id": "IND_REG_006",
+    "name": "FDI Inventory Model Prohibition & Consumer Protection Compliance",
+    "category": "REGULATORY_COMPLIANCE",
+    "target_geography": "India",
+    "target_archetypes": ["Marketplace", "D2C"],
+    "target_categories": ["All"],
+    "trigger_expression": "funding_type == 'Foreign FDI' and business_model == 'Inventory Multi-Brand Retail'",
+    "quantitative_bounds": {
+      "fdi_marketplace_allowed": 1.0,
+      "fdi_inventory_allowed": 0.0
+    },
+    "mathematical_formula_adjustment": "compliance_flag = 'VIOLATION' if foreign_capital and inventory_multi_brand else 'COMPLIANT'",
+    "severity": "CRITICAL_CONTRADICTION",
+    "contradiction_message": "Regulatory Statutory Boundary: Indian FDI regulations strictly prohibit foreign investment (0% FDI) in inventory-based multi-brand retail. 100% FDI is permitted only under the marketplace facilitation model.",
+    "iceberg_root_cause": "Founders planning to raise overseas venture capital must structure their corporate entity as an asset-light marketplace platform or single-brand entity to remain compliant with DPIIT guidelines.",
+    "recommended_experiment": "Consult legal counsel to structure the venture under single-brand D2C guidelines or split into separate operating (seller) and technology platform entities.",
+    "citation": {
+      "title": "India - eCommerce Regulations",
+      "url": "https://www.privacyshield.gov/ps/article?id=India-e-Commerce",
+      "organization": "US Department of Commerce / PrivacyShield",
+      "publication_year": 2024,
+      "excerpt": "Under India's consolidated FDI policy, 100% foreign direct investment is allowed under automatic route in marketplace model of e-commerce, while FDI is not permitted in inventory based model of e-commerce."
+    },
+    "is_active": true
+  }
+]

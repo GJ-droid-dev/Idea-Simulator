@@ -1,0 +1,117 @@
+"""Unit and API tests for VentureSim chat intake, mode toggle, math engine, and observations."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+# Ensure server/ is on sys.path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.main import app
+from app.models.schemas import BusinessMode, ChatMessageInput, CurrencyCode, ObservationInput
+from app.questionnaire.mapper import build_twin_from_state, parse_free_text_metrics
+from app.questionnaire.tracker import process_chat_turn
+from app.engine.calculator import compute_observation_delta, run_full_simulation
+
+client = TestClient(app)
+
+
+def test_path_a_direct_metrics_skips_questionnaire():
+    resp = process_chat_turn(
+        ChatMessageInput(
+            message="We do 20 orders/day on Shopify, $85 leggings, 25,000 visitors, $5 test ads, 22% returns"
+        )
+    )
+    assert resp.route_taken == "path_a_direct_metrics"
+    assert resp.recommended_mode == BusinessMode.RUNNING_BUSINESS
+    assert resp.ready_for_forecast is True
+    assert resp.next_card is None
+    assert resp.twin.average_order_value.nominal == 85.0
+    assert resp.twin.customer_acquisition_cost.nominal == 5.0
+    assert resp.twin.daily_packing_limit.nominal == 20.0
+
+
+def test_path_b_exploring_triggers_inline_chips_and_followups():
+    # Turn 1: vague idea -> guided chips
+    r1 = process_chat_turn(ChatMessageInput(message="Thinking of starting a pet treats brand in India"))
+    assert r1.route_taken == "path_b_guided_chips"
+    assert r1.recommended_mode == BusinessMode.NEW_IDEA
+    assert r1.twin.currency == CurrencyCode.INR
+    assert r1.next_card is not None
+
+    # Turn 2: selecting marketplace triggers marketplace follow-up
+    r2 = process_chat_turn(
+        ChatMessageInput(
+            selected_question_id="s1_business_type",
+            selected_option_ids=["marketplace"],
+            answers={"s1_stage": "just_idea", "s1_category": ["Pet"], "s1_geography": "pan_india"},
+        )
+    )
+    assert r2.next_card is not None
+    assert r2.next_card.question_id == "s1_fu_marketplace"
+    assert r2.next_card.is_follow_up is True
+
+
+def test_not_sure_yet_preserves_unknown_flag_and_uses_benchmark():
+    twin, _ = build_twin_from_state(
+        answers={"s1_stage": "just_idea", "s5_aov_range_usd": "not_sure"},
+        extracted_text={},
+    )
+    assert twin.mode == BusinessMode.NEW_IDEA
+    assert twin.average_order_value.is_unknown is True
+    assert twin.average_order_value.nominal > 0
+
+
+def test_simulation_detects_low_cac_and_packing_bottleneck():
+    extracted = parse_free_text_metrics(
+        "25,000 visitors, $85 leggings, $5 test ads, 20 orders/day"
+    )
+    twin, _ = build_twin_from_state(answers={}, extracted_text=extracted, mode_override=BusinessMode.NEW_IDEA)
+    sim = run_full_simulation(twin)
+
+    alert_ids = {a.alert_id for a in sim.reality_checks}
+    assert "CAC_TOO_LOW" in alert_ids
+    assert sim.baseline.startup_payback_months is not None or not sim.baseline.is_profitable
+    assert len(sim.sensitivity_levers) == 4
+
+
+def test_india_cod_rto_check_and_new_idea_experiment():
+    twin, _ = build_twin_from_state(
+        answers={
+            "s1_stage": "just_idea",
+            "s1_geography": "pan_india",
+            "s1_category": ["Apparel"],
+            "s2_evidence": "no_evidence",
+        },
+        extracted_text={"return_rate": 0.08},
+    )
+    sim = run_full_simulation(twin)
+    alert_ids = {a.alert_id for a in sim.reality_checks}
+    assert "IND_LOG_001" in alert_ids
+    assert "Q_UNVALIDATED_DEMAND" in alert_ids
+    assert sim.recommended_experiment.badge == "PRIORITY #1 PRE-LAUNCH VALIDATION TEST"
+
+
+def test_running_business_observation_delta_turnaround():
+    twin, _ = build_twin_from_state(
+        answers={"s1_stage": "already_selling"},
+        extracted_text={"customer_acquisition_cost": 38.0, "return_rate": 0.22, "average_order_value": 85.0},
+    )
+    obs_res = compute_observation_delta(
+        twin,
+        ObservationInput(actual_cac=36.4, actual_return_rate=0.168, note="After Sizing Quiz"),
+    )
+    assert obs_res.previous_version == "v1.0"
+    assert obs_res.new_version == "v1.1"
+    assert obs_res.summary_cards["monthly_gain"] > 0
+
+
+def test_api_observations_blocked_in_new_idea_mode():
+    res = client.post("/api/v1/twin/default", json={"mode": "new_idea", "category": "Apparel", "currency": "USD"})
+    assert res.status_code == 200
+    twin = res.json()["twin"]
+    obs_res = client.post("/api/v1/observations", json={"twin": twin, "observation": {"actual_cac": 30.0}})
+    assert obs_res.status_code == 400

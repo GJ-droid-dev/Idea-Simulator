@@ -1,0 +1,620 @@
+"""Deterministic zero-hallucination simulation, sensitivity, reality-check, and delta engine."""
+
+from __future__ import annotations
+
+import copy
+from typing import Any, Dict, List
+
+from app.engine.benchmark_sql import benchmark_service
+from app.models.schemas import (
+    BusinessDigitalTwin,
+    BusinessMode,
+    CurrencyCode,
+    ObservationDeltaRow,
+    ObservationInput,
+    ObservationResponse,
+    ProvenanceSource,
+    RealityCheckAlert,
+    ScenarioMetrics,
+    SensitivityLever,
+    SimulationResponse,
+    ValidationExperiment,
+)
+
+
+def _fmt_money(amount: float, currency: CurrencyCode) -> str:
+    symbol = "₹" if currency == CurrencyCode.INR else "$"
+    sign = "-" if amount < 0 else ""
+    abs_val = abs(amount)
+    if abs_val >= 1000:
+        return f"{sign}{symbol}{abs_val:,.0f}"
+    return f"{sign}{symbol}{abs_val:,.2f}"
+
+
+def simulate_scenario(
+    twin: BusinessDigitalTwin,
+    scenario_name: str,
+    subtitle: str,
+    visitors_override: float | None = None,
+    cvr_override: float | None = None,
+    cac_override: float | None = None,
+    return_rate_override: float | None = None,
+    aov_override: float | None = None,
+    cogs_pct_override: float | None = None,
+    packing_limit_override: float | None = None,
+    bills_override: float | None = None,
+    cost_stress_mult: float = 1.0,
+) -> ScenarioMetrics:
+    """Runs pure deterministic multiplicative P&L, capacity gate, and COD-RTO losses."""
+    visitors = visitors_override if visitors_override is not None else twin.monthly_visitors.nominal
+    cvr = cvr_override if cvr_override is not None else twin.site_conversion_rate.nominal
+    cac = (cac_override if cac_override is not None else twin.customer_acquisition_cost.nominal) * cost_stress_mult
+    return_rate = return_rate_override if return_rate_override is not None else twin.return_rate.nominal
+    aov = aov_override if aov_override is not None else twin.average_order_value.nominal
+    cogs_pct = (cogs_pct_override if cogs_pct_override is not None else twin.cogs_percentage.nominal) * (
+        1.0 + (cost_stress_mult - 1.0) * 0.25
+    )
+    daily_pack = packing_limit_override if packing_limit_override is not None else twin.daily_packing_limit.nominal
+    bills = bills_override if bills_override is not None else twin.fixed_monthly_bills.nominal
+
+    # 1. Information Flow -> Demand
+    orders_placed = visitors * cvr
+
+    # 2. Material Flow -> Packing Cap Gate
+    packing_cap_monthly = max(1, int(round(daily_pack * 30)))
+    orders_shipped = min(orders_placed, packing_cap_monthly)
+    unfulfilled_orders = max(0.0, orders_placed - packing_cap_monthly)
+    bottleneck_hit = orders_placed > packing_cap_monthly
+
+    # 3. Payment Split (Prepaid vs COD) & Returns / RTO
+    cod_ratio = twin.cod_ratio
+    prepaid_orders = orders_shipped * (1.0 - cod_ratio)
+    cod_orders = orders_shipped * cod_ratio
+
+    # Return rate applies to prepaid; COD experiences higher RTO rate (at least return_rate)
+    effective_cod_rto = max(return_rate, twin.cod_rto_rate) if cod_ratio > 0 else 0.0
+    returned_prepaid = prepaid_orders * return_rate
+    rto_cod_orders = cod_orders * effective_cod_rto
+
+    total_lost_orders = returned_prepaid + rto_cod_orders
+    successful_orders = max(0.0, orders_shipped - total_lost_orders)
+
+    gross_sales = orders_shipped * aov
+    money_lost_to_returns = total_lost_orders * aov
+    card_and_platform_fees = gross_sales * (twin.payment_gateway_fee_pct + twin.marketplace_take_rate_pct)
+    actual_sales_kept = gross_sales - money_lost_to_returns - card_and_platform_fees
+
+    # 4. Expenses
+    ad_spend = orders_placed * cac
+    wasted_ad_spend = unfulfilled_orders * cac
+    product_costs = orders_shipped * (aov * cogs_pct)
+    forward_shipping_total = orders_shipped * twin.forward_shipping_cost * cost_stress_mult
+    return_handling_total = returned_prepaid * twin.reverse_shipping_cost * cost_stress_mult
+    cod_rto_loss_total = (
+        rto_cod_orders * (twin.forward_shipping_cost + twin.reverse_shipping_cost) * cost_stress_mult
+        + cod_orders * twin.cod_handling_fee
+    )
+
+    total_monthly_expenses = (
+        ad_spend
+        + product_costs
+        + forward_shipping_total
+        + return_handling_total
+        + cod_rto_loss_total
+        + bills
+    )
+
+    net_monthly_profit = actual_sales_kept - total_monthly_expenses
+    profit_per_order = net_monthly_profit / orders_shipped if orders_shipped > 0 else 0.0
+
+    # Unit contribution excluding fixed bills & unfulfilled ad waste
+    unit_rev_kept = actual_sales_kept / orders_shipped if orders_shipped > 0 else 0.0
+    variable_cost_per_order = (
+        (product_costs + forward_shipping_total + return_handling_total + cod_rto_loss_total + (orders_shipped * cac))
+        / orders_shipped
+        if orders_shipped > 0
+        else 0.0
+    )
+    unit_contribution = unit_rev_kept - variable_cost_per_order
+    breakeven_orders = int(round(bills / unit_contribution)) if unit_contribution > 0 else -1
+
+    # Startup payback & runway
+    startup_total = twin.startup_costs.total if twin.mode == BusinessMode.NEW_IDEA else 0.0
+    available_cash = max(0.0, twin.starting_cash - startup_total)
+    startup_payback_months = (
+        round(startup_total / net_monthly_profit, 1)
+        if (twin.mode == BusinessMode.NEW_IDEA and net_monthly_profit > 0 and startup_total > 0)
+        else None
+    )
+    cash_runway_months = (
+        round(available_cash / abs(net_monthly_profit), 1)
+        if net_monthly_profit < 0
+        else 999.0
+    )
+
+    return ScenarioMetrics(
+        scenario_name=scenario_name,
+        subtitle=subtitle,
+        visitors=int(round(visitors)),
+        orders_placed=int(round(orders_placed)),
+        packing_cap_monthly=packing_cap_monthly,
+        orders_shipped=int(round(orders_shipped)),
+        unfulfilled_orders=int(round(unfulfilled_orders)),
+        wasted_ad_spend=round(wasted_ad_spend, 2),
+        gross_sales=round(gross_sales, 2),
+        money_lost_to_returns=round(money_lost_to_returns, 2),
+        card_and_platform_fees=round(card_and_platform_fees, 2),
+        actual_sales_kept=round(actual_sales_kept, 2),
+        ad_spend=round(ad_spend, 2),
+        product_costs=round(product_costs, 2),
+        forward_shipping_total=round(forward_shipping_total, 2),
+        return_handling_total=round(return_handling_total, 2),
+        cod_rto_loss_total=round(cod_rto_loss_total, 2),
+        monthly_bills=round(bills, 2),
+        total_monthly_expenses=round(total_monthly_expenses, 2),
+        net_monthly_profit=round(net_monthly_profit, 2),
+        profit_per_order=round(profit_per_order, 2),
+        breakeven_orders=breakeven_orders,
+        startup_payback_months=startup_payback_months,
+        cash_runway_months=cash_runway_months,
+        bottleneck_hit=bottleneck_hit,
+        is_profitable=net_monthly_profit > 0,
+    )
+
+
+def compute_sensitivity_levers(twin: BusinessDigitalTwin, base: ScenarioMetrics) -> List[SensitivityLever]:
+    """Computes +10% improvement impact across the 4 primary e-commerce profit levers."""
+    curr = twin.currency
+    levers_raw = []
+
+    # 1. Cut Returns by 10% relative (e.g. 22% -> 19.8% or 10% absolute improvement)
+    # Using relative 20% or 10-point improvement? Let's use 20% relative reduction in return rate for clear differentiation,
+    # or 10% improvement across all 4 levers so comparisons are apples-to-apples!
+    ret_new = max(0.02, twin.return_rate.nominal * 0.80)  # 20% relative reduction in returns (e.g. 22% -> 17.6%)
+    s_ret = simulate_scenario(twin, "ret", "", return_rate_override=ret_new)
+    levers_raw.append(
+        SensitivityLever(
+            id="return_rate",
+            label="Cut Returns by 20%",
+            description="Saves return shipping & keeps inventory sellable",
+            extra_monthly_cash=round(max(0.0, s_ret.net_monthly_profit - base.net_monthly_profit), 2),
+            profit_boost_pct=0.0,
+            current_value_display=f"{twin.return_rate.nominal * 100:.1f}%",
+            improved_value_display=f"{ret_new * 100:.1f}%",
+        )
+    )
+
+    # 2. Lower Ad Cost (CAC) by 10%
+    cac_new = twin.customer_acquisition_cost.nominal * 0.90
+    s_cac = simulate_scenario(twin, "cac", "", cac_override=cac_new)
+    levers_raw.append(
+        SensitivityLever(
+            id="cac",
+            label="Lower Ad Costs by 10%",
+            description="Better ad creative & lower cost per click",
+            extra_monthly_cash=round(max(0.0, s_cac.net_monthly_profit - base.net_monthly_profit), 2),
+            profit_boost_pct=0.0,
+            current_value_display=_fmt_money(twin.customer_acquisition_cost.nominal, curr),
+            improved_value_display=_fmt_money(cac_new, curr),
+        )
+    )
+
+    # 3. Improve Conversion Rate by +10%
+    cvr_new = twin.site_conversion_rate.nominal * 1.10
+    s_cvr = simulate_scenario(twin, "cvr", "", cvr_override=cvr_new)
+    levers_raw.append(
+        SensitivityLever(
+            id="cvr",
+            label="Get More Visitors to Buy (+10%)",
+            description="Clearer product pages & faster checkout",
+            extra_monthly_cash=round(max(0.0, s_cvr.net_monthly_profit - base.net_monthly_profit), 2),
+            profit_boost_pct=0.0,
+            current_value_display=f"{twin.site_conversion_rate.nominal * 100:.2f}%",
+            improved_value_display=f"{cvr_new * 100:.2f}%",
+        )
+    )
+
+    # 4. Increase Average Order Size (AOV) by +10%
+    aov_new = twin.average_order_value.nominal * 1.10
+    s_aov = simulate_scenario(twin, "aov", "", aov_override=aov_new)
+    levers_raw.append(
+        SensitivityLever(
+            id="aov",
+            label="Increase Order Size by 10%",
+            description="Product bundles & checkout upsells",
+            extra_monthly_cash=round(max(0.0, s_aov.net_monthly_profit - base.net_monthly_profit), 2),
+            profit_boost_pct=0.0,
+            current_value_display=_fmt_money(twin.average_order_value.nominal, curr),
+            improved_value_display=_fmt_money(aov_new, curr),
+        )
+    )
+
+    levers_raw.sort(key=lambda x: x.extra_monthly_cash, reverse=True)
+    top_cash = levers_raw[0].extra_monthly_cash if levers_raw and levers_raw[0].extra_monthly_cash > 0 else 1.0
+    for lv in levers_raw:
+        lv.profit_boost_pct = round((lv.extra_monthly_cash / top_cash) * 100.0, 1)
+    return levers_raw
+
+
+def build_reality_checks(
+    twin: BusinessDigitalTwin, bench: Dict[str, Any], baseline: ScenarioMetrics
+) -> List[RealityCheckAlert]:
+    """Generates benchmark sanity checks, packing bottleneck warnings, and questionnaire risk flags."""
+    alerts: List[RealityCheckAlert] = []
+    curr = twin.currency
+
+    # 1. CAC vs Benchmark
+    bench_cac = bench["customer_acquisition_cost"]
+    if twin.customer_acquisition_cost.nominal < bench_cac * 0.55:
+        alerts.append(
+            RealityCheckAlert(
+                alert_id="CAC_TOO_LOW",
+                severity="CRITICAL_CONTRADICTION",
+                title="Your Ad Cost Looks Too Low",
+                message=(
+                    f"You entered {_fmt_money(twin.customer_acquisition_cost.nominal, curr)} to get a customer, "
+                    f"but real {twin.category.lower()} stores pay {_fmt_money(bench_cac, curr)} on average "
+                    f"(typically {_fmt_money(bench['cac_min'], curr)}–{_fmt_money(bench['cac_max'], curr)})."
+                ),
+                your_value=_fmt_money(twin.customer_acquisition_cost.nominal, curr),
+                market_average=_fmt_money(bench_cac, curr),
+                recommended_action_label=f"Use Real Market Average ({_fmt_money(bench_cac, curr)})",
+                suggested_field="customer_acquisition_cost",
+                suggested_value=bench_cac,
+                citation=bench.get("sample_size"),
+            )
+        )
+
+    # 2. Return Rate vs Benchmark (and India COD/RTO)
+    bench_ret = bench["return_rate"]
+    if twin.cod_ratio >= 0.30 and twin.return_rate.nominal < 0.15:
+        alerts.append(
+            RealityCheckAlert(
+                alert_id="IND_LOG_001",
+                severity="CRITICAL_CONTRADICTION",
+                title="COD Return-to-Origin (RTO) Risk Ignored",
+                message=(
+                    f"With {int(twin.cod_ratio * 100)}% Cash-on-Delivery orders in India, "
+                    "Bain 2025 benchmarks show 22%–38% COD RTO cancellations—not under 15%."
+                ),
+                your_value=f"{twin.return_rate.nominal * 100:.1f}%",
+                market_average=f"{bench_ret * 100:.1f}% + 28% COD RTO",
+                recommended_action_label=f"Use Category Average ({bench_ret * 100:.1f}%)",
+                suggested_field="return_rate",
+                suggested_value=bench_ret,
+                citation="Bain & Company: How India Shops Online 2025",
+            )
+        )
+    elif twin.return_rate.nominal < bench_ret * 0.65:
+        alerts.append(
+            RealityCheckAlert(
+                alert_id="RETURN_RATE_OPTIMISTIC",
+                severity="PLAUSIBILITY_WARNING",
+                title="Return Rate May Be Optimistic",
+                message=(
+                    f"Your return rate ({twin.return_rate.nominal * 100:.1f}%) is well below the "
+                    f"{twin.category} market average of {bench_ret * 100:.1f}%."
+                ),
+                your_value=f"{twin.return_rate.nominal * 100:.1f}%",
+                market_average=f"{bench_ret * 100:.1f}%",
+                recommended_action_label=f"Use Market Average ({bench_ret * 100:.1f}%)",
+                suggested_field="return_rate",
+                suggested_value=bench_ret,
+                citation=bench.get("sample_size"),
+            )
+        )
+
+    # 3. Packing Cap Bottleneck
+    if baseline.bottleneck_hit:
+        alerts.append(
+            RealityCheckAlert(
+                alert_id="PACKING_CAP_BOTTLENECK",
+                severity="OPERATIONAL_FRICTION",
+                title="Warehouse Packing Limit Reached",
+                message=(
+                    f"Demand is {baseline.orders_placed} orders/mo, but your team can only pack "
+                    f"{baseline.packing_cap_monthly} boxes/mo. Spending on ads past capacity wastes "
+                    f"{_fmt_money(baseline.wasted_ad_spend, curr)}/mo."
+                ),
+                your_value=f"{baseline.packing_cap_monthly} boxes/mo",
+                market_average=f"{baseline.orders_placed} demand",
+                recommended_action_label=f"Scale Packing Cap to {max(30, int(baseline.orders_placed / 28))}/day",
+                suggested_field="daily_packing_limit",
+                suggested_value=float(max(30, int(baseline.orders_placed / 28))),
+            )
+        )
+
+    # 4. Qualitative risk flags from Dynamic Questionnaire
+    for flag in twin.qualitative_risk_flags:
+        if flag == "UNVALIDATED_DEMAND":
+            alerts.append(
+                RealityCheckAlert(
+                    alert_id="Q_UNVALIDATED_DEMAND",
+                    severity="PLAUSIBILITY_WARNING",
+                    title="Market Demand Not Yet Validated",
+                    message="You indicated no customer interviews or pre-orders yet. Validate willingness-to-pay before buying bulk inventory.",
+                )
+            )
+        elif flag == "PRICE_ONLY_MOAT":
+            alerts.append(
+                RealityCheckAlert(
+                    alert_id="Q_PRICE_ONLY",
+                    severity="PLAUSIBILITY_WARNING",
+                    title="Price-Only Differentiation Risk",
+                    message="Competing solely on lower price compresses gross margins when paid ad costs rise.",
+                )
+            )
+        elif flag == "QCOMMERCE_SLA_THREAT":
+            alerts.append(
+                RealityCheckAlert(
+                    alert_id="IND_MKT_002",
+                    severity="OPERATIONAL_FRICTION",
+                    title="Quick Commerce 10-Min Delivery Friction",
+                    message="Low-AOV impulse items in Indian metros face 25%–35% cannibalization from Blinkit/Zepto unless bundled.",
+                    citation="MerchantSpring 2025 India E-Commerce Report",
+                )
+            )
+        elif flag == "MARKETPLACE_TAKE_RATE":
+            alerts.append(
+                RealityCheckAlert(
+                    alert_id="IND_CHL_004",
+                    severity="INFO",
+                    title="Marketplace Commission Factored In",
+                    message="25% Amazon/Flipkart take-rate is included in fees. Consider ONDC (8%) or Own Website (2.9%) to protect margin.",
+                    citation="IBEF / IJSERM E-Commerce Report",
+                )
+            )
+
+    if not alerts:
+        alerts.append(
+            RealityCheckAlert(
+                alert_id="ALL_ALIGNED",
+                severity="INFO",
+                title="Assumptions Align With 2024–2025 Benchmarks",
+                message=f"Your numbers sit within normal {twin.category} ranges ({bench.get('sample_size')}).",
+            )
+        )
+
+    return alerts
+
+
+def build_experiments(
+    twin: BusinessDigitalTwin, levers: List[SensitivityLever], baseline: ScenarioMetrics
+) -> tuple[ValidationExperiment, List[ValidationExperiment]]:
+    """Builds prioritized validation experiments adapted to New Idea vs. Running Business."""
+    curr = twin.currency
+    is_new = twin.mode == BusinessMode.NEW_IDEA
+    top_lever = levers[0]
+
+    # Pre-launch prioritizes validating unverified demand or top risk before spending capital
+    if is_new:
+        if "UNVALIDATED_DEMAND" in twin.qualitative_risk_flags:
+            primary = ValidationExperiment(
+                priority=1,
+                title="Run a Pre-Order / Landing Page Smoke Test",
+                badge="PRIORITY #1 PRE-LAUNCH VALIDATION TEST",
+                assumption_tested="Will target customers actually pay your planned price before you buy inventory?",
+                method="Launch a 1-page product site with a ₹199/$10 refundable pre-order or Waitlist + $50/₹3,000 targeted ad test.",
+                test_cost=50.0 if curr == CurrencyCode.USD else 3000.0,
+                expected_monthly_savings=round(twin.startup_costs.initial_inventory, 2),
+                pass_fail_threshold="≥ 2.0% checkout intent & CAC within 1.2x market average",
+                time_to_payback="7 Days (Before Inventory Spend)",
+            )
+        elif twin.cod_ratio >= 0.30:
+            primary = ValidationExperiment(
+                priority=1,
+                title="Test WhatsApp OTP + 5% UPI Prepaid Incentive",
+                badge="PRIORITY #1 PRE-LAUNCH VALIDATION TEST",
+                assumption_tested="Can you keep COD RTO cancellations below 15% at launch?",
+                method="Configure WhatsApp order confirmation & instant 5% UPI discount on your checkout prototype for the first 50 orders.",
+                test_cost=25.0 if curr == CurrencyCode.USD else 1500.0,
+                expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
+                pass_fail_threshold="≥ 65% prepaid share or RTO ≤ 14%",
+                time_to_payback="First 50 Orders",
+            )
+        else:
+            primary = ValidationExperiment(
+                priority=1,
+                title="Validate Unit Margin with a Small Batch + Sizing Quiz",
+                badge="PRIORITY #1 PRE-LAUNCH VALIDATION TEST",
+                assumption_tested=f"Can you hold {top_lever.label.lower()} ({top_lever.improved_value_display}) from Day 1?",
+                method="Pre-sell a micro-batch of 50 units with an embedded 3-question fit/preference quiz before scaling ad spend.",
+                test_cost=99.0 if curr == CurrencyCode.USD else 2500.0,
+                expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
+                pass_fail_threshold=f"{top_lever.label} target hit: {top_lever.improved_value_display}",
+                time_to_payback="14 Days",
+            )
+    else:
+        # Running Business -> Quick Win turnaround test
+        if top_lever.id == "return_rate":
+            primary = ValidationExperiment(
+                priority=1,
+                title="Add a Sizing & Fit Quiz",
+                badge="QUICK WIN · RECOMMENDED TEST",
+                assumption_tested=f"Can a pre-purchase sizing quiz drop returns from {top_lever.current_value_display} to {top_lever.improved_value_display}?",
+                method="Embed a 3-question sizing recommendation widget on your Shopify product pages for the next 200 orders.",
+                test_cost=99.0 if curr == CurrencyCode.USD else 2999.0,
+                expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
+                pass_fail_threshold=f"Return rate ≤ {top_lever.improved_value_display} across 200 units",
+                time_to_payback="18 Hours After Launch",
+            )
+        else:
+            primary = ValidationExperiment(
+                priority=1,
+                title=f"2-Week Sprint: {top_lever.label}",
+                badge="QUICK WIN · RECOMMENDED TEST",
+                assumption_tested=f"Can you move {top_lever.label.lower()} from {top_lever.current_value_display} to {top_lever.improved_value_display}?",
+                method=f"Run a controlled 14-day A/B test focused on: {top_lever.description}.",
+                test_cost=150.0 if curr == CurrencyCode.USD else 5000.0,
+                expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
+                pass_fail_threshold=f"Metric reaches {top_lever.improved_value_display}",
+                time_to_payback="5 Days",
+            )
+
+    secondary = [
+        ValidationExperiment(
+            priority=2,
+            title="UGC Ad Creative Refresh to Lower CAC",
+            badge="PAID ACQUISITION",
+            assumption_tested="Can 4 creator-style videos reduce ad cost per customer by 10–15%?",
+            method="Test 4 short-form UGC hooks with a capped daily test budget.",
+            test_cost=250.0 if curr == CurrencyCode.USD else 8000.0,
+            expected_monthly_savings=round(levers[1].extra_monthly_cash if len(levers) > 1 else 1200.0, 2),
+            pass_fail_threshold="Blended CAC drops ≥ 10% over 7 days",
+            time_to_payback="7 Days",
+        )
+    ]
+    return primary, secondary
+
+
+def run_full_simulation(twin: BusinessDigitalTwin) -> SimulationResponse:
+    """Executes all 3 scenarios, reality checks, sensitivity levers, and mode-aware experiments."""
+    bench = benchmark_service.get_benchmarks(twin.category, twin.currency.value)
+
+    baseline_label = "Your Launch Plan" if twin.mode == BusinessMode.NEW_IDEA else "Your Current Store"
+    baseline_sub = "Your estimated assumptions" if twin.mode == BusinessMode.NEW_IDEA else "Your last 30-day numbers"
+
+    baseline = simulate_scenario(twin, baseline_label, baseline_sub)
+
+    market_average = simulate_scenario(
+        twin,
+        "Real Market Average",
+        bench.get("sample_size", "2024-2025 Market Benchmarks"),
+        visitors_override=float(bench["monthly_visitors"]),
+        cvr_override=float(bench["site_conversion_rate"]),
+        cac_override=float(bench["customer_acquisition_cost"]),
+        return_rate_override=float(bench["return_rate"]),
+        aov_override=float(bench["average_order_value"]),
+        cogs_pct_override=float(bench["cogs_percentage"]),
+        packing_limit_override=float(bench["daily_packing_limit"]),
+        bills_override=float(bench["fixed_monthly_bills"]),
+    )
+
+    stressed = simulate_scenario(
+        twin,
+        "If Costs Rise 20%",
+        "Higher ad & return costs (+20%)",
+        return_rate_override=min(0.65, twin.return_rate.nominal * 1.20),
+        cost_stress_mult=1.20,
+    )
+
+    reality_checks = build_reality_checks(twin, bench, baseline)
+    levers = compute_sensitivity_levers(twin, baseline)
+    primary_exp, secondary_exps = build_experiments(twin, levers, baseline)
+
+    top = levers[0]
+    second = levers[1] if len(levers) > 1 else levers[0]
+    mult = round(top.extra_monthly_cash / second.extra_monthly_cash, 2) if second.extra_monthly_cash > 0 else 1.5
+    curr = twin.currency
+    headline = f"{top.label} saves +{_fmt_money(top.extra_monthly_cash, curr)}/mo — {mult}x more effective than {second.label.lower()}."
+
+    return SimulationResponse(
+        twin=twin,
+        baseline=baseline,
+        market_average=market_average,
+        stressed=stressed,
+        reality_checks=reality_checks,
+        sensitivity_levers=levers,
+        recommended_experiment=primary_exp,
+        secondary_experiments=secondary_exps,
+        headline_takeaway=headline,
+        impact_multiplier=mult,
+    )
+
+
+def compute_observation_delta(twin: BusinessDigitalTwin, obs: ObservationInput) -> ObservationResponse:
+    """Applies real-world 30-day / 14-day observations for Running Business turnaround tracking."""
+    prev_version = twin.version
+    before_sim = run_full_simulation(twin)
+    before = before_sim.baseline
+
+    updated_twin = copy.deepcopy(twin)
+    try:
+        v_num = float(prev_version.lstrip("v"))
+        updated_twin.version = f"v{v_num + 0.1:.1f}"
+    except ValueError:
+        updated_twin.version = "v1.1"
+
+    if obs.actual_visitors is not None:
+        updated_twin.monthly_visitors.nominal = float(obs.actual_visitors)
+        updated_twin.monthly_visitors.provenance = ProvenanceSource.ACTUAL_30D
+    if obs.actual_cac is not None:
+        updated_twin.customer_acquisition_cost.nominal = float(obs.actual_cac)
+        updated_twin.customer_acquisition_cost.provenance = ProvenanceSource.ACTUAL_30D
+    if obs.actual_return_rate is not None:
+        updated_twin.return_rate.nominal = float(obs.actual_return_rate)
+        updated_twin.return_rate.provenance = ProvenanceSource.ACTUAL_30D
+    if obs.actual_aov is not None:
+        updated_twin.average_order_value.nominal = float(obs.actual_aov)
+        updated_twin.average_order_value.provenance = ProvenanceSource.ACTUAL_30D
+    if obs.actual_fixed_bills is not None:
+        updated_twin.fixed_monthly_bills.nominal = float(obs.actual_fixed_bills)
+        updated_twin.fixed_monthly_bills.provenance = ProvenanceSource.ACTUAL_30D
+
+    after_sim = run_full_simulation(updated_twin)
+    after = after_sim.baseline
+    curr = updated_twin.currency
+
+    ret_orders_before = int(round(before.orders_shipped * twin.return_rate.nominal))
+    ret_orders_after = int(round(after.orders_shipped * updated_twin.return_rate.nominal))
+    ret_order_diff = ret_orders_after - ret_orders_before
+    profit_diff = after.net_monthly_profit - before.net_monthly_profit
+
+    delta_rows = [
+        ObservationDeltaRow(
+            metric="Returned Orders",
+            original_forecast=f"{ret_orders_before} orders",
+            actual_results=f"{ret_orders_after} orders",
+            difference=f"{ret_order_diff:+d} orders",
+            monthly_savings=_fmt_money(before.money_lost_to_returns - after.money_lost_to_returns, curr) + "/mo",
+            status="better" if ret_order_diff < 0 else ("worse" if ret_order_diff > 0 else "neutral"),
+            why_it_happened=obs.note or "Updated store return rate from live data.",
+        ),
+        ObservationDeltaRow(
+            metric="Return Shipping Costs",
+            original_forecast=_fmt_money(before.return_handling_total, curr),
+            actual_results=_fmt_money(after.return_handling_total, curr),
+            difference=_fmt_money(after.return_handling_total - before.return_handling_total, curr),
+            monthly_savings=_fmt_money(before.return_handling_total - after.return_handling_total, curr) + "/mo",
+            status="better" if after.return_handling_total < before.return_handling_total else "neutral",
+            why_it_happened="Fewer return labels and less warehouse sorting.",
+        ),
+        ObservationDeltaRow(
+            metric="Monthly Ad Spend",
+            original_forecast=_fmt_money(before.ad_spend, curr),
+            actual_results=_fmt_money(after.ad_spend, curr),
+            difference=_fmt_money(after.ad_spend - before.ad_spend, curr),
+            monthly_savings=_fmt_money(before.ad_spend - after.ad_spend, curr) + "/mo",
+            status="better" if after.ad_spend < before.ad_spend else ("worse" if after.ad_spend > before.ad_spend else "neutral"),
+            why_it_happened="Live ad cost per customer synced from store data.",
+        ),
+        ObservationDeltaRow(
+            metric="Monthly Cash Left Over",
+            original_forecast=_fmt_money(before.net_monthly_profit, curr),
+            actual_results=_fmt_money(after.net_monthly_profit, curr),
+            difference=_fmt_money(profit_diff, curr),
+            monthly_savings=_fmt_money(profit_diff, curr) + "/mo",
+            status="better" if profit_diff > 0 else ("worse" if profit_diff < 0 else "neutral"),
+            why_it_happened="Net impact on cash runway and store profitability.",
+        ),
+    ]
+
+    summary_cards = {
+        "cac_before": twin.customer_acquisition_cost.nominal,
+        "cac_after": updated_twin.customer_acquisition_cost.nominal,
+        "return_before_pct": round(twin.return_rate.nominal * 100, 1),
+        "return_after_pct": round(updated_twin.return_rate.nominal * 100, 1),
+        "profit_before": before.net_monthly_profit,
+        "profit_after": after.net_monthly_profit,
+        "monthly_gain": round(profit_diff, 2),
+        "runway_before": before.cash_runway_months,
+        "runway_after": after.cash_runway_months,
+    }
+
+    return ObservationResponse(
+        previous_version=prev_version,
+        new_version=updated_twin.version,
+        updated_simulation=after_sim,
+        delta_rows=delta_rows,
+        summary_cards=summary_cards,
+    )

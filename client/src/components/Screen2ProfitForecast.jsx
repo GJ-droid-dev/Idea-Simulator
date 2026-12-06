@@ -1,0 +1,248 @@
+import React from 'react';
+import { AlertTriangle, ArrowRight } from 'lucide-react';
+import { fmtMoney } from '../api';
+
+export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToIdea }) {
+  const { twin, baseline, market_average, stressed } = simData;
+  const curr = twin.currency;
+  const isNew = twin.mode === 'new_idea';
+
+  const scenarios = [baseline, market_average, stressed];
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <span className="pill pill-blue" style={{ marginBottom: 6 }}>
+            Screen 02 // Profit Forecast · {isNew ? 'Pre-Launch Projection' : '30-Day Store Forecast'}
+          </span>
+          <h1 className="page-title">{twin.venture_name}</h1>
+        </div>
+        <div className="mono" style={{ fontSize: 13 }}>
+          STARTING CASH: <strong>{fmtMoney(twin.starting_cash, curr)}</strong>
+        </div>
+      </div>
+
+      {/* Top 3 KPI Summary Cards */}
+      <div className="grid-3" style={{ marginBottom: 20 }}>
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="section-label" style={{ margin: 0 }}>
+              {isNew ? 'Projected Monthly Profit / Loss' : 'Monthly Profit / Loss'}
+            </span>
+            <span className={`pill ${market_average.is_profitable ? 'pill-green' : 'pill-red'}`}>
+              {market_average.is_profitable ? 'Profitable' : 'Cash Burn'}
+            </span>
+          </div>
+          <div
+            className={`tnum ${market_average.net_monthly_profit >= 0 ? 'text-green' : 'text-red'}`}
+            style={{ fontSize: 28, fontWeight: 700, margin: '8px 0 4px 0' }}
+          >
+            {fmtMoney(market_average.net_monthly_profit, curr)} <span style={{ fontSize: 13, fontWeight: 500 }}>/ mo</span>
+          </div>
+          <div className="text-muted" style={{ fontSize: 12 }}>
+            Your Plan: <strong>{fmtMoney(baseline.net_monthly_profit, curr)}/mo</strong>
+          </div>
+        </div>
+
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="section-label" style={{ margin: 0 }}>
+              {isNew ? 'Breakeven & Startup Payback' : 'Profit Per Order'}
+            </span>
+            <span className="pill pill-blue">{isNew ? 'Launch Target' : 'Net Cash / Order'}</span>
+          </div>
+          {isNew ? (
+            <>
+              <div className="tnum" style={{ fontSize: 26, fontWeight: 700, margin: '8px 0 4px 0' }}>
+                {baseline.breakeven_orders > 0 ? `${baseline.breakeven_orders} orders/mo` : 'Negative Unit Margin'}
+              </div>
+              <div className="text-muted" style={{ fontSize: 12 }}>
+                Startup Payback:{' '}
+                <strong>
+                  {baseline.startup_payback_months ? `${baseline.startup_payback_months} months` : 'Not profitable yet'}
+                </strong>
+              </div>
+            </>
+          ) : (
+            <>
+              <div
+                className={`tnum ${market_average.profit_per_order >= 0 ? 'text-green' : 'text-red'}`}
+                style={{ fontSize: 28, fontWeight: 700, margin: '8px 0 4px 0' }}
+              >
+                {fmtMoney(market_average.profit_per_order, curr)}
+              </div>
+              <div className="text-muted" style={{ fontSize: 12 }}>
+                After ads, COGS, shipping &amp; returns
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span className="section-label" style={{ margin: 0 }}>
+              {isNew ? 'Pre-Launch Cash Runway' : 'Cash Runway'}
+            </span>
+            <span className={`pill ${market_average.cash_runway_months < 6 ? 'pill-red' : 'pill-green'}`}>
+              {market_average.cash_runway_months >= 999 ? 'Self-Funded' : `${market_average.cash_runway_months} mos`}
+            </span>
+          </div>
+          <div className="tnum" style={{ fontSize: 28, fontWeight: 700, margin: '8px 0 4px 0' }}>
+            {market_average.cash_runway_months >= 999 ? 'Infinite' : `${market_average.cash_runway_months} Months`}
+          </div>
+          <div className="text-muted" style={{ fontSize: 12 }}>
+            {isNew ? 'After deducting upfront startup costs' : 'At current market average burn rate'}
+          </div>
+        </div>
+      </div>
+
+      {/* 3 Operational Flows */}
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div className="section-label">How Your Store Flows</div>
+        <div className="grid-3">
+          <div className="card-muted">
+            <div className="section-label">1. Website Visitors</div>
+            <div className="tnum" style={{ fontSize: 22, fontWeight: 700 }}>
+              {baseline.visitors.toLocaleString()} clicks
+            </div>
+            <div className="text-muted" style={{ fontSize: 12 }}>
+              Orders Placed: {baseline.orders_placed.toLocaleString()}
+            </div>
+          </div>
+
+          <div className="card-muted">
+            <div className="section-label">2. Boxes Packed (Limit: {baseline.packing_cap_monthly}/mo)</div>
+            <div className={`tnum ${baseline.bottleneck_hit ? 'text-red' : ''}`} style={{ fontSize: 22, fontWeight: 700 }}>
+              {baseline.orders_shipped.toLocaleString()} boxes/mo
+            </div>
+            <div className="text-muted" style={{ fontSize: 12 }}>
+              {baseline.bottleneck_hit
+                ? `${baseline.unfulfilled_orders} orders can't ship`
+                : 'Within warehouse capacity'}
+            </div>
+          </div>
+
+          <div className="card-muted">
+            <div className="section-label">3. {isNew ? 'Projected Cash Left Over' : 'Cash Left Over'}</div>
+            <div
+              className={`tnum ${baseline.net_monthly_profit >= 0 ? 'text-green' : 'text-red'}`}
+              style={{ fontSize: 22, fontWeight: 700 }}
+            >
+              {fmtMoney(baseline.net_monthly_profit, curr)} / mo
+            </div>
+            <div className="text-muted" style={{ fontSize: 12 }}>
+              Sales Kept: {fmtMoney(baseline.actual_sales_kept, curr)}/mo
+            </div>
+          </div>
+        </div>
+
+        {baseline.bottleneck_hit && (
+          <div
+            style={{
+              marginTop: 14,
+              padding: '10px 14px',
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
+              borderRadius: 6,
+              color: '#991b1b',
+              fontSize: 13,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <AlertTriangle size={16} />
+            <span>
+              <strong>Warehouse Packing Limit Reached:</strong> Your team can only pack {baseline.packing_cap_monthly}{' '}
+              boxes/mo. Spending more on ads wastes <strong>{fmtMoney(baseline.wasted_ad_spend, curr)}/mo</strong> on
+              orders you can&apos;t ship.
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* 3-Scenario Comparison Table */}
+      <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 20 }}>
+        <div style={{ padding: '16px 20px', borderBottom: '1px solid #dfe4ec' }}>
+          <div style={{ fontWeight: 700, fontSize: 15 }}>3-Scenario Comparison</div>
+          <div className="text-muted" style={{ fontSize: 12 }}>
+            Side-by-side look at your plan, real market averages, and what happens if costs rise 20%.
+          </div>
+        </div>
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Line Item / Business Metric</th>
+              {scenarios.map((s) => (
+                <th key={s.scenario_name}>
+                  <div>{s.scenario_name}</div>
+                  <div style={{ fontWeight: 400, fontSize: 10 }}>{s.subtitle}</div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="tnum">
+            <tr>
+              <td>Ad Clicks / Visitors</td>
+              {scenarios.map((s) => <td key={s.scenario_name}>{s.visitors.toLocaleString()}</td>)}
+            </tr>
+            <tr>
+              <td>Orders Placed</td>
+              {scenarios.map((s) => <td key={s.scenario_name}>{s.orders_placed.toLocaleString()}</td>)}
+            </tr>
+            <tr>
+              <td>Orders Shipped (Cap: {baseline.packing_cap_monthly})</td>
+              {scenarios.map((s) => (
+                <td key={s.scenario_name} className={s.bottleneck_hit ? 'text-red' : ''}>
+                  {s.orders_shipped.toLocaleString()} {s.bottleneck_hit ? '(CAP HIT)' : ''}
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <td>Total Sales</td>
+              {scenarios.map((s) => <td key={s.scenario_name}>{fmtMoney(s.gross_sales, curr)}</td>)}
+            </tr>
+            <tr>
+              <td>Money Lost to Returns &amp; RTO</td>
+              {scenarios.map((s) => <td key={s.scenario_name} className="text-red">-{fmtMoney(s.money_lost_to_returns, curr)}</td>)}
+            </tr>
+            <tr>
+              <td>Actual Sales Kept</td>
+              {scenarios.map((s) => <td key={s.scenario_name}><strong>{fmtMoney(s.actual_sales_kept, curr)}</strong></td>)}
+            </tr>
+            <tr>
+              <td>Ad Spend</td>
+              {scenarios.map((s) => <td key={s.scenario_name}>{fmtMoney(s.ad_spend, curr)}</td>)}
+            </tr>
+            <tr>
+              <td>Product Costs + Shipping + Bills</td>
+              {scenarios.map((s) => (
+                <td key={s.scenario_name}>
+                  {fmtMoney(s.total_monthly_expenses - s.ad_spend, curr)}
+                </td>
+              ))}
+            </tr>
+            <tr className="highlight-row">
+              <td>NET MONTHLY PROFIT</td>
+              {scenarios.map((s) => (
+                <td key={s.scenario_name} style={{ color: s.net_monthly_profit >= 0 ? '#34d399' : '#fca5a5' }}>
+                  {fmtMoney(s.net_monthly_profit, curr)}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+        <button type="button" className="btn-secondary" onClick={onBackToIdea}>
+          &lt; Edit Business Idea
+        </button>
+        <button type="button" className="btn-primary" onClick={onGoToLeaks}>
+          See Where Cash Is Going <ArrowRight size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}

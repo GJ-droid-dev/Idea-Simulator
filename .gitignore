@@ -1,0 +1,23 @@
+# Dependencies & environments
+node_modules/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Build & test artifacts
+client/dist/
+server/static/
+.pytest_cache/
+.coverage
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,242 @@
+"""Core Pydantic schemas for VentureSim Digital Twin, Questionnaire, and Simulations."""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Any, Dict, List, Literal, Optional
+from pydantic import BaseModel, Field
+
+
+class BusinessMode(str, Enum):
+    NEW_IDEA = "new_idea"
+    RUNNING_BUSINESS = "running_business"
+
+
+class CurrencyCode(str, Enum):
+    INR = "INR"
+    USD = "USD"
+
+
+class ProvenanceSource(str, Enum):
+    FOUNDER_ESTIMATE = "FOUNDER_ESTIMATE"
+    BENCHMARK_AVG = "BENCHMARK_AVG"
+    ACTUAL_30D = "ACTUAL_30D"
+    IMPORTED_CSV = "IMPORTED_CSV"
+    UNKNOWN = "UNKNOWN"
+
+
+class ParameterValue(BaseModel):
+    nominal: float
+    min_val: float
+    max_val: float
+    provenance: ProvenanceSource = ProvenanceSource.BENCHMARK_AVG
+    source_note: str = "2024-2025 Industry Benchmark"
+    is_unknown: bool = False
+
+
+class StartupCosts(BaseModel):
+    initial_inventory: float = Field(default=1500.0, ge=0)
+    store_and_tech_setup: float = Field(default=350.0, ge=0)
+    creative_and_samples: float = Field(default=400.0, ge=0)
+    launch_marketing_test: float = Field(default=500.0, ge=0)
+
+    @property
+    def total(self) -> float:
+        return (
+            self.initial_inventory
+            + self.store_and_tech_setup
+            + self.creative_and_samples
+            + self.launch_marketing_test
+        )
+
+
+class BusinessDigitalTwin(BaseModel):
+    """Unified Business Digital Twin state across New Idea and Running Business modes."""
+
+    venture_name: str = "Untitled D2C Store"
+    idea_summary: str = ""
+    mode: BusinessMode = BusinessMode.NEW_IDEA
+    currency: CurrencyCode = CurrencyCode.USD
+    geography: str = "Global"
+    category: str = "Apparel"
+    business_type: str = "Direct online selling of products"
+    primary_channel: str = "Own website"
+
+    # Information Flow (Marketing & Funnel)
+    monthly_visitors: ParameterValue
+    site_conversion_rate: ParameterValue  # decimal e.g. 0.022 = 2.2%
+    customer_acquisition_cost: ParameterValue  # per new customer
+
+    # Material Flow (Logistics & Capacity)
+    daily_packing_limit: ParameterValue  # orders/day
+    staff_count: int = Field(default=2, ge=1)
+
+    # Cash Flow (Pricing, Costs & Returns)
+    average_order_value: ParameterValue
+    cogs_percentage: ParameterValue  # decimal e.g. 0.35 = 35%
+    return_rate: ParameterValue  # decimal e.g. 0.22 = 22%
+    forward_shipping_cost: float = Field(default=6.5, ge=0)
+    reverse_shipping_cost: float = Field(default=6.5, ge=0)
+    fixed_monthly_bills: ParameterValue
+    payment_gateway_fee_pct: float = Field(default=0.029, ge=0, le=0.5)
+    marketplace_take_rate_pct: float = Field(default=0.0, ge=0, le=0.6)
+
+    # Payment & India RTO Mechanics
+    cod_ratio: float = Field(default=0.0, ge=0, le=1.0)
+    cod_rto_rate: float = Field(default=0.28, ge=0, le=1.0)
+    cod_handling_fee: float = Field(default=0.0, ge=0)
+
+    # Capital & Startup
+    starting_cash: float = Field(default=30000.0, ge=0)
+    startup_costs: StartupCosts = Field(default_factory=StartupCosts)
+
+    # Qualitative flags gathered from Dynamic Questionnaire
+    qualitative_risk_flags: List[str] = Field(default_factory=list)
+    questionnaire_answers: Dict[str, Any] = Field(default_factory=dict)
+    version: str = "v1.0"
+
+
+class RealityCheckAlert(BaseModel):
+    alert_id: str
+    severity: Literal["CRITICAL_CONTRADICTION", "OPERATIONAL_FRICTION", "PLAUSIBILITY_WARNING", "INFO"]
+    title: str
+    message: str
+    your_value: Optional[str] = None
+    market_average: Optional[str] = None
+    recommended_action_label: Optional[str] = None
+    suggested_field: Optional[str] = None
+    suggested_value: Optional[float] = None
+    citation: Optional[str] = None
+
+
+class ScenarioMetrics(BaseModel):
+    scenario_name: str
+    subtitle: str
+    visitors: int
+    orders_placed: int
+    packing_cap_monthly: int
+    orders_shipped: int
+    unfulfilled_orders: int
+    wasted_ad_spend: float
+    gross_sales: float
+    money_lost_to_returns: float
+    card_and_platform_fees: float
+    actual_sales_kept: float
+    ad_spend: float
+    product_costs: float
+    forward_shipping_total: float
+    return_handling_total: float
+    cod_rto_loss_total: float
+    monthly_bills: float
+    total_monthly_expenses: float
+    net_monthly_profit: float
+    profit_per_order: float
+    breakeven_orders: int
+    startup_payback_months: Optional[float] = None
+    cash_runway_months: float
+    bottleneck_hit: bool
+    is_profitable: bool
+
+
+class SensitivityLever(BaseModel):
+    id: str
+    label: str
+    description: str
+    extra_monthly_cash: float
+    profit_boost_pct: float
+    current_value_display: str
+    improved_value_display: str
+
+
+class ValidationExperiment(BaseModel):
+    priority: int
+    title: str
+    badge: str
+    assumption_tested: str
+    method: str
+    test_cost: float
+    expected_monthly_savings: float
+    pass_fail_threshold: str
+    time_to_payback: str
+
+
+class ObservationDeltaRow(BaseModel):
+    metric: str
+    original_forecast: str
+    actual_results: str
+    difference: str
+    monthly_savings: str
+    status: Literal["better", "worse", "neutral"]
+    why_it_happened: str
+
+
+class SimulationResponse(BaseModel):
+    twin: BusinessDigitalTwin
+    baseline: ScenarioMetrics
+    market_average: ScenarioMetrics
+    stressed: ScenarioMetrics
+    reality_checks: List[RealityCheckAlert]
+    sensitivity_levers: List[SensitivityLever]
+    recommended_experiment: ValidationExperiment
+    secondary_experiments: List[ValidationExperiment] = Field(default_factory=list)
+    headline_takeaway: str
+    impact_multiplier: float
+
+
+class ObservationInput(BaseModel):
+    actual_orders_shipped: Optional[int] = None
+    actual_visitors: Optional[int] = None
+    actual_cac: Optional[float] = None
+    actual_return_rate: Optional[float] = None
+    actual_aov: Optional[float] = None
+    actual_fixed_bills: Optional[float] = None
+    note: str = "After Sizing Quiz / 14-day store sync"
+
+
+class ObservationResponse(BaseModel):
+    previous_version: str
+    new_version: str
+    updated_simulation: SimulationResponse
+    delta_rows: List[ObservationDeltaRow]
+    summary_cards: Dict[str, Any]
+
+
+# --- Chat-First Dynamic Questionnaire Schemas ---
+
+class OptionItem(BaseModel):
+    id: str
+    label: str
+    description: Optional[str] = None
+    is_not_sure: bool = False
+
+
+class InteractivePromptCard(BaseModel):
+    question_id: str
+    stage: int
+    stage_title: str
+    prompt: str
+    selection_type: Literal["single_choice", "multi_choice", "range_pills"]
+    options: List[OptionItem]
+    is_follow_up: bool = False
+    parent_question_id: Optional[str] = None
+
+
+class ChatMessageInput(BaseModel):
+    message: str = ""
+    selected_question_id: Optional[str] = None
+    selected_option_ids: List[str] = Field(default_factory=list)
+    answers: Dict[str, Any] = Field(default_factory=dict)
+    current_twin: Optional[BusinessDigitalTwin] = None
+    mode_override: Optional[BusinessMode] = None
+
+
+class ChatIntakeResponse(BaseModel):
+    assistant_message: str
+    route_taken: Literal["path_a_direct_metrics", "path_b_guided_chips", "ready_to_simulate"]
+    recommended_mode: BusinessMode
+    extracted_slots_summary: List[str]
+    next_card: Optional[InteractivePromptCard] = None
+    answers: Dict[str, Any]
+    twin: BusinessDigitalTwin
+    progress_pct: int
+    ready_for_forecast: bool

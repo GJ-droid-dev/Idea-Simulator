@@ -1,0 +1,275 @@
+"""Maps natural-language metrics & Dynamic Questionnaire answers into a BusinessDigitalTwin."""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Dict, List, Tuple
+
+from app.engine.benchmark_sql import benchmark_service
+from app.models.schemas import (
+    BusinessDigitalTwin,
+    BusinessMode,
+    CurrencyCode,
+    ParameterValue,
+    ProvenanceSource,
+    StartupCosts,
+)
+
+
+def parse_free_text_metrics(text: str) -> Dict[str, Any]:
+    """Deterministic NLP/regex extractor for concrete numbers and domain cues in user messages."""
+    t = (text or "").lower()
+    extracted: Dict[str, Any] = {}
+
+    # Currency & geography hints
+    if any(k in t for k in ["₹", "inr", "rs.", "rs ", "rupee", "india", "lakh", "crore", "blinkit", "zepto", "flipkart", "ondc", "cod"]):
+        extracted["currency"] = CurrencyCode.INR
+        extracted["geography"] = "Pan-India"
+    elif "$" in t or "usd" in t or "us " in t:
+        extracted["currency"] = CurrencyCode.USD
+
+    # Category hints
+    if any(k in t for k in ["activewear", "legging", "apparel", "fashion", "clothing", "shirt", "shoe", "footwear"]):
+        extracted["category"] = "Apparel"
+    elif any(k in t for k in ["beauty", "skincare", "serum", "cosmetic", "hair"]):
+        extracted["category"] = "Beauty"
+    elif any(k in t for k in ["coffee", "snack", "food", "pet treat", "treats", "grocery", "tea", "beverage"]):
+        extracted["category"] = "Food"
+    elif any(k in t for k in ["gadget", "electronic", "tech", "earbud", "watch"]):
+        extracted["category"] = "Electronics"
+    elif any(k in t for k in ["furniture", "ergonomic", "decor", "home"]):
+        extracted["category"] = "Home"
+
+    # Stage / Mode hints (Path A live store signals)
+    live_signals = ["we do ", "currently doing", "last 30 days", "shopify store", "our store", "already selling", "monthly sales", "orders/day", "orders a day"]
+    if any(k in t for k in live_signals):
+        extracted["mode_hint"] = BusinessMode.RUNNING_BUSINESS
+
+    # Numeric regex extractions
+    # Visitors: e.g. "25,000 visitors" or "25k visitors"
+    vis_m = re.search(r"(\d[\d,]*\.?\d*)\s*(k)?\s*(?:monthly\s*)?(?:store\s*)?visitors", t)
+    if vis_m:
+        val = float(vis_m.group(1).replace(",", ""))
+        if vis_m.group(2) == "k":
+            val *= 1000
+        extracted["monthly_visitors"] = val
+
+    # Packing limit / orders per day: e.g. "20 orders/day" or "20 boxes/day"
+    pack_m = re.search(r"(\d[\d,]*)\s*(?:orders|boxes|units)\s*(?:/|per|a)\s*day", t)
+    if pack_m:
+        extracted["daily_packing_limit"] = float(pack_m.group(1).replace(",", ""))
+
+    # AOV: e.g. "$85 leggings", "$85 aov", "₹1500 aov", "price point is $85"
+    aov_m = re.search(r"(?:aov|order\s*(?:size|value)|price(?:\s*point)?(?:\s*is)?)\s*(?:of\s*)?[$₹]?\s*(\d[\d,]*\.?\d*)", t)
+    if not aov_m:
+        aov_m = re.search(r"[$₹]\s*(\d[\d,]*\.?\d*)\s*(?:legging|product|order|aov|set|unit|pack)", t)
+    if aov_m:
+        extracted["average_order_value"] = float(aov_m.group(1).replace(",", ""))
+
+    # CAC: e.g. "$5 test ads", "$38 cac", "ad cost $38"
+    cac_m = re.search(r"(?:cac|ad\s*cost(?:\s*per\s*customer)?)\s*(?:of\s*)?[$₹]?\s*(\d[\d,]*\.?\d*)", t)
+    if not cac_m:
+        cac_m = re.search(r"[$₹]\s*(\d[\d,]*\.?\d*)\s*(?:test\s*ads?|cac|per\s*customer)", t)
+    if cac_m:
+        extracted["customer_acquisition_cost"] = float(cac_m.group(1).replace(",", ""))
+
+    # Return rate: e.g. "22% returns" or "22% return rate"
+    ret_m = re.search(r"(\d+\.?\d*)\s*%\s*(?:return|returns|rto)", t)
+    if ret_m:
+        extracted["return_rate"] = float(ret_m.group(1)) / 100.0
+
+    # Starting cash: e.g. "starting with $45,000" or "$30k cash"
+    cash_m = re.search(r"(?:starting\s*(?:with|cash)|capital|budget)\s*(?:of\s*)?[$₹]?\s*(\d[\d,]*\.?\d*)\s*(k)?", t)
+    if cash_m:
+        val = float(cash_m.group(1).replace(",", ""))
+        if cash_m.group(2) == "k":
+            val *= 1000
+        extracted["starting_cash"] = val
+
+    return extracted
+
+
+def build_twin_from_state(
+    answers: Dict[str, Any],
+    extracted_text: Dict[str, Any],
+    base_twin: BusinessDigitalTwin | None = None,
+    mode_override: BusinessMode | None = None,
+) -> Tuple[BusinessDigitalTwin, List[str]]:
+    """Constructs or updates a BusinessDigitalTwin using questionnaire answers, extracted text, and DuckDB benchmarks."""
+    # Determine mode
+    stage_ans = answers.get("s1_stage")
+    if mode_override is not None:
+        mode = mode_override
+    elif stage_ans in ("already_selling", "existing_expanding"):
+        mode = BusinessMode.RUNNING_BUSINESS
+    elif extracted_text.get("mode_hint") == BusinessMode.RUNNING_BUSINESS and not stage_ans:
+        mode = BusinessMode.RUNNING_BUSINESS
+    elif base_twin is not None:
+        mode = base_twin.mode
+    else:
+        mode = BusinessMode.NEW_IDEA
+
+    # Determine geography & currency
+    geo_ans = answers.get("s1_geography")
+    if geo_ans in ("local_india", "multi_city_india", "pan_india"):
+        currency = CurrencyCode.INR
+        geography = "India"
+    elif geo_ans in ("international", "global"):
+        currency = CurrencyCode.USD
+        geography = "Global"
+    elif "currency" in extracted_text:
+        currency = extracted_text["currency"]
+        geography = extracted_text.get("geography", "India" if currency == CurrencyCode.INR else "Global")
+    elif base_twin is not None:
+        currency = base_twin.currency
+        geography = base_twin.geography
+    else:
+        currency = CurrencyCode.USD
+        geography = "Global"
+
+    # Determine category
+    cat_ans = answers.get("s1_category")
+    if isinstance(cat_ans, list) and cat_ans and cat_ans[0] != "Other":
+        category = cat_ans[0]
+    elif isinstance(cat_ans, str) and cat_ans != "Other":
+        category = cat_ans
+    elif "category" in extracted_text:
+        category = extracted_text["category"]
+    elif base_twin is not None:
+        category = base_twin.category
+    else:
+        category = "Apparel"
+
+    bench = benchmark_service.get_benchmarks(category, currency.value)
+    prov_default = ProvenanceSource.ACTUAL_30D if mode == BusinessMode.RUNNING_BUSINESS else ProvenanceSource.BENCHMARK_AVG
+
+    def _param(key: str, default_val: float, note: str = "2024-2025 Market Benchmark") -> ParameterValue:
+        if key in extracted_text:
+            v = float(extracted_text[key])
+            return ParameterValue(
+                nominal=v,
+                min_val=round(v * 0.75, 2),
+                max_val=round(v * 1.25, 2),
+                provenance=ProvenanceSource.ACTUAL_30D if mode == BusinessMode.RUNNING_BUSINESS else ProvenanceSource.FOUNDER_ESTIMATE,
+                source_note="Extracted from your description",
+                is_unknown=False,
+            )
+        if base_twin is not None:
+            existing: ParameterValue = getattr(base_twin, key)
+            if existing.provenance in (ProvenanceSource.FOUNDER_ESTIMATE, ProvenanceSource.ACTUAL_30D, ProvenanceSource.IMPORTED_CSV):
+                return existing
+        return ParameterValue(
+            nominal=float(default_val),
+            min_val=round(float(default_val) * 0.7, 2),
+            max_val=round(float(default_val) * 1.3, 2),
+            provenance=prov_default,
+            source_note=note,
+            is_unknown=False,
+        )
+
+    visitors = _param("monthly_visitors", bench["monthly_visitors"], bench["sample_size"])
+    cvr = _param("site_conversion_rate", bench["site_conversion_cost"] if "site_conversion_cost" in bench else bench["site_conversion_rate"], bench["sample_size"])
+    cac = _param("customer_acquisition_cost", bench["customer_acquisition_cost"], bench["sample_size"])
+    packing = _param("daily_packing_limit", bench["daily_packing_limit"], bench["sample_size"])
+    aov = _param("average_order_value", bench["average_order_value"], bench["sample_size"])
+    cogs = _param("cogs_percentage", bench["cogs_percentage"], bench["sample_size"])
+    ret_rate = _param("return_rate", bench["return_rate"], bench["sample_size"])
+    bills = _param("fixed_monthly_bills", bench["fixed_monthly_bills"], bench["sample_size"])
+
+    # Apply Stage 5 AOV range if chosen and not overridden by explicit number
+    aov_range = answers.get("s5_aov_range_inr") or answers.get("s5_aov_range_usd")
+    if aov_range and "average_order_value" not in extracted_text:
+        aov_map = {
+            "under_500": 400.0, "500_1000": 750.0, "1000_2500": 1650.0, "2500_5000": 3500.0, "above_5000": 6500.0,
+            "under_30": 24.0, "30_60": 45.0, "60_100": 80.0, "100_200": 140.0, "above_200": 240.0,
+        }
+        if aov_range == "not_sure":
+            aov.is_unknown = True
+            aov.provenance = ProvenanceSource.UNKNOWN
+            aov.source_note = "Not sure yet — anchored to 2024-25 industry avg"
+        elif aov_range in aov_map:
+            v = aov_map[aov_range]
+            aov = ParameterValue(nominal=v, min_val=v * 0.75, max_val=v * 1.25, provenance=ProvenanceSource.FOUNDER_ESTIMATE, source_note="Selected AOV range")
+
+    # Apply Stage 5 Margin range -> COGS %
+    margin_range = answers.get("s5_margin_range")
+    if margin_range:
+        margin_to_cogs = {"under_20": 0.85, "20_35": 0.72, "35_55": 0.55, "55_75": 0.35, "above_75": 0.20}
+        if margin_range == "not_sure":
+            cogs.is_unknown = True
+            cogs.provenance = ProvenanceSource.UNKNOWN
+            cogs.source_note = "Not sure yet — anchored to 2024-25 industry avg"
+        elif margin_range in margin_to_cogs:
+            c = margin_to_cogs[margin_range]
+            cogs = ParameterValue(nominal=c, min_val=max(0.05, c - 0.1), max_val=min(0.95, c + 0.1), provenance=ProvenanceSource.FOUNDER_ESTIMATE, source_note="Derived from selected gross margin")
+
+    # Channel take rate & COD setup
+    channel = answers.get("s1_channel", "own_website")
+    mkt_fee = 0.25 if channel == "existing_platforms" else (0.08 if channel == "omnichannel" else 0.0)
+    cod_ratio = 0.40 if geography == "India" else 0.0
+    cod_fee = 35.0 if geography == "India" else 0.0
+
+    # Qualitative risk flags
+    risk_flags: List[str] = []
+    if answers.get("s2_evidence") in ("no_evidence", "personal_exp") or answers.get("s3_customer_understanding") == "no_interaction":
+        risk_flags.append("UNVALIDATED_DEMAND")
+    if answers.get("s4_differentiation") == "lower_price":
+        risk_flags.append("PRICE_ONLY_MOAT")
+    if geography == "India" and category in ("Food", "Beauty") and aov.nominal < 800:
+        risk_flags.append("QCOMMERCE_SLA_THREAT")
+    if channel == "existing_platforms":
+        risk_flags.append("MARKETPLACE_TAKE_RATE")
+
+    startup_costs = (
+        StartupCosts(initial_inventory=65000, store_and_tech_setup=15000, creative_and_samples=18000, launch_marketing_test=22000)
+        if currency == CurrencyCode.INR
+        else StartupCosts(initial_inventory=1500, store_and_tech_setup=350, creative_and_samples=400, launch_marketing_test=500)
+    )
+
+    default_cash = 500000.0 if currency == CurrencyCode.INR else 30000.0
+    starting_cash = float(extracted_text.get("starting_cash", base_twin.starting_cash if base_twin else default_cash))
+
+    twin = BusinessDigitalTwin(
+        venture_name=base_twin.venture_name if base_twin else f"{category} {'Launch Plan' if mode == BusinessMode.NEW_IDEA else 'Store'}",
+        idea_summary=base_twin.idea_summary if base_twin else "",
+        mode=mode,
+        currency=currency,
+        geography=geography,
+        category=category,
+        business_type=str(answers.get("s1_business_type", "Direct online selling of products")),
+        primary_channel=str(channel),
+        monthly_visitors=visitors,
+        site_conversion_rate=cvr,
+        customer_acquisition_cost=cac,
+        daily_packing_limit=packing,
+        average_order_value=aov,
+        cogs_percentage=cogs,
+        return_rate=ret_rate,
+        forward_shipping_cost=float(bench["forward_shipping_cost"]),
+        reverse_shipping_cost=float(bench["reverse_shipping_cost"]),
+        fixed_monthly_bills=bills,
+        marketplace_take_rate_pct=mkt_fee,
+        cod_ratio=cod_ratio,
+        cod_rto_rate=0.28 if geography == "India" else 0.15,
+        cod_handling_fee=cod_fee,
+        starting_cash=starting_cash,
+        startup_costs=startup_costs,
+        qualitative_risk_flags=risk_flags,
+        questionnaire_answers=answers,
+        version=base_twin.version if base_twin else "v1.0",
+    )
+
+    summary = []
+    if mode == BusinessMode.RUNNING_BUSINESS:
+        summary.append("Mode: Existing Store (30-Day Actuals)")
+    else:
+        summary.append("Mode: New Idea / Pre-Launch (2024–25 Benchmarks)")
+    summary.append(f"Category: {category} ({currency.value})")
+    if "average_order_value" in extracted_text:
+        summary.append(f"AOV: {aov.nominal:g}")
+    if "customer_acquisition_cost" in extracted_text:
+        summary.append(f"CAC: {cac.nominal:g}")
+    if "daily_packing_limit" in extracted_text:
+        summary.append(f"Packing Cap: {int(packing.nominal)}/day")
+
+    return twin, summary

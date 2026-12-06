@@ -1,0 +1,63 @@
+VentureSim Product Requirements Foundation
+Version 2.0 | 13 October 2026 | Working foundation
+Why this document exists
+This document gives the product, business, design and engineering teams a shared starting point for VentureSim. It describes the product intent and boundaries. The team should use it to create the detailed requirements document and then the solution design document and develop the final product. It is not intended to specify screens, data schemas, algorithms or technology choices.
+Product idea
+VentureSim helps a founder or business owner understand whether a business can work, what conditions make it work, what could go wrong, and what should be tested before more time or money is invested.
+The user describes a new idea or an existing business. VentureSim builds a structured understanding of the business, uses relevant evidence where available, tests different scenarios, explains the results, recommends practical improvements, and learns when the user later provides actual information. The user remains responsible for decisions.
+Product purposes - feasibility, planning, simulation, validation
+Full business as product – Considering financial, operational aspects and generating the full business simulations
+
+Primary users
+1.	Aspiring entrepreneurs evaluating an idea before committing money.
+2.	Startup founders testing assumptions and comparing business choices.
+3.	Existing business owners evaluating pricing, capacity, staffing, expansion or operating changes.
+4.	Consultants, corporate teams and investors may use the same core capability in later or tailored workflows.
+Experience the product must provide
+1.	The user explains the business through guided questions or conversation.
+2.	VentureSim creates an initial business model and gathers useful evidence in parallel.
+3.	The user reviews the system's understanding, corrects it and chooses whether to use the evidence.
+4.	The user runs and compares scenarios based on different assumptions.
+5.	VentureSim explains expected outcomes, uncertainty, risks, opportunities and the conditions for viability.
+6.	VentureSim recommends improvements and identifies the assumptions that should be validated first.
+7.	The user provides actual observations; VentureSim updates the model, re-runs the analysis and preserves the history (Retain assumptions, sources, scenarios, simulations, decisions, observations, changes and verdicts)
+8.	Ask what materially affects the outcome
+9.	Founder can see research
+10.	Confidence and Provenance - Visible and configurable; value, range, confidence, source and last updated
+11.	Contradictions - Actively detect contradictions and ask for clarification
+12.	Recommendation priority - Rank risks, opportunities, uncertainties and recommended actions
+13.	Causal explanation- Explain important recommendations through cause and effect
+14.	Capture the business model, customers, pricing, demand, costs, operations, resources, constraints and known observations. Unknown information must remain visible rather than being silently treated as fact.
+
+Business Digital Twin and knowledge relationships
+Maintain a continuously living/learning, versioned representation of the business. It must connect assumptions, evidence, business variables, dependencies, scenarios, decisions, recommendations, observations and results. These knowledge relationships must support traceability, explanations and understanding the effect of a change. The design team will decide how this is implemented.
+Evidence and research
+Use relevant market and business evidence where available. Show its source, age, applicability and uncertainty. The user can accept, reject, correct or ignore evidence and can continue when reliable evidence is unavailable.
+Initial model and research should execute in parallel; combine; identify gaps; ask material questions
+Model sanity checks - Check market size, share, population, demand/capacity, staffing, CAC, pricing and funding
+
+Simulation and scenarios
+Test how the business behaves when important assumptions change. Support system-generated and user-created scenarios, comparisons between founder assumptions and evidence, and deeper operational modelling when it materially changes the decision.
+Results recommendations and learning
+Explain the conditions under which the business appears viable, including expected results, ranges, confidence, drivers, risks and bottlenecks. Recommend improvements within the original business concept and suggest what to validate next. Accept actual observations, update the model with user control and show what changed.
+Combined executive view: verdict, outcomes, drivers, insight, uncertainty, experiment
+Competitive positioning - Model competitive landscape, pricing, positioning and differentiation
+
+Product principles and boundaries
+1.	Founder assumptions, external evidence and system estimates remain clearly distinguishable.
+2.	Important results and recommendations must be explainable and traceable to their basis.
+3.	Uncertainty and missing information must be visible; the product must not create false precision.
+4.	VentureSim supports decisions but does not guarantee outcomes, replace professional advice or make the final decision.
+5.	The MVP recommends experiments but does not manage their execution, tasks, campaigns or budgets.
+6.	Initial learning uses manual input and CSV or Excel imports; operational integrations can follow later.
+7.	VentureSim decides when to expand financial → operational → full business depth
+8.	Core sensitivity analysis identifies important outcome-driving variables
+
+What the team must produce next
+•	Detailed requirements document: user journeys, functional requirements, business rules, data needs, acceptance criteria, quality targets, edge cases and agreed MVP limits.
+•	Design document: product flows, experience design, system architecture, knowledge model, data and service design, simulation approach, security, operations and delivery decisions.
+Definition of success
+A user can complete the full loop from describing a business to receiving an understandable analysis, choosing what to validate, submitting an actual observation and seeing an updated result. The result should reveal at least one useful insight the user would not have reached easily alone, while remaining clear about uncertainty and the evidence behind it.
+The product should provide - unexpected insight, hidden opportunity, hidden risk, better pricing, operational bottleneck, proactively search cross-domain relationships and second-order effects
+Expected outcomes are success/failure with ranges, confidence
+Analytical risk classification based on evidence; founder retains decision
