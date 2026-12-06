@@ -11,6 +11,7 @@ export default function App() {
   const [simData, setSimData] = useState(null);
   const [answers, setAnswers] = useState({});
   const [showSliders, setShowSliders] = useState(false); // Collapsed by default until chat supplies context
+  const [isForecastUnlocked, setIsForecastUnlocked] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
@@ -76,6 +77,9 @@ export default function App() {
 
   function handleIntakeUpdate(chatRes) {
     setAnswers(chatRes.answers);
+    if (chatRes.route_taken === 'path_a_direct_metrics' || chatRes.ready_for_forecast) {
+      setIsForecastUnlocked(true);
+    }
     refreshSim(chatRes.twin);
   }
 
@@ -105,6 +109,7 @@ export default function App() {
         mode={simData.twin.mode}
         currency={simData.twin.currency}
         onToggleCurrency={handleToggleCurrency}
+        isForecastUnlocked={isForecastUnlocked}
       />
 
       <main className="page-container">
@@ -114,6 +119,8 @@ export default function App() {
             answers={answers}
             showSliders={showSliders}
             setShowSliders={setShowSliders}
+            isForecastUnlocked={isForecastUnlocked}
+            onUnlockNumbers={() => setIsForecastUnlocked(true)}
             onModeChange={handleModeChange}
             onParamChange={handleParamChange}
             onStartupCostChange={handleStartupCostChange}

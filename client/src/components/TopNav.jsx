@@ -1,4 +1,5 @@
 import React from 'react';
+import { Lock } from 'lucide-react';
 
 const TABS = [
   { id: 'idea', label: 'Business Idea' },
@@ -7,7 +8,14 @@ const TABS = [
   { id: 'fix', label: 'What to Fix' },
 ];
 
-export default function TopNav({ activeTab, setActiveTab, mode, currency, onToggleCurrency }) {
+export default function TopNav({
+  activeTab,
+  setActiveTab,
+  mode,
+  currency,
+  onToggleCurrency,
+  isForecastUnlocked,
+}) {
   return (
     <header className="top-nav">
       <div className="top-nav-inner">
@@ -18,16 +26,24 @@ export default function TopNav({ activeTab, setActiveTab, mode, currency, onTogg
         </div>
 
         <nav className="nav-tabs" aria-label="Primary sections">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              className={`nav-tab ${activeTab === t.id ? 'active' : ''}`}
-              onClick={() => setActiveTab(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
+          {TABS.map((t) => {
+            const locked = t.id !== 'idea' && !isForecastUnlocked;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                disabled={locked}
+                title={locked ? 'Complete the quick chat or click Add Numbers to unlock' : t.label}
+                className={`nav-tab ${activeTab === t.id ? 'active' : ''}`}
+                onClick={() => !locked && setActiveTab(t.id)}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                  {locked && <Lock size={11} />}
+                  {t.label}
+                </span>
+              </button>
+            );
+          })}
         </nav>
 
         <div className="nav-right">

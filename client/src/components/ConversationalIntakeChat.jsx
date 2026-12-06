@@ -14,6 +14,8 @@ export default function ConversationalIntakeChat({
   onIntakeUpdate,
   showSliders,
   setShowSliders,
+  isForecastUnlocked,
+  onUnlockNumbers,
   onGoToForecast,
 }) {
   const [input, setInput] = useState('');
@@ -103,16 +105,7 @@ export default function ConversationalIntakeChat({
             Guided Idea Discovery (Chat + Clickable Options)
           </span>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <button
-            type="button"
-            className="btn-secondary"
-            style={{ padding: '6px 12px', fontSize: 12 }}
-            onClick={() => setShowSliders(!showSliders)}
-          >
-            {showSliders ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            {showSliders ? 'Hide Technical Numbers' : 'Skip to Numbers / Show Sliders'}
-          </button>
+        {isForecastUnlocked && (
           <button
             type="button"
             className="btn-primary"
@@ -121,7 +114,7 @@ export default function ConversationalIntakeChat({
           >
             See Profit Forecast <ArrowRight size={14} />
           </button>
-        </div>
+        )}
       </div>
 
       {/* Starter chips on first visit */}
@@ -227,6 +220,27 @@ export default function ConversationalIntakeChat({
           {loading ? 'Thinking...' : 'Send'}
         </button>
       </form>
+
+      {/* Add Numbers button below the chat */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 12, borderTop: '1px solid #dfe4ec' }}>
+        <span className="text-muted" style={{ fontSize: 12 }}>
+          {isForecastUnlocked
+            ? 'Your forecast tabs are unlocked—refine your numbers or view Profit Forecast.'
+            : 'Complete the quick chat above to unlock Profit Forecast, Cash Leaks & What to Fix.'}
+        </span>
+        <button
+          type="button"
+          className="btn-secondary"
+          style={{ padding: '7px 14px', fontSize: 12.5, fontWeight: 600 }}
+          onClick={() => {
+            onUnlockNumbers();
+            setShowSliders(!showSliders);
+          }}
+        >
+          {showSliders ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          {showSliders ? 'Hide Numbers' : 'Add Numbers'}
+        </button>
+      </div>
     </section>
   );
 }

@@ -8,6 +8,8 @@ export default function Screen1BusinessIdea({
   answers,
   showSliders,
   setShowSliders,
+  isForecastUnlocked,
+  onUnlockNumbers,
   onModeChange,
   onParamChange,
   onStartupCostChange,
@@ -78,6 +80,8 @@ export default function Screen1BusinessIdea({
         onIntakeUpdate={onIntakeUpdate}
         showSliders={showSliders}
         setShowSliders={setShowSliders}
+        isForecastUnlocked={isForecastUnlocked}
+        onUnlockNumbers={onUnlockNumbers}
         onGoToForecast={onGoToForecast}
       />
 
