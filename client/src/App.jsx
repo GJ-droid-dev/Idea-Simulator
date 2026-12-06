@@ -29,11 +29,13 @@ export default function App() {
   }
 
   function handleModeChange(newMode) {
-    if (!simData) return;
+    if (!simData || simData.twin.mode === newMode) return;
     const updatedTwin = {
       ...simData.twin,
       mode: newMode,
     };
+    // Optimistic instant UI switch (0ms) before background API recalculation
+    setSimData((prev) => (prev ? { ...prev, twin: updatedTwin } : prev));
     refreshSim(updatedTwin);
   }
 
