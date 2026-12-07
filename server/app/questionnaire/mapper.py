@@ -16,6 +16,22 @@ from app.models.schemas import (
 )
 
 
+def _safe_float(val: Any, default: float) -> float:
+    """Safely coerces messy strings like '25,000' or '₹1,500' to float without raising."""
+    if val is None or isinstance(val, bool):
+        return default
+    if isinstance(val, (int, float)):
+        return float(val)
+    if isinstance(val, str):
+        cleaned = re.sub(r"[^\d.\-]", "", val.replace(",", ""))
+        if cleaned:
+            try:
+                return float(cleaned)
+            except ValueError:
+                return default
+    return default
+
+
 def parse_free_text_metrics(text: str) -> Dict[str, Any]:
     """Deterministic NLP/regex extractor for concrete numbers and domain cues in user messages."""
     t = (text or "").lower()
@@ -45,8 +61,7 @@ def parse_free_text_metrics(text: str) -> Dict[str, Any]:
     if any(k in t for k in live_signals):
         extracted["mode_hint"] = BusinessMode.RUNNING_BUSINESS
 
-    # Numeric regex extractions
-    # Visitors: e.g. "25,000 visitors" or "25k visitors"
+    # Visitors
     vis_m = re.search(r"(\d[\d,]*\.?\d*)\s*(k)?\s*(?:monthly\s*)?(?:store\s*)?visitors", t)
     if vis_m:
         val = float(vis_m.group(1).replace(",", ""))
@@ -54,31 +69,31 @@ def parse_free_text_metrics(text: str) -> Dict[str, Any]:
             val *= 1000
         extracted["monthly_visitors"] = val
 
-    # Packing limit / orders per day: e.g. "20 orders/day" or "20 boxes/day"
+    # Packing limit / orders per day
     pack_m = re.search(r"(\d[\d,]*)\s*(?:orders|boxes|units)\s*(?:/|per|a)\s*day", t)
     if pack_m:
         extracted["daily_packing_limit"] = float(pack_m.group(1).replace(",", ""))
 
-    # AOV: e.g. "$85 leggings", "$85 aov", "₹1500 aov", "price point is $85"
+    # AOV
     aov_m = re.search(r"(?:aov|order\s*(?:size|value)|price(?:\s*point)?(?:\s*is)?)\s*(?:of\s*)?[$₹]?\s*(\d[\d,]*\.?\d*)", t)
     if not aov_m:
         aov_m = re.search(r"[$₹]\s*(\d[\d,]*\.?\d*)\s*(?:legging|product|order|aov|set|unit|pack)", t)
     if aov_m:
         extracted["average_order_value"] = float(aov_m.group(1).replace(",", ""))
 
-    # CAC: e.g. "$5 test ads", "$38 cac", "ad cost $38"
+    # CAC
     cac_m = re.search(r"(?:cac|ad\s*cost(?:\s*per\s*customer)?)\s*(?:of\s*)?[$₹]?\s*(\d[\d,]*\.?\d*)", t)
     if not cac_m:
         cac_m = re.search(r"[$₹]\s*(\d[\d,]*\.?\d*)\s*(?:test\s*ads?|cac|per\s*customer)", t)
     if cac_m:
         extracted["customer_acquisition_cost"] = float(cac_m.group(1).replace(",", ""))
 
-    # Return rate: e.g. "22% returns" or "22% return rate"
+    # Return rate
     ret_m = re.search(r"(\d+\.?\d*)\s*%\s*(?:return|returns|rto)", t)
     if ret_m:
         extracted["return_rate"] = float(ret_m.group(1)) / 100.0
 
-    # Starting cash: e.g. "starting with $45,000" or "$30k cash"
+    # Starting cash
     cash_m = re.search(r"(?:starting\s*(?:with|cash)|capital|budget)\s*(?:of\s*)?[$₹]?\s*(\d[\d,]*\.?\d*)\s*(k)?", t)
     if cash_m:
         val = float(cash_m.group(1).replace(",", ""))
@@ -118,8 +133,9 @@ def build_twin_from_state(
         currency = CurrencyCode.USD
         geography = "Global"
     elif "currency" in extracted_text:
-        currency = extracted_text["currency"]
-        geography = extracted_text.get("geography", "India" if currency == CurrencyCode.INR else "Global")
+        raw_c = extracted_text["currency"]
+        currency = raw_c if isinstance(raw_c, CurrencyCode) else CurrencyCode(str(raw_c))
+        geography = str(extracted_text.get("geography", "India" if currency == CurrencyCode.INR else "Global"))
     elif base_twin is not None:
         currency = base_twin.currency
         geography = base_twin.geography
@@ -127,14 +143,17 @@ def build_twin_from_state(
         currency = CurrencyCode.USD
         geography = "Global"
 
-    # Determine category
+    # Determine category safely
     cat_ans = answers.get("s1_category")
+    raw_ext_cat = extracted_text.get("category")
+    if isinstance(raw_ext_cat, list) and raw_ext_cat:
+        raw_ext_cat = raw_ext_cat[0]
     if isinstance(cat_ans, list) and cat_ans and cat_ans[0] != "Other":
-        category = cat_ans[0]
+        category = str(cat_ans[0])
     elif isinstance(cat_ans, str) and cat_ans != "Other":
         category = cat_ans
-    elif "category" in extracted_text:
-        category = extracted_text["category"]
+    elif raw_ext_cat:
+        category = str(raw_ext_cat)
     elif base_twin is not None:
         category = base_twin.category
     else:
@@ -143,9 +162,15 @@ def build_twin_from_state(
     bench = benchmark_service.get_benchmarks(category, currency.value)
     prov_default = ProvenanceSource.ACTUAL_30D if mode == BusinessMode.RUNNING_BUSINESS else ProvenanceSource.BENCHMARK_AVG
 
-    def _param(key: str, default_val: float, note: str = "2024-2025 Market Benchmark") -> ParameterValue:
+    def _param(key: str, default_val: float, note: str = "2024-2025 Market Benchmark", max_cap: float | None = None) -> ParameterValue:
         if key in extracted_text:
-            v = float(extracted_text[key])
+            v = _safe_float(extracted_text[key], float(default_val))
+            if key == "return_rate" and v > 1.0:
+                v = v / 100.0
+            if max_cap is not None:
+                v = min(max_cap, max(0.0, v))
+            elif v <= 0 and key in ("monthly_visitors", "daily_packing_limit", "average_order_value"):
+                v = float(default_val)
             return ParameterValue(
                 nominal=v,
                 min_val=round(v * 0.75, 2),
@@ -168,15 +193,15 @@ def build_twin_from_state(
         )
 
     visitors = _param("monthly_visitors", bench["monthly_visitors"], bench["sample_size"])
-    cvr = _param("site_conversion_rate", bench["site_conversion_cost"] if "site_conversion_cost" in bench else bench["site_conversion_rate"], bench["sample_size"])
+    cvr = _param("site_conversion_rate", bench["site_conversion_rate"], bench["sample_size"], max_cap=0.5)
     cac = _param("customer_acquisition_cost", bench["customer_acquisition_cost"], bench["sample_size"])
     packing = _param("daily_packing_limit", bench["daily_packing_limit"], bench["sample_size"])
     aov = _param("average_order_value", bench["average_order_value"], bench["sample_size"])
-    cogs = _param("cogs_percentage", bench["cogs_percentage"], bench["sample_size"])
-    ret_rate = _param("return_rate", bench["return_rate"], bench["sample_size"])
+    cogs = _param("cogs_percentage", bench["cogs_percentage"], bench["sample_size"], max_cap=0.95)
+    ret_rate = _param("return_rate", bench["return_rate"], bench["sample_size"], max_cap=0.9)
     bills = _param("fixed_monthly_bills", bench["fixed_monthly_bills"], bench["sample_size"])
 
-    # Apply Stage 5 AOV range if chosen and not overridden by explicit number
+    # Apply Stage 5 AOV range if chosen
     aov_range = answers.get("s5_aov_range_inr") or answers.get("s5_aov_range_usd")
     if aov_range and "average_order_value" not in extracted_text:
         aov_map = {
@@ -203,13 +228,11 @@ def build_twin_from_state(
             c = margin_to_cogs[margin_range]
             cogs = ParameterValue(nominal=c, min_val=max(0.05, c - 0.1), max_val=min(0.95, c + 0.1), provenance=ProvenanceSource.FOUNDER_ESTIMATE, source_note="Derived from selected gross margin")
 
-    # Channel take rate & COD setup
     channel = answers.get("s1_channel", "own_website")
     mkt_fee = 0.25 if channel == "existing_platforms" else (0.08 if channel == "omnichannel" else 0.0)
     cod_ratio = 0.40 if geography == "India" else 0.0
     cod_fee = 35.0 if geography == "India" else 0.0
 
-    # Qualitative risk flags
     risk_flags: List[str] = []
     if answers.get("s2_evidence") in ("no_evidence", "personal_exp") or answers.get("s3_customer_understanding") == "no_interaction":
         risk_flags.append("UNVALIDATED_DEMAND")
@@ -227,7 +250,7 @@ def build_twin_from_state(
     )
 
     default_cash = 500000.0 if currency == CurrencyCode.INR else 30000.0
-    starting_cash = float(extracted_text.get("starting_cash", base_twin.starting_cash if base_twin else default_cash))
+    starting_cash = _safe_float(extracted_text.get("starting_cash"), base_twin.starting_cash if base_twin else default_cash)
 
     twin = BusinessDigitalTwin(
         venture_name=base_twin.venture_name if base_twin else f"{category} {'Launch Plan' if mode == BusinessMode.NEW_IDEA else 'Store'}",
@@ -252,19 +275,17 @@ def build_twin_from_state(
         cod_ratio=cod_ratio,
         cod_rto_rate=0.28 if geography == "India" else 0.15,
         cod_handling_fee=cod_fee,
-        starting_cash=starting_cash,
+        starting_cash=max(0.0, starting_cash),
         startup_costs=startup_costs,
         qualitative_risk_flags=risk_flags,
         questionnaire_answers=answers,
         version=base_twin.version if base_twin else "v1.0",
     )
 
-    summary = []
-    if mode == BusinessMode.RUNNING_BUSINESS:
-        summary.append("Mode: Existing Store (30-Day Actuals)")
-    else:
-        summary.append("Mode: New Idea / Pre-Launch (2024–25 Benchmarks)")
-    summary.append(f"Category: {category} ({currency.value})")
+    summary = [
+        "Existing Business" if mode == BusinessMode.RUNNING_BUSINESS else "New Idea",
+        f"{category} ({currency.value})",
+    ]
     if "average_order_value" in extracted_text:
         summary.append(f"AOV: {aov.nominal:g}")
     if "customer_acquisition_cost" in extracted_text:

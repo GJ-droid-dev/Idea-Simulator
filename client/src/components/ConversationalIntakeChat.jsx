@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { MessageSquare, Sparkles, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Sparkles, ArrowUp, ChevronDown, ChevronUp, Unlock, TrendingUp, Droplets, Wrench } from 'lucide-react';
 import { postChatIntake } from '../api';
 
 const STARTERS = [
@@ -16,18 +16,28 @@ export default function ConversationalIntakeChat({
   setShowSliders,
   isForecastUnlocked,
   onUnlockNumbers,
-  onGoToForecast,
+  onNavigateTab,
 }) {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [multiSelection, setMultiSelection] = useState([]);
+  const [progress, setProgress] = useState(0);
+  const scrollRef = useRef(null);
+
   const [messages, setMessages] = useState([
     {
       role: 'bot',
-      text: "Tell me about your store or idea in plain words—or tap a starter below. I'll ask a few quick clickable questions before we dive into numbers.",
+      text: "Hey! Tell me about the business you're exploring or already running. I'll ask a few quick, tailored questions—and once we wrap up, I'll unlock your Profit Forecast, Cash Leaks, and What to Fix pages.",
       card: null,
+      unlockedNow: false,
     },
   ]);
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [messages, loading]);
 
   async function sendTurn({ messageText = '', questionId = null, optionIds = [] }) {
     setLoading(true);
@@ -36,12 +46,13 @@ export default function ConversationalIntakeChat({
       if (messageText) {
         nextMessages.push({ role: 'user', text: messageText });
       } else if (optionIds.length > 0) {
-        const lastCard = messages[messages.length - 1]?.card;
+        const lastCard = [...messages].reverse().find((m) => m.card)?.card;
         const labels = lastCard
           ? lastCard.options.filter((o) => optionIds.includes(o.id)).map((o) => o.label).join(', ')
           : optionIds.join(', ');
         nextMessages.push({ role: 'user', text: labels });
       }
+      setMessages(nextMessages);
 
       const res = await postChatIntake({
         message: messageText,
@@ -51,24 +62,32 @@ export default function ConversationalIntakeChat({
         current_twin: twin,
       });
 
-      nextMessages.push({
-        role: 'bot',
-        text: res.assistant_message,
-        card: res.next_card,
-        summary: res.extracted_slots_summary,
-      });
-
-      setMessages(nextMessages);
+      const unlockedNow = res.route_taken === 'path_a_direct_metrics' || res.ready_for_forecast;
+      setProgress(res.progress_pct || (unlockedNow ? 100 : 20));
+      setMessages([
+        ...nextMessages,
+        {
+          role: 'bot',
+          text: res.assistant_message,
+          card: res.next_card,
+          unlockedNow,
+        },
+      ]);
       setMultiSelection([]);
       onIntakeUpdate(res);
 
-      if (res.route_taken === 'path_a_direct_metrics' || res.ready_for_forecast) {
+      if (unlockedNow) {
         setShowSliders(true);
       }
     } catch (err) {
       setMessages((prev) => [
         ...prev,
-        { role: 'bot', text: `Could not reach intake engine: ${err.message}`, card: null },
+        {
+          role: 'bot',
+          text: `I hit a brief connection snag (${err.message}). Try sending that again or tap Add Numbers below.`,
+          card: null,
+          unlockedNow: false,
+        },
       ]);
     } finally {
       setLoading(false);
@@ -97,141 +116,172 @@ export default function ConversationalIntakeChat({
   const latestBotCard = [...messages].reverse().find((m) => m.role === 'bot')?.card;
 
   return (
-    <section className="chat-card" aria-label="Interactive Idea Discovery Chat">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <MessageSquare size={16} color="#0b41c5" />
-          <span className="section-label" style={{ margin: 0 }}>
-            Guided Idea Discovery (Chat + Clickable Options)
-          </span>
+    <section className="genai-shell" aria-label="VentureSim AI Strategist Chat">
+      {/* Subtle Gen-AI Top Bar */}
+      <div className="genai-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="genai-avatar">
+            <Sparkles size={15} color="#ffffff" />
+          </div>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 14 }}>VentureSim AI</div>
+            <div className="text-muted" style={{ fontSize: 11.5 }}>
+              {isForecastUnlocked
+                ? 'Model ready · All 3 forecast pages unlocked'
+                : 'Quick guided discovery to calibrate your business model'}
+            </div>
+          </div>
         </div>
-        {isForecastUnlocked && (
-          <button
-            type="button"
-            className="btn-primary"
-            style={{ padding: '6px 12px', fontSize: 12 }}
-            onClick={onGoToForecast}
-          >
-            See Profit Forecast <ArrowRight size={14} />
-          </button>
+        {!isForecastUnlocked && progress > 0 && (
+          <div style={{ minWidth: 110 }}>
+            <div className="mono text-muted" style={{ fontSize: 10, textAlign: 'right', marginBottom: 4 }}>
+              {progress}% COMPLETE
+            </div>
+            <div style={{ height: 5, background: '#e5e7eb', borderRadius: 99, overflow: 'hidden' }}>
+              <div style={{ width: `${progress}%`, height: '100%', background: '#0b41c5', transition: 'width 0.3s ease' }} />
+            </div>
+          </div>
         )}
       </div>
 
-      {/* Starter chips on first visit */}
-      {messages.length === 1 && (
-        <div className="chip-grid" style={{ marginTop: 12 }}>
-          {STARTERS.map((s) => (
-            <button
-              key={s}
-              type="button"
-              className="chip-btn"
-              onClick={() => sendTurn({ messageText: s })}
-            >
-              <Sparkles size={12} style={{ marginRight: 5, verticalAlign: 'middle', color: '#0b41c5' }} />
-              {s}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Conversation Thread */}
-      <div className="chat-messages">
+      {/* Chat Stream */}
+      <div className="genai-messages" ref={scrollRef}>
         {messages.map((m, idx) => (
-          <div key={idx} className={`chat-bubble ${m.role}`}>
-            <div>{m.text}</div>
-
-            {m.summary && m.summary.length > 0 && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
-                {m.summary.map((s, i) => (
-                  <span key={i} className="pill pill-blue" style={{ fontSize: 10 }}>
-                    {s}
-                  </span>
-                ))}
+          <div key={idx} className={`genai-turn ${m.role}`}>
+            {m.role === 'bot' && (
+              <div className="genai-avatar-sm">
+                <Sparkles size={13} color="#0b41c5" />
               </div>
             )}
+            <div className={`genai-bubble ${m.role}`}>
+              <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
 
-            {/* Render interactive chip card only for the active latest question */}
-            {m.card && m.card === latestBotCard && (
-              <div
-                style={{
-                  marginTop: 12,
-                  padding: 12,
-                  background: '#ffffff',
-                  border: '1px solid #dfe4ec',
-                  borderRadius: 6,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                  <span className="pill pill-purple">
-                    Stage {m.card.stage} · {m.card.stage_title}
-                  </span>
-                  {m.card.is_follow_up && <span className="pill pill-amber">Dynamic Follow-Up</span>}
-                </div>
-                <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8 }}>{m.card.prompt}</div>
-
-                <div className="chip-grid">
-                  {m.card.options.map((opt) => {
-                    const isSelected = multiSelection.includes(opt.id);
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={loading}
-                        className={`chip-btn ${isSelected ? 'selected' : ''} ${opt.is_not_sure ? 'not-sure' : ''}`}
-                        onClick={() => handleOptionClick(m.card, opt)}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {m.card.selection_type === 'multi_choice' && multiSelection.length > 0 && (
-                  <div style={{ marginTop: 10 }}>
+              {/* Starter prompts inside first bot welcome */}
+              {idx === 0 && messages.length === 1 && (
+                <div className="chip-grid" style={{ marginTop: 14 }}>
+                  {STARTERS.map((s) => (
                     <button
+                      key={s}
                       type="button"
-                      className="btn-primary"
-                      style={{ padding: '6px 12px', fontSize: 12 }}
-                      onClick={() =>
-                        sendTurn({ questionId: m.card.question_id, optionIds: multiSelection })
-                      }
+                      className="genai-chip"
+                      onClick={() => sendTurn({ messageText: s })}
                     >
-                      Confirm Selection ({multiSelection.length})
+                      <Sparkles size={12} color="#0b41c5" style={{ flexShrink: 0 }} />
+                      <span>{s}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Active clickable question pills */}
+              {m.card && m.card === latestBotCard && (
+                <div className="genai-options-wrap">
+                  <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8, color: '#111827' }}>
+                    {m.card.prompt}
+                  </div>
+                  <div className="chip-grid" style={{ marginTop: 0 }}>
+                    {m.card.options.map((opt) => {
+                      const isSelected = multiSelection.includes(opt.id);
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={loading}
+                          className={`genai-chip ${isSelected ? 'selected' : ''} ${opt.is_not_sure ? 'not-sure' : ''}`}
+                          onClick={() => handleOptionClick(m.card, opt)}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {m.card.selection_type === 'multi_choice' && multiSelection.length > 0 && (
+                    <div style={{ marginTop: 10 }}>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        style={{ padding: '7px 14px', fontSize: 12.5, borderRadius: 99 }}
+                        onClick={() =>
+                          sendTurn({ questionId: m.card.question_id, optionIds: multiSelection })
+                        }
+                      >
+                        Continue ({multiSelection.length} selected)
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* End-of-chat unlock card opening the other 3 pages */}
+              {m.unlockedNow && (
+                <div className="unlock-banner">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13.5, color: '#065f46', marginBottom: 8 }}>
+                    <Unlock size={15} />
+                    All 3 analysis pages are now unlocked:
+                  </div>
+                  <div className="chip-grid" style={{ marginTop: 0 }}>
+                    <button type="button" className="genai-chip" onClick={() => onNavigateTab('forecast')}>
+                      <TrendingUp size={13} color="#0b41c5" /> Profit Forecast
+                    </button>
+                    <button type="button" className="genai-chip" onClick={() => onNavigateTab('leaks')}>
+                      <Droplets size={13} color="#dc2626" /> Cash Leaks
+                    </button>
+                    <button type="button" className="genai-chip" onClick={() => onNavigateTab('fix')}>
+                      <Wrench size={13} color="#0e9f6e" /> What to Fix
                     </button>
                   </div>
-                )}
-              </div>
-            )}
+                </div>
+              )}
+            </div>
           </div>
         ))}
+
+        {loading && (
+          <div className="genai-turn bot">
+            <div className="genai-avatar-sm">
+              <Sparkles size={13} color="#0b41c5" />
+            </div>
+            <div className="genai-bubble bot">
+              <div className="typing-dots" aria-label="Thinking">
+                <span /><span /><span />
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Text input */}
-      <form className="chat-input-row" onSubmit={handleSubmit}>
+      {/* Rounded Gen-AI Prompt Composer */}
+      <form className="genai-composer" onSubmit={handleSubmit}>
         <input
-          className="chat-input"
+          className="genai-input"
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Describe your idea, ask a pricing/market question, or paste your 30-day numbers..."
+          placeholder="Ask anything or describe your business idea / 30-day store metrics..."
           disabled={loading}
         />
-        <button type="submit" className="btn-primary" disabled={loading || !input.trim()}>
-          {loading ? 'Thinking...' : 'Send'}
+        <button
+          type="submit"
+          className="genai-send-btn"
+          disabled={loading || !input.trim()}
+          aria-label="Send message"
+        >
+          <ArrowUp size={17} />
         </button>
       </form>
 
-      {/* Add Numbers button below the chat */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12, paddingTop: 12, borderTop: '1px solid #dfe4ec' }}>
+      {/* Add Numbers below the chat */}
+      <div className="genai-footer">
         <span className="text-muted" style={{ fontSize: 12 }}>
           {isForecastUnlocked
-            ? 'Your forecast tabs are unlocked—refine your numbers or view Profit Forecast.'
-            : 'Complete the quick chat above to unlock Profit Forecast, Cash Leaks & What to Fix.'}
+            ? 'Profit Forecast, Cash Leaks & What to Fix are unlocked.'
+            : 'Answer the quick chat above to unlock the 3 forecast pages—or enter numbers directly.'}
         </span>
         <button
           type="button"
           className="btn-secondary"
-          style={{ padding: '7px 14px', fontSize: 12.5, fontWeight: 600 }}
+          style={{ padding: '7px 14px', fontSize: 12.5, fontWeight: 600, borderRadius: 99 }}
           onClick={() => {
             onUnlockNumbers();
             setShowSliders(!showSliders);

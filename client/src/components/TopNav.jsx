@@ -33,7 +33,7 @@ export default function TopNav({
                 key={t.id}
                 type="button"
                 disabled={locked}
-                title={locked ? 'Complete the quick chat or click Add Numbers to unlock' : t.label}
+                title={locked ? 'Complete the AI chat or click Add Numbers to unlock' : t.label}
                 className={`nav-tab ${activeTab === t.id ? 'active' : ''}`}
                 onClick={() => !locked && setActiveTab(t.id)}
               >
@@ -48,7 +48,7 @@ export default function TopNav({
 
         <div className="nav-right">
           <span className={`pill ${mode === 'new_idea' ? 'pill-blue' : 'pill-green'}`}>
-            {mode === 'new_idea' ? 'New Idea · Pre-Launch' : 'Existing Store · 30d Live'}
+            {mode === 'new_idea' ? 'New Idea' : 'Existing Business'}
           </span>
           <button
             type="button"

@@ -10,18 +10,24 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('idea');
   const [simData, setSimData] = useState(null);
   const [answers, setAnswers] = useState({});
-  const [showSliders, setShowSliders] = useState(false); // Collapsed by default until chat supplies context
+  const [showSliders, setShowSliders] = useState(false);
   const [isForecastUnlocked, setIsForecastUnlocked] = useState(false);
   const [error, setError] = useState(null);
 
-  useEffect(() => {
+  function loadInitial() {
+    setError(null);
     fetchDefaultTwin('new_idea', 'Apparel', 'USD')
       .then(setSimData)
       .catch((err) => setError(err.message));
+  }
+
+  useEffect(() => {
+    loadInitial();
   }, []);
 
   async function refreshSim(updatedTwin) {
     try {
+      setError(null);
       const nextSim = await runSimulation(updatedTwin);
       setSimData(nextSim);
     } catch (err) {
@@ -35,7 +41,6 @@ export default function App() {
       ...simData.twin,
       mode: newMode,
     };
-    // Optimistic instant UI switch (0ms) before background API recalculation
     setSimData((prev) => (prev ? { ...prev, twin: updatedTwin } : prev));
     refreshSim(updatedTwin);
   }
@@ -49,7 +54,7 @@ export default function App() {
   }
 
   function handleParamChange(field, numericVal) {
-    if (!simData || Number.isNaN(numericVal)) return;
+    if (!simData || !Number.isFinite(numericVal) || numericVal < 0) return;
     const prov = simData.twin.mode === 'running_business' ? 'ACTUAL_30D' : 'FOUNDER_ESTIMATE';
     const updatedTwin = {
       ...simData.twin,
@@ -60,11 +65,12 @@ export default function App() {
         is_unknown: false,
       },
     };
+    setSimData((prev) => (prev ? { ...prev, twin: updatedTwin } : prev));
     refreshSim(updatedTwin);
   }
 
   function handleStartupCostChange(costKey, numericVal) {
-    if (!simData || Number.isNaN(numericVal)) return;
+    if (!simData || !Number.isFinite(numericVal) || numericVal < 0) return;
     const updatedTwin = {
       ...simData.twin,
       startup_costs: {
@@ -72,6 +78,7 @@ export default function App() {
         [costKey]: numericVal,
       },
     };
+    setSimData((prev) => (prev ? { ...prev, twin: updatedTwin } : prev));
     refreshSim(updatedTwin);
   }
 
@@ -83,20 +90,21 @@ export default function App() {
     refreshSim(chatRes.twin);
   }
 
-  if (error) {
-    return (
-      <div className="page-container">
-        <div className="card" style={{ borderColor: '#fecaca', background: '#fef2f2' }}>
-          <strong>Backend Connection Error:</strong> {error}. Make sure FastAPI is running on port 8000.
-        </div>
-      </div>
-    );
-  }
-
   if (!simData) {
     return (
       <div className="page-container">
-        <div className="card">Loading VentureSim Digital Twin...</div>
+        {error ? (
+          <div className="card" style={{ borderColor: '#fecaca', background: '#fef2f2', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <strong>Connection Issue:</strong> {error}
+            </div>
+            <button type="button" className="btn-primary" onClick={loadInitial}>
+              Retry
+            </button>
+          </div>
+        ) : (
+          <div className="card">Waking up VentureSim AI...</div>
+        )}
       </div>
     );
   }
@@ -113,6 +121,15 @@ export default function App() {
       />
 
       <main className="page-container">
+        {error && (
+          <div className="card" style={{ marginBottom: 14, borderColor: '#fecaca', background: '#fef2f2', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+            <span style={{ fontSize: 13 }}><strong>Sync Warning:</strong> {error}</span>
+            <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => setError(null)}>
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {activeTab === 'idea' && (
           <Screen1BusinessIdea
             simData={simData}
@@ -125,7 +142,10 @@ export default function App() {
             onParamChange={handleParamChange}
             onStartupCostChange={handleStartupCostChange}
             onIntakeUpdate={handleIntakeUpdate}
-            onGoToForecast={() => setActiveTab('forecast')}
+            onNavigateTab={(tab) => {
+              setIsForecastUnlocked(true);
+              setActiveTab(tab);
+            }}
           />
         )}
 

@@ -1,13 +1,14 @@
-"""Gemini 3.8 Flash integration for conversational slot extraction & founder coaching."""
+"""Gemini 3.8 Flash integration for conversational slot extraction & Gen-AI coaching."""
 
 from __future__ import annotations
 
 import json
 import os
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 try:
     from google import genai  # type: ignore
+    from google.genai import types as genai_types  # type: ignore
     HAS_GENAI = True
 except ImportError:
     HAS_GENAI = False
@@ -15,39 +16,53 @@ except ImportError:
 DEFAULT_GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
 
+def _get_client() -> Optional[Any]:
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not api_key or not HAS_GENAI:
+        return None
+    try:
+        return genai.Client(
+            api_key=api_key,
+            http_options=genai_types.HttpOptions(timeout=10000),
+        )
+    except Exception:
+        return genai.Client(api_key=api_key)
+
+
 def extract_slots_with_gemini(
     user_message: str,
     answers: Dict[str, Any],
 ) -> Optional[Dict[str, Any]]:
     """
-    Calls Gemini 3.8 Flash to extract e-commerce metrics and generate a concise
-    conversational response. Returns None if GEMINI_API_KEY is unset or unavailable.
+    Calls Gemini 3.8 Flash to extract e-commerce metrics and generate a natural
+    Gen-AI conversational response. Returns None on timeout/error/missing key.
     """
-    api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not api_key or not HAS_GENAI or not user_message.strip():
+    client = _get_client()
+    if client is None or not user_message.strip():
         return None
 
     system_instruction = (
-        "You are VentureSim's Intake Agent. Extract any explicit e-commerce metrics from the user's message "
-        "and return ONLY valid JSON with these optional keys: "
+        "You are VentureSim's AI Co-Founder & Business Strategist. "
+        "Be warm, sharp, and conversational—never robotic. "
+        "Extract any explicit e-commerce metrics from the user's message and return ONLY valid JSON "
+        "with these optional keys: "
         "category (Apparel|Beauty|Food|Electronics|Home|General), "
         "geography (India|Global), currency (INR|USD), "
         "mode_hint (new_idea|running_business), "
         "monthly_visitors (number), average_order_value (number), "
         "customer_acquisition_cost (number), daily_packing_limit (number), "
         "return_rate (decimal 0-1), starting_cash (number), "
-        "assistant_reply (concise 1-2 sentence encouraging response)."
+        "assistant_reply (concise 1-2 sentence insightful Gen-AI reply acknowledging their idea and leading into the next question)."
     )
 
     try:
-        client = genai.Client(api_key=api_key)
         resp = client.models.generate_content(
             model=DEFAULT_GEMINI_MODEL,
             contents=f"Existing answers: {json.dumps(answers)}\nUser message: {user_message}",
             config={
                 "system_instruction": system_instruction,
                 "response_mime_type": "application/json",
-                "temperature": 0.2,
+                "temperature": 0.35,
             },
         )
         text = (resp.text or "").strip()
@@ -55,5 +70,38 @@ def extract_slots_with_gemini(
             return None
         parsed = json.loads(text)
         return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        return None
+
+
+def generate_conversational_followup(
+    selected_question_id: str,
+    selected_labels: List[str],
+    next_prompt: Optional[str],
+    category: str,
+    geography: str,
+    is_final: bool,
+) -> Optional[str]:
+    """Optional fast Gen-AI contextual transition when the user clicks an option chip."""
+    client = _get_client()
+    if client is None:
+        return None
+
+    try:
+        goal = (
+            "Write an upbeat 1-2 sentence synthesis telling the founder their Business Digital Twin is ready and all 3 analysis tabs (Profit Forecast, Cash Leaks, What to Fix) are now unlocked."
+            if is_final
+            else f"Acknowledge their choice warmly in 1 concise sentence and smoothly introduce this next question: '{next_prompt}'."
+        )
+        resp = client.models.generate_content(
+            model=DEFAULT_GEMINI_MODEL,
+            contents=(
+                f"Context: {category} venture in {geography}. "
+                f"User just answered '{selected_question_id}' with: {', '.join(selected_labels)}. {goal}"
+            ),
+            config={"temperature": 0.4},
+        )
+        text = (resp.text or "").strip()
+        return text or None
     except Exception:
         return None

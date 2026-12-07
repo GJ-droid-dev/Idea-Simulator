@@ -14,7 +14,7 @@ export default function Screen1BusinessIdea({
   onParamChange,
   onStartupCostChange,
   onIntakeUpdate,
-  onGoToForecast,
+  onNavigateTab,
 }) {
   const { twin, reality_checks } = simData;
   const isNew = twin.mode === 'new_idea';
@@ -55,7 +55,7 @@ export default function Screen1BusinessIdea({
             onClick={() => onModeChange('new_idea')}
           >
             <Rocket size={15} />
-            New Idea / Pre-Launch
+            New Idea
           </button>
           <button
             type="button"
@@ -63,7 +63,7 @@ export default function Screen1BusinessIdea({
             onClick={() => onModeChange('running_business')}
           >
             <Store size={15} />
-            Existing Store / Running Business
+            Existing Business
           </button>
         </div>
         <div className="mode-helper">
@@ -82,7 +82,7 @@ export default function Screen1BusinessIdea({
         setShowSliders={setShowSliders}
         isForecastUnlocked={isForecastUnlocked}
         onUnlockNumbers={onUnlockNumbers}
-        onGoToForecast={onGoToForecast}
+        onNavigateTab={onNavigateTab}
       />
 
       {/* Technical Sliders + Reality Check (Collapsed/Secondary until chat supplies context or user expands) */}
