@@ -47,7 +47,7 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
         question_id="s1_stage",
         stage=1,
         stage_title="Understanding the Idea",
-        prompt="What stage is your venture currently in?",
+        prompt="First, where are you in your journey—exploring a new idea or running an existing business?",
         selection_type="single_choice",
         options=[
             OptionItem(id="just_idea", label="Just an idea"),

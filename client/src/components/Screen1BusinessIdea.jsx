@@ -1,5 +1,5 @@
-import React from 'react';
-import { Rocket, Store, AlertTriangle, CheckCircle2, Wand2 } from 'lucide-react';
+import React, { useRef } from 'react';
+import { ArrowDown, Sparkles, AlertTriangle, CheckCircle2, Wand2 } from 'lucide-react';
 import { fmtMoney } from '../api';
 import ConversationalIntakeChat from './ConversationalIntakeChat';
 
@@ -10,7 +10,6 @@ export default function Screen1BusinessIdea({
   setShowSliders,
   isForecastUnlocked,
   onUnlockNumbers,
-  onModeChange,
   onParamChange,
   onStartupCostChange,
   onIntakeUpdate,
@@ -19,6 +18,13 @@ export default function Screen1BusinessIdea({
   const { twin, reality_checks } = simData;
   const isNew = twin.mode === 'new_idea';
   const curr = twin.currency;
+  const chatSectionRef = useRef(null);
+  const chatInputRef = useRef(null);
+
+  function handleStartClick() {
+    chatSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setTimeout(() => chatInputRef.current?.focus(), 450);
+  }
 
   const provenanceBadge = (param) => {
     if (param.is_unknown || param.provenance === 'UNKNOWN') {
@@ -35,43 +41,25 @@ export default function Screen1BusinessIdea({
 
   return (
     <div>
-      <div className="page-header">
-        <div>
-          <h1 className="page-title">Business Idea &amp; Reality Check</h1>
-          <p className="page-subtitle">
-            {isNew
-              ? 'Pre-launch validation: start with a conversation, auto-fill 2024–2025 averages, and test breakeven before spending capital.'
-              : 'Running store checkup: enter your last 30-day numbers to uncover cash leaks, margin drains, and scaling bottlenecks.'}
-          </p>
+      {/* Homepage Hero Area */}
+      <section className="hero-section">
+        <div className="hero-badge">
+          <Sparkles size={13} />
+          AI Business Digital Twin · 2024–2025 Market Benchmarks
         </div>
-      </div>
-
-      {/* Mode Toggle Bar */}
-      <div className="mode-toggle-bar">
-        <div className="mode-segmented" role="group" aria-label="Business stage mode">
-          <button
-            type="button"
-            className={`mode-btn ${isNew ? 'active' : ''}`}
-            onClick={() => onModeChange('new_idea')}
-          >
-            <Rocket size={15} />
-            New Idea
-          </button>
-          <button
-            type="button"
-            className={`mode-btn ${!isNew ? 'active' : ''}`}
-            onClick={() => onModeChange('running_business')}
-          >
-            <Store size={15} />
-            Existing Business
+        <h1 className="hero-title">
+          Test whether your business idea works before you invest.
+        </h1>
+        <p className="hero-subtitle">
+          Chat naturally with VentureSim AI. We automatically detect whether you&apos;re launching something new or
+          optimizing an existing store, benchmark your unit economics, uncover cash leaks, and prioritize what to test first.
+        </p>
+        <div className="hero-actions">
+          <button type="button" className="hero-start-btn" onClick={handleStartClick}>
+            Start <ArrowDown size={16} />
           </button>
         </div>
-        <div className="mode-helper">
-          {isNew
-            ? 'Fields pre-filled with 2024–2025 industry averages · Focuses on startup costs, breakeven & risk validation.'
-            : 'Ask for Your Last 30-Day Numbers · Focuses on cash leaks, profit optimization & live before-vs-after turnaround.'}
-        </div>
-      </div>
+      </section>
 
       {/* Chat-First Interactive Questionnaire */}
       <ConversationalIntakeChat
@@ -83,6 +71,8 @@ export default function Screen1BusinessIdea({
         isForecastUnlocked={isForecastUnlocked}
         onUnlockNumbers={onUnlockNumbers}
         onNavigateTab={onNavigateTab}
+        chatSectionRef={chatSectionRef}
+        chatInputRef={chatInputRef}
       />
 
       {/* Technical Sliders + Reality Check (Collapsed/Secondary until chat supplies context or user expands) */}

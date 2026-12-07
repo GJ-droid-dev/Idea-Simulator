@@ -17,6 +17,8 @@ export default function ConversationalIntakeChat({
   isForecastUnlocked,
   onUnlockNumbers,
   onNavigateTab,
+  chatSectionRef,
+  chatInputRef,
 }) {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -116,7 +118,7 @@ export default function ConversationalIntakeChat({
   const latestBotCard = [...messages].reverse().find((m) => m.role === 'bot')?.card;
 
   return (
-    <section className="genai-shell" aria-label="VentureSim AI Strategist Chat">
+    <section ref={chatSectionRef} className="genai-shell" aria-label="VentureSim AI Strategist Chat">
       {/* Subtle Gen-AI Top Bar */}
       <div className="genai-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -254,6 +256,7 @@ export default function ConversationalIntakeChat({
       {/* Rounded Gen-AI Prompt Composer */}
       <form className="genai-composer" onSubmit={handleSubmit}>
         <input
+          ref={chatInputRef}
           className="genai-input"
           type="text"
           value={input}
