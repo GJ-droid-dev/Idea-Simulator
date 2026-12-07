@@ -335,32 +335,9 @@ body {
   max-width: 540px;
 }
 
-.hero-pill-cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  border-radius: 999px;
-  padding: 6px 6px 6px 22px;
-  min-width: min(100%, 460px);
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
-  cursor: pointer;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.hero-pill-cta:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.11);
-}
-
-.hero-pill-text {
-  font-size: 14px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.hero-actions {
+  display: flex;
+  justify-content: center;
 }
 
 .hero-start-btn {
@@ -368,34 +345,20 @@ body {
   color: #ffffff;
   border: none;
   border-radius: 999px;
-  padding: 11px 24px;
-  font-size: 14px;
+  padding: 14px 34px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  transition: background 0.15s ease;
+  gap: 8px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
+  transition: background 0.15s ease, transform 0.15s ease;
 }
 
 .hero-start-btn:hover {
   background: var(--brand-blue);
-}
-
-.hero-trust-strip {
-  margin-top: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 28px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  color: #334155;
-  opacity: 0.85;
+  transform: translateY(-1px);
 }
 
 @media (max-width: 640px) {
@@ -405,9 +368,6 @@ body {
   }
   .hero-title { font-size: 36px; }
   .hero-subtitle { font-size: 14.5px; }
-  .hero-pill-cta { padding: 6px 6px 6px 14px; gap: 8px; }
-  .hero-pill-text { font-size: 12.5px; }
-  .hero-trust-strip { margin-top: 36px; gap: 14px; font-size: 11px; }
 }
 
 /* Gen-AI Chat Shell */

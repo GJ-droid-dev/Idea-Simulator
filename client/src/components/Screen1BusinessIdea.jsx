@@ -62,19 +62,10 @@ export default function Screen1BusinessIdea({
             Describe your new idea or existing store. We benchmark unit economics, spot cash leaks, and tell you what to test first.
           </p>
 
-          <div className="hero-pill-cta" onClick={handleStartClick} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && handleStartClick()}>
-            <span className="hero-pill-text">Start with your business idea or 30-day numbers...</span>
-            <button type="button" className="hero-start-btn" onClick={(e) => { e.stopPropagation(); handleStartClick(); }}>
-              Start <ArrowDown size={15} />
+          <div className="hero-actions">
+            <button type="button" className="hero-start-btn" onClick={handleStartClick}>
+              Start <ArrowDown size={16} />
             </button>
-          </div>
-
-          <div className="hero-trust-strip">
-            <span>2024–25 Benchmarks</span>
-            <span>3-Scenario Forecast</span>
-            <span>COD &amp; RTO Modeling</span>
-            <span>Cash Leak Audit</span>
-            <span>Validation Playbooks</span>
           </div>
         </div>
       </section>
