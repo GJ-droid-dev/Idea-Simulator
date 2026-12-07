@@ -254,76 +254,160 @@ body {
 
 /* Homepage Hero Section */
 .hero-section {
-  background: linear-gradient(135deg, #ffffff 0%, #eef4ff 100%);
+  position: relative;
+  overflow: hidden;
+  min-height: 78vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 48px 36px;
-  margin-bottom: 24px;
+  border-radius: 20px;
+  padding: 64px 36px 52px 36px;
+  margin-bottom: 28px;
   text-align: center;
-  box-shadow: 0 6px 24px rgba(11, 65, 197, 0.05);
+  box-shadow: 0 8px 32px rgba(15, 23, 42, 0.04);
+}
+
+.hero-aura {
+  position: absolute;
+  inset: -15% -10%;
+  background:
+    radial-gradient(ellipse 52% 48% at 50% 48%, rgba(56, 189, 248, 0.34), rgba(59, 130, 246, 0.14) 45%, transparent 74%),
+    radial-gradient(circle at 38% 36%, rgba(14, 165, 233, 0.22), transparent 55%),
+    radial-gradient(circle at 64% 62%, rgba(11, 65, 197, 0.14), transparent 58%);
+  filter: blur(28px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hero-content {
+  position: relative;
+  z-index: 1;
+  max-width: 780px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .hero-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: var(--brand-blue-soft);
-  color: var(--brand-blue);
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 16px;
-}
-
-.hero-title {
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1.18;
-  margin: 0 auto 14px auto;
-  max-width: 700px;
+  gap: 8px;
+  padding: 5px 12px 5px 6px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--border);
   color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  margin-bottom: 24px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
 }
 
-.hero-subtitle {
-  font-size: 15.5px;
-  line-height: 1.6;
-  color: var(--text-secondary);
-  margin: 0 auto 26px auto;
-  max-width: 640px;
-}
-
-.hero-actions {
-  display: flex;
+.hero-badge-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--bg-dark);
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
 }
 
+.hero-title {
+  font-size: clamp(40px, 6vw, 66px);
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  margin: 0 0 18px 0;
+  color: #0f172a;
+}
+
+.hero-subtitle {
+  font-size: 16px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  margin: 0 auto 30px auto;
+  max-width: 540px;
+}
+
+.hero-pill-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 999px;
+  padding: 6px 6px 6px 22px;
+  min-width: min(100%, 460px);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.hero-pill-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.11);
+}
+
+.hero-pill-text {
+  font-size: 14px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .hero-start-btn {
-  background: linear-gradient(135deg, #0b41c5, #2563eb);
+  background: #111827;
   color: #ffffff;
   border: none;
   border-radius: 999px;
-  padding: 13px 32px;
-  font-size: 15px;
+  padding: 11px 24px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  box-shadow: 0 6px 18px rgba(11, 65, 197, 0.28);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  gap: 6px;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
 }
 
 .hero-start-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 22px rgba(11, 65, 197, 0.35);
+  background: var(--brand-blue);
+}
+
+.hero-trust-strip {
+  margin-top: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 28px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #334155;
+  opacity: 0.85;
 }
 
 @media (max-width: 640px) {
-  .hero-section { padding: 32px 20px; }
-  .hero-title { font-size: 25px; }
-  .hero-subtitle { font-size: 14px; }
+  .hero-section {
+    min-height: 68vh;
+    padding: 40px 20px 36px 20px;
+  }
+  .hero-title { font-size: 36px; }
+  .hero-subtitle { font-size: 14.5px; }
+  .hero-pill-cta { padding: 6px 6px 6px 14px; gap: 8px; }
+  .hero-pill-text { font-size: 12.5px; }
+  .hero-trust-strip { margin-top: 36px; gap: 14px; font-size: 11px; }
 }
 
 /* Gen-AI Chat Shell */

@@ -43,21 +43,39 @@ export default function Screen1BusinessIdea({
     <div>
       {/* Homepage Hero Area */}
       <section className="hero-section">
-        <div className="hero-badge">
-          <Sparkles size={13} />
-          AI Business Digital Twin · 2024–2025 Market Benchmarks
-        </div>
-        <h1 className="hero-title">
-          Test whether your business idea works before you invest.
-        </h1>
-        <p className="hero-subtitle">
-          Chat naturally with VentureSim AI. We automatically detect whether you&apos;re launching something new or
-          optimizing an existing store, benchmark your unit economics, uncover cash leaks, and prioritize what to test first.
-        </p>
-        <div className="hero-actions">
-          <button type="button" className="hero-start-btn" onClick={handleStartClick}>
-            Start <ArrowDown size={16} />
-          </button>
+        <div className="hero-aura" aria-hidden="true" />
+        <div className="hero-content">
+          <div className="hero-badge">
+            <span className="hero-badge-icon">
+              <Sparkles size={12} color="#ffffff" />
+            </span>
+            <span>VENTURESIM AGENT</span>
+          </div>
+
+          <h1 className="hero-title">
+            Meet your business
+            <br />
+            simulation agent
+          </h1>
+
+          <p className="hero-subtitle">
+            Describe your new idea or existing store. We benchmark unit economics, spot cash leaks, and tell you what to test first.
+          </p>
+
+          <div className="hero-pill-cta" onClick={handleStartClick} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && handleStartClick()}>
+            <span className="hero-pill-text">Start with your business idea or 30-day numbers...</span>
+            <button type="button" className="hero-start-btn" onClick={(e) => { e.stopPropagation(); handleStartClick(); }}>
+              Start <ArrowDown size={15} />
+            </button>
+          </div>
+
+          <div className="hero-trust-strip">
+            <span>2024–25 Benchmarks</span>
+            <span>3-Scenario Forecast</span>
+            <span>COD &amp; RTO Modeling</span>
+            <span>Cash Leak Audit</span>
+            <span>Validation Playbooks</span>
+          </div>
         </div>
       </section>
 
