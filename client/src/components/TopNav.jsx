@@ -48,9 +48,6 @@ export default function TopNav({
         </nav>
 
         <div className="nav-right">
-          <span className={`pill ${mode === 'new_idea' ? 'pill-blue' : 'pill-green'}`}>
-            {mode === 'new_idea' ? 'New Idea' : 'Existing Business'}
-          </span>
           <button
             type="button"
             className="btn-secondary"
