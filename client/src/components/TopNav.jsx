@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock } from 'lucide-react';
+import { Lock, Shield } from 'lucide-react';
 
 const TABS = [
   { id: 'idea', label: 'Business Idea' },
@@ -15,6 +15,7 @@ export default function TopNav({
   currency,
   onToggleCurrency,
   isForecastUnlocked,
+  onOpenAdmin,
 }) {
   return (
     <header className="top-nav">
@@ -58,6 +59,15 @@ export default function TopNav({
             title="Switch currency"
           >
             {currency === 'INR' ? '₹ INR' : '$ USD'}
+          </button>
+          <button
+            type="button"
+            className={`btn-secondary ${activeTab === 'admin' ? 'active' : ''}`}
+            style={{ padding: '4px 9px', fontSize: 11.5 }}
+            onClick={onOpenAdmin}
+            title="Admin Question Flow Editor"
+          >
+            <Shield size={12} /> Admin
           </button>
         </div>
       </div>

@@ -12,40 +12,57 @@ from app.models.schemas import (
     CurrencyCode,
     InteractivePromptCard,
 )
-from app.questionnaire.catalog import CORE_SEQUENCE, QUESTION_CATALOG
 from app.questionnaire.mapper import build_twin_from_state, parse_free_text_metrics
+from app.questionnaire.store import question_store
 
 
 def _pick_next_question(answers: Dict[str, Any], user_text: str, currency: CurrencyCode) -> Optional[InteractivePromptCard]:
-    """Selects the next most relevant unanswered question or dynamic follow-up."""
+    """Selects the next most relevant unanswered question or dynamic follow-up from the live store."""
     t = (user_text or "").lower()
+    catalog = question_store.as_dict()
+    all_questions = question_store.list_all()
 
-    btype = answers.get("s1_business_type")
-    if btype == "marketplace" and "s1_fu_marketplace" not in answers:
-        return QUESTION_CATALOG["s1_fu_marketplace"]
-    if btype == "subscription" and "s1_fu_subscription" not in answers:
-        return QUESTION_CATALOG["s1_fu_subscription"]
-    if btype == "direct_selling" and "s1_fu_direct" not in answers:
-        return QUESTION_CATALOG["s1_fu_direct"]
+    # 1. Dynamic conditional follow-ups (matches parent_question_id + trigger_option_id)
+    for q in all_questions:
+        if not q.is_follow_up or q.question_id in answers:
+            continue
+        if q.parent_question_id and q.parent_question_id in answers:
+            parent_ans = answers[q.parent_question_id]
+            matched = (
+                q.trigger_option_id in parent_ans
+                if isinstance(parent_ans, list)
+                else parent_ans == q.trigger_option_id
+            )
+            if q.trigger_option_id is None or matched:
+                return q
 
+    # 2. Topic-driven intent jumping (Stages 2-5) using live store
     if any(k in t for k in ["price", "margin", "profit", "cost", "aov", "charge"]) and (
         "s5_aov_range_inr" not in answers and "s5_aov_range_usd" not in answers
     ):
-        return QUESTION_CATALOG["s5_aov_range_inr" if currency == CurrencyCode.INR else "s5_aov_range_usd"]
+        aov_id = "s5_aov_range_inr" if currency == CurrencyCode.INR else "s5_aov_range_usd"
+        if aov_id in catalog:
+            return catalog[aov_id]
 
     if any(k in t for k in ["competitor", "amazon", "flipkart", "stand out", "saturated", "moat"]) and "s4_differentiation" not in answers:
-        return QUESTION_CATALOG["s4_differentiation"]
+        if "s4_differentiation" in catalog:
+            return catalog["s4_differentiation"]
 
     if any(k in t for k in ["market", "demand", "buy this", "customers", "validate"]) and "s2_evidence" not in answers:
-        return QUESTION_CATALOG["s2_evidence"]
+        if "s2_evidence" in catalog:
+            return catalog["s2_evidence"]
 
-    for qid in CORE_SEQUENCE:
-        resolved_id = (
-            "s5_aov_range_inr" if currency == CurrencyCode.INR else "s5_aov_range_usd"
-        ) if qid == "s5_aov_range" else qid
-
-        if resolved_id not in answers:
-            return QUESTION_CATALOG[resolved_id]
+    # 3. Walk ordered non-follow-up questions from live store
+    for q in all_questions:
+        if q.is_follow_up:
+            continue
+        # Skip the non-matching currency AOV card
+        if q.question_id == "s5_aov_range_inr" and currency != CurrencyCode.INR:
+            continue
+        if q.question_id == "s5_aov_range_usd" and currency != CurrencyCode.USD:
+            continue
+        if q.question_id not in answers:
+            return q
 
     return None
 
@@ -91,8 +108,9 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
     """Evaluates a user message or chip click and routes Path A (direct sim) vs Path B (guided Gen-AI chat)."""
     answers = dict(payload.answers)
     selected_labels: List[str] = []
+    catalog = question_store.as_dict()
     if payload.selected_question_id and payload.selected_option_ids:
-        q_def = QUESTION_CATALOG.get(payload.selected_question_id)
+        q_def = catalog.get(payload.selected_question_id)
         if q_def:
             selected_labels = [o.label for o in q_def.options if o.id in payload.selected_option_ids]
         if q_def and q_def.selection_type == "multi_choice":

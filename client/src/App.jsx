@@ -5,6 +5,7 @@ import Screen1BusinessIdea from './components/Screen1BusinessIdea';
 import Screen2ProfitForecast from './components/Screen2ProfitForecast';
 import Screen3CashLeaks from './components/Screen3CashLeaks';
 import Screen4WhatToFix from './components/Screen4WhatToFix';
+import AdminQuestionEditor from './components/AdminQuestionEditor';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('idea');
@@ -118,6 +119,7 @@ export default function App() {
         currency={simData.twin.currency}
         onToggleCurrency={handleToggleCurrency}
         isForecastUnlocked={isForecastUnlocked}
+        onOpenAdmin={() => setActiveTab('admin')}
       />
 
       <main className="page-container">
@@ -171,6 +173,10 @@ export default function App() {
             onSwitchToRunningMode={() => handleModeChange('running_business')}
             onObservationApplied={(updatedSim) => setSimData(updatedSim)}
           />
+        )}
+
+        {activeTab === 'admin' && (
+          <AdminQuestionEditor onExit={() => setActiveTab('idea')} />
         )}
       </main>
     </div>

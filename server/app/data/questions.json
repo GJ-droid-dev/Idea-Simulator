@@ -1,0 +1,811 @@
+[
+  {
+    "question_id": "s1_stage",
+    "stage": 1,
+    "stage_title": "Understanding the Idea",
+    "prompt": "First, where are you in your journey—exploring a new idea or running an existing business?",
+    "selection_type": "single_choice",
+    "options": [
+      {
+        "id": "just_idea",
+        "label": "Just an idea",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "researching",
+        "label": "Researching the opportunity",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "concept_defined",
+        "label": "Concept defined",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "prototype",
+        "label": "Prototype / sample developed",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "website_ready",
+        "label": "Website / app developed",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "already_selling",
+        "label": "Already selling",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "existing_expanding",
+        "label": "Existing business expanding online",
+        "description": null,
+        "is_not_sure": false
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 10
+  },
+  {
+    "question_id": "s1_category",
+    "stage": 1,
+    "stage_title": "Understanding the Idea",
+    "prompt": "Which product or service category does it belong to?",
+    "selection_type": "multi_choice",
+    "options": [
+      {
+        "id": "Apparel",
+        "label": "Fashion, apparel & accessories",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "Beauty",
+        "label": "Beauty & personal care",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "Food",
+        "label": "Food, grocery & beverages",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "Electronics",
+        "label": "Electronics & gadgets",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "Home",
+        "label": "Home décor & furniture",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "Health",
+        "label": "Health & wellness",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "Pet",
+        "label": "Pet products",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "Handicrafts",
+        "label": "Handicrafts & handmade",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "Digital",
+        "label": "Digital products",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "Other",
+        "label": "Other / Not sure yet",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 20
+  },
+  {
+    "question_id": "s1_geography",
+    "stage": 1,
+    "stage_title": "Understanding the Idea",
+    "prompt": "What is the primary geography you want to serve?",
+    "selection_type": "single_choice",
+    "options": [
+      {
+        "id": "local_india",
+        "label": "My city / local market",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "multi_city_india",
+        "label": "Multiple cities in India",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "pan_india",
+        "label": "Pan-India",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "international",
+        "label": "International markets",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "global",
+        "label": "Global market",
+        "description": null,
+        "is_not_sure": false
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 30
+  },
+  {
+    "question_id": "s1_business_type",
+    "stage": 1,
+    "stage_title": "Understanding the Idea",
+    "prompt": "What type of e-commerce business are you planning or running?",
+    "selection_type": "single_choice",
+    "options": [
+      {
+        "id": "direct_selling",
+        "label": "Direct online selling of products",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "marketplace",
+        "label": "Marketplace connecting buyers and sellers",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "subscription",
+        "label": "Subscription-based e-commerce",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "digital_products",
+        "label": "Digital products / downloads",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "online_services",
+        "label": "Online services platform",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "social_commerce",
+        "label": "Social commerce / community-driven selling",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "not_sure",
+        "label": "Other / Not sure yet",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 40
+  },
+  {
+    "question_id": "s1_channel",
+    "stage": 1,
+    "stage_title": "Understanding the Idea",
+    "prompt": "How do you intend to sell your products?",
+    "selection_type": "single_choice",
+    "options": [
+      {
+        "id": "own_website",
+        "label": "Own website (Shopify / D2C)",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "existing_platforms",
+        "label": "Existing platforms (Amazon, Flipkart, etc.)",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "social_media",
+        "label": "Instagram / WhatsApp / TikTok Shop",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "omnichannel",
+        "label": "Multiple channels / Omnichannel",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "not_sure",
+        "label": "Not decided yet",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 50
+  },
+  {
+    "question_id": "s1_fu_marketplace",
+    "stage": 1,
+    "stage_title": "Marketplace Follow-Up",
+    "prompt": "For your marketplace: who owns inventory and handles delivery?",
+    "selection_type": "single_choice",
+    "options": [
+      {
+        "id": "seller_ships",
+        "label": "Sellers hold inventory & ship directly",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "platform_ships",
+        "label": "Sellers hold inventory, we handle delivery",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "hybrid_warehouse",
+        "label": "We warehouse & fulfill for top sellers",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "not_sure",
+        "label": "Not sure yet",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": true,
+    "parent_question_id": "s1_business_type",
+    "trigger_option_id": "marketplace",
+    "order": 100
+  },
+  {
+    "question_id": "s1_fu_subscription",
+    "stage": 1,
+    "stage_title": "Subscription Follow-Up",
+    "prompt": "How often will subscribers be billed?",
+    "selection_type": "single_choice",
+    "options": [
+      {
+        "id": "monthly",
+        "label": "Monthly replenishment",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "quarterly",
+        "label": "Quarterly box",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "annual",
+        "label": "Annual membership",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "not_sure",
+        "label": "Not sure yet",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": true,
+    "parent_question_id": "s1_business_type",
+    "trigger_option_id": "subscription",
+    "order": 110
+  },
+  {
+    "question_id": "s1_fu_direct",
+    "stage": 1,
+    "stage_title": "Direct Selling Follow-Up",
+    "prompt": "How will you source your products?",
+    "selection_type": "single_choice",
+    "options": [
+      {
+        "id": "own_mfg",
+        "label": "Own manufacturing / in-house",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "third_party",
+        "label": "Third-party contract manufacturing",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "reselling",
+        "label": "Wholesale reselling / dropshipping",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "not_sure",
+        "label": "Not sure yet",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": true,
+    "parent_question_id": "s1_business_type",
+    "trigger_option_id": "direct_selling",
+    "order": 120
+  },
+  {
+    "question_id": "s2_evidence",
+    "stage": 2,
+    "stage_title": "Market Opportunity",
+    "prompt": "What evidence do you have so far that customers want this?",
+    "selection_type": "single_choice",
+    "options": [
+      {
+        "id": "actual_sales",
+        "label": "Actual sales",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "pre_orders",
+        "label": "Pre-orders / purchase commitments",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "customer_discussions",
+        "label": "Discussions / surveys with potential customers",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "competitor_proof",
+        "label": "Competitor sales / market reports",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "personal_exp",
+        "label": "Personal experience only",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "no_evidence",
+        "label": "No evidence yet",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 60
+  },
+  {
+    "question_id": "s2_market_size",
+    "stage": 2,
+    "stage_title": "Market Opportunity",
+    "prompt": "How large do you think the potential customer market is?",
+    "selection_type": "range_pills",
+    "options": [
+      {
+        "id": "niche_10k",
+        "label": "Very niche (< 10,000 customers)",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "small_100k",
+        "label": "Small (10K – 1 Lakh / 100K)",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "medium_1m",
+        "label": "Medium (1 – 10 Lakh / 1M)",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "large_10m",
+        "label": "Large (10 Lakh – 1 Crore / 10M)",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "very_large",
+        "label": "Very large (> 1 Crore / 10M+)",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "not_sure",
+        "label": "Not sure yet",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 500
+  },
+  {
+    "question_id": "s3_customer_understanding",
+    "stage": 3,
+    "stage_title": "Customer Validation",
+    "prompt": "How closely have you validated this with target customers?",
+    "selection_type": "single_choice",
+    "options": [
+      {
+        "id": "actual_data",
+        "label": "I have actual customer purchase data",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "interviews_6_20",
+        "label": "Spoken to 6–20+ potential customers",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "spoken_1_5",
+        "label": "Spoken to 1–5 potential customers",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "target_myself",
+        "label": "I am part of the target group myself",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "no_interaction",
+        "label": "Haven't interacted with customers yet",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 70
+  },
+  {
+    "question_id": "s3_frequency",
+    "stage": 3,
+    "stage_title": "Customer Validation",
+    "prompt": "How frequently do you expect a customer to buy?",
+    "selection_type": "single_choice",
+    "options": [
+      {
+        "id": "monthly",
+        "label": "Monthly / Multiple times a month",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "quarterly",
+        "label": "Every 3–6 months",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "yearly",
+        "label": "Once a year",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "one_time",
+        "label": "One-time purchase",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "not_sure",
+        "label": "Not sure yet",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 500
+  },
+  {
+    "question_id": "s4_differentiation",
+    "stage": 4,
+    "stage_title": "Value Proposition & Competition",
+    "prompt": "What makes your offering stand out from existing alternatives?",
+    "selection_type": "single_choice",
+    "options": [
+      {
+        "id": "better_quality",
+        "label": "Better quality / formulation",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "niche_segment",
+        "label": "Niche / underserved customer segment",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "lower_price",
+        "label": "Lower price",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "personalization",
+        "label": "Better personalization / experience",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "faster_delivery",
+        "label": "Faster / more reliable delivery",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "tech_innovation",
+        "label": "Technology-led innovation",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "no_diff",
+        "label": "No clear differentiation yet",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 80
+  },
+  {
+    "question_id": "s4_market_crowding",
+    "stage": 4,
+    "stage_title": "Value Proposition & Competition",
+    "prompt": "How crowded is your target market right now?",
+    "selection_type": "single_choice",
+    "options": [
+      {
+        "id": "saturated",
+        "label": "Highly saturated — many established players",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "fragmented",
+        "label": "Competitive but fragmented",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "few_dominant",
+        "label": "A few dominant players",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "emerging",
+        "label": "Emerging market with limited competition",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "not_sure",
+        "label": "Not sure yet",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 500
+  },
+  {
+    "question_id": "s5_aov_range_inr",
+    "stage": 5,
+    "stage_title": "Business & Revenue Model",
+    "prompt": "What is your expected Average Order Value (AOV)?",
+    "selection_type": "range_pills",
+    "options": [
+      {
+        "id": "under_500",
+        "label": "Below ₹500",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "500_1000",
+        "label": "₹500 – ₹1,000",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "1000_2500",
+        "label": "₹1,000 – ₹2,500",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "2500_5000",
+        "label": "₹2,500 – ₹5,000",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "above_5000",
+        "label": "Above ₹5,000",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "not_sure",
+        "label": "Not sure yet (use industry avg)",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 90
+  },
+  {
+    "question_id": "s5_aov_range_usd",
+    "stage": 5,
+    "stage_title": "Business & Revenue Model",
+    "prompt": "What is your expected Average Order Value (AOV)?",
+    "selection_type": "range_pills",
+    "options": [
+      {
+        "id": "under_30",
+        "label": "Below $30",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "30_60",
+        "label": "$30 – $60",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "60_100",
+        "label": "$60 – $100",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "100_200",
+        "label": "$100 – $200",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "above_200",
+        "label": "Above $200",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "not_sure",
+        "label": "Not sure yet (use industry avg)",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 91
+  },
+  {
+    "question_id": "s5_margin_range",
+    "stage": 5,
+    "stage_title": "Business & Revenue Model",
+    "prompt": "What gross profit margin do you expect (before ads & shipping)?",
+    "selection_type": "range_pills",
+    "options": [
+      {
+        "id": "under_20",
+        "label": "Below 20%",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "20_35",
+        "label": "20% – 35%",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "35_55",
+        "label": "35% – 55%",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "55_75",
+        "label": "55% – 75%",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "above_75",
+        "label": "Above 75%",
+        "description": null,
+        "is_not_sure": false
+      },
+      {
+        "id": "not_sure",
+        "label": "Not sure yet (use industry avg)",
+        "description": null,
+        "is_not_sure": true
+      }
+    ],
+    "is_follow_up": false,
+    "parent_question_id": null,
+    "trigger_option_id": null,
+    "order": 100
+  }
+]

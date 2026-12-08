@@ -115,3 +115,52 @@ def test_api_observations_blocked_in_new_idea_mode():
     twin = res.json()["twin"]
     obs_res = client.post("/api/v1/observations", json={"twin": twin, "observation": {"actual_cac": 30.0}})
     assert obs_res.status_code == 400
+
+
+def test_admin_endpoints_require_auth_and_support_crud_and_chat_sync():
+    # Unauthorized without key
+    assert client.get("/api/v1/admin/questions").status_code == 401
+    assert client.post("/api/v1/admin/login", json={"admin_key": "wrong-key"}).status_code == 401
+
+    headers = {"X-Admin-Key": "venturesim-admin"}
+    assert client.post("/api/v1/admin/login", json={"admin_key": "venturesim-admin"}).status_code == 200
+
+    # List initial hierarchy
+    list_res = client.get("/api/v1/admin/questions", headers=headers)
+    assert list_res.status_code == 200
+    assert len(list_res.json()) >= 10
+
+    # Create a custom question and verify update + delete + reset
+    custom_q = {
+        "question_id": "test_custom_q",
+        "stage": 1,
+        "stage_title": "Understanding the Idea",
+        "prompt": "Do you already have a supplier?",
+        "selection_type": "single_choice",
+        "options": [
+            {"id": "yes", "label": "Yes", "is_not_sure": False},
+            {"id": "no", "label": "No", "is_not_sure": False},
+        ],
+        "is_follow_up": False,
+        "order": 1,
+    }
+    create_res = client.post("/api/v1/admin/questions", headers=headers, json=custom_q)
+    assert create_res.status_code == 200
+
+    # Chat should pick up order=1 custom question
+    chat_res = client.post("/api/v1/chat/intake", json={"message": "hello", "answers": {}})
+    assert chat_res.status_code == 200
+    assert chat_res.json()["next_card"]["question_id"] == "test_custom_q"
+
+    # Update prompt
+    custom_q["prompt"] = "Updated supplier prompt?"
+    upd_res = client.put("/api/v1/admin/questions/test_custom_q", headers=headers, json=custom_q)
+    assert upd_res.status_code == 200
+    assert upd_res.json()["prompt"] == "Updated supplier prompt?"
+
+    # Delete and reset defaults
+    del_res = client.delete("/api/v1/admin/questions/test_custom_q", headers=headers)
+    assert del_res.status_code == 200
+    reset_res = client.post("/api/v1/admin/questions/reset", headers=headers)
+    assert reset_res.status_code == 200
+

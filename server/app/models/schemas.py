@@ -219,6 +219,8 @@ class InteractivePromptCard(BaseModel):
     options: List[OptionItem]
     is_follow_up: bool = False
     parent_question_id: Optional[str] = None
+    trigger_option_id: Optional[str] = None
+    order: int = 0
 
 
 class ChatMessageInput(BaseModel):

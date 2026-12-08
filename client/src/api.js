@@ -56,6 +56,74 @@ export async function submitObservation(twin, observation) {
   });
 }
 
+// --- Admin Question Flow Editor API ---
+
+export async function adminLogin(adminKey) {
+  return fetchWithRetry(
+    `${API_BASE}/admin/login`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ admin_key: adminKey }),
+    },
+    0
+  );
+}
+
+export async function adminGetQuestions(adminKey) {
+  return fetchWithRetry(
+    `${API_BASE}/admin/questions`,
+    { headers: { 'X-Admin-Key': adminKey } },
+    0
+  );
+}
+
+export async function adminCreateQuestion(adminKey, question) {
+  return fetchWithRetry(
+    `${API_BASE}/admin/questions`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify(question),
+    },
+    0
+  );
+}
+
+export async function adminUpdateQuestion(adminKey, questionId, question) {
+  return fetchWithRetry(
+    `${API_BASE}/admin/questions/${encodeURIComponent(questionId)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      body: JSON.stringify(question),
+    },
+    0
+  );
+}
+
+export async function adminDeleteQuestion(adminKey, questionId) {
+  return fetchWithRetry(
+    `${API_BASE}/admin/questions/${encodeURIComponent(questionId)}`,
+    {
+      method: 'DELETE',
+      headers: { 'X-Admin-Key': adminKey },
+    },
+    0
+  );
+}
+
+export async function adminResetQuestions(adminKey) {
+  return fetchWithRetry(
+    `${API_BASE}/admin/questions/reset`,
+    {
+      method: 'POST',
+      headers: { 'X-Admin-Key': adminKey },
+    },
+    0
+  );
+}
+
 export function fmtMoney(val, currency = 'USD') {
   const sym = currency === 'INR' ? '₹' : '$';
   const sign = val < 0 ? '-' : '';
