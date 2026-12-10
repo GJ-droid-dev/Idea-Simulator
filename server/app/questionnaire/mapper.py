@@ -102,9 +102,11 @@ def parse_free_text_metrics(text: str) -> Dict[str, Any]:
         extracted["daily_packing_limit"] = float(pack_m.group(1).replace(",", ""))
 
     # AOV
-    aov_m = re.search(r"(?:aov|order\s*(?:size|value)|price(?:\s*point)?(?:\s*is)?)\s*(?:of\s*)?[$₹]?\s*(\d[\d,]*\.?\d*)", t)
+    aov_m = re.search(r"(?:aov|order\s*(?:size|value)|price(?:\s*point)?(?:\s*is)?)\s*(?:of\s*|at\s*)?[$₹]?\s*(\d[\d,]*\.?\d*)", t)
     if not aov_m:
-        aov_m = re.search(r"[$₹]\s*(\d[\d,]*\.?\d*)\s*(?:legging|product|order|aov|set|unit|pack)", t)
+        aov_m = re.search(r"(\d[\d,]*\.?\d*)\s*[$₹]?\s*aov", t)
+    if not aov_m:
+        aov_m = re.search(r"[$₹]\s*(\d[\d,]*\.?\d*)\s*(?:legging|product|order|aov|set|unit|pack|serum|item|kit|box|bundle|natural)", t)
     if aov_m:
         extracted["average_order_value"] = float(aov_m.group(1).replace(",", ""))
 

@@ -14,9 +14,26 @@ import {
 import { postChatIntake } from '../api';
 
 const STARTERS = [
-  'Thinking of starting a pet treats brand in India',
-  'I want to launch an organic activewear brand on TikTok with $85 leggings',
-  'We do 20 orders/day on Shopify, $85 leggings, 25,000 visitors, $5 test ads, 22% returns',
+  {
+    badge: 'Demo · India Beauty (11.9k Olist + 50% Margin)',
+    prompt: 'New Idea: Launching a ₹890 natural skincare serum brand in India via Instagram & Shopify',
+  },
+  {
+    badge: 'Demo · Apparel Reality Check (9k Olist + 56.9% Margin)',
+    prompt: 'New Idea: Organic activewear brand on TikTok with $85 leggings, 25,000 visitors, $5 test ads, 20 orders/day',
+  },
+  {
+    badge: 'Demo · Existing Store Turnaround (Before vs. After)',
+    prompt: 'Existing Business: We do 20 orders/day on Shopify, $85 leggings, 25,000 visitors, $38 CAC, 22% returns',
+  },
+  {
+    badge: 'Demo · India Electronics Marketplace (14.4k Olist + 36% Margin)',
+    prompt: 'New Idea: Consumer electronics accessories store on Amazon & Flipkart in India at ₹2,400 AOV',
+  },
+  {
+    badge: 'Demo · Home Décor Logistics (26.2k Olist + 42% Margin)',
+    prompt: 'New Idea: Ergonomic home decor & desk accessories brand at $110 AOV with 15 orders/day packing limit',
+  },
 ];
 
 export default function ConversationalIntakeChat({
@@ -178,20 +195,28 @@ export default function ConversationalIntakeChat({
             <div className={`genai-bubble ${m.role}`}>
               {m.text && <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>}
 
-              {/* Starter prompts inside first bot welcome */}
+              {/* Data-backed Demo Starters inside first bot welcome */}
               {idx === 0 && messages.length === 1 && (
-                <div className="chip-grid" style={{ marginTop: 14 }}>
-                  {STARTERS.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      className="genai-chip"
-                      onClick={() => sendTurn({ messageText: s })}
-                    >
-                      <Sparkles size={12} color="#0b41c5" style={{ flexShrink: 0 }} />
-                      <span>{s}</span>
-                    </button>
-                  ))}
+                <div style={{ marginTop: 14, display: 'grid', gap: 8 }}>
+                  <div className="section-label" style={{ marginBottom: 2 }}>
+                    Quick Start Demos (Backed by Olist, UCI &amp; Damodaran Data)
+                  </div>
+                  <div className="chip-grid" style={{ marginTop: 0 }}>
+                    {STARTERS.map((s) => (
+                      <button
+                        key={s.prompt}
+                        type="button"
+                        className="genai-chip"
+                        style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2, borderRadius: 12, padding: '9px 13px' }}
+                        onClick={() => sendTurn({ messageText: s.prompt })}
+                      >
+                        <span style={{ fontSize: 10.5, fontWeight: 700, color: '#0b41c5', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <Sparkles size={11} /> {s.badge}
+                        </span>
+                        <span style={{ fontSize: 12.5, color: '#111827' }}>{s.prompt}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 
