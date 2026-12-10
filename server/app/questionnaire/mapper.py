@@ -57,7 +57,7 @@ def parse_free_text_metrics(text: str) -> Dict[str, Any]:
         extracted["category"] = "Home"
 
     # Stage / Mode hints
-    live_signals = ["we do ", "currently doing", "last 30 days", "shopify store", "our store", "already selling", "monthly sales", "orders/day", "orders a day", "existing business", "running a "]
+    live_signals = ["we do ", "currently doing", "last 30 days", "shopify store", "our store", "already selling", "monthly sales", "orders/day", "orders a day", "existing business", "running a ", "i run a ", "my store", "grow my profits"]
     idea_signals = ["want to launch", "planning to launch", "thinking of starting", "new idea", "just an idea", "planning a ", "going to start", "want to start", "launching "]
     if any(k in t for k in live_signals):
         extracted["mode_hint"] = BusinessMode.RUNNING_BUSINESS
