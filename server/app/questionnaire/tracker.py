@@ -1,4 +1,4 @@
-"""Intent-triggered QuestionnaireStateTracker for chat-first Gen-AI intake."""
+"""Hierarchy-driven QuestionnaireStateTracker for chat-first Gen-AI intake."""
 
 from __future__ import annotations
 
@@ -16,13 +16,11 @@ from app.questionnaire.mapper import build_twin_from_state, parse_free_text_metr
 from app.questionnaire.store import question_store
 
 
-def _pick_next_question(answers: Dict[str, Any], user_text: str, currency: CurrencyCode) -> Optional[InteractivePromptCard]:
-    """Selects the next most relevant unanswered question or dynamic follow-up from the live store."""
-    t = (user_text or "").lower()
-    catalog = question_store.as_dict()
+def _pick_next_question(answers: Dict[str, Any], currency: CurrencyCode) -> Optional[InteractivePromptCard]:
+    """Strictly follows the Admin-configured hierarchy: triggered follow-ups first, then Stage/Order sequence."""
     all_questions = question_store.list_all()
 
-    # 1. Dynamic conditional follow-ups (matches parent_question_id + trigger_option_id)
+    # 1. Conditional follow-up branches whose parent & trigger option match
     for q in all_questions:
         if not q.is_follow_up or q.question_id in answers:
             continue
@@ -36,27 +34,10 @@ def _pick_next_question(answers: Dict[str, Any], user_text: str, currency: Curre
             if q.trigger_option_id is None or matched:
                 return q
 
-    # 2. Topic-driven intent jumping (Stages 2-5) using live store
-    if any(k in t for k in ["price", "margin", "profit", "cost", "aov", "charge"]) and (
-        "s5_aov_range_inr" not in answers and "s5_aov_range_usd" not in answers
-    ):
-        aov_id = "s5_aov_range_inr" if currency == CurrencyCode.INR else "s5_aov_range_usd"
-        if aov_id in catalog:
-            return catalog[aov_id]
-
-    if any(k in t for k in ["competitor", "amazon", "flipkart", "stand out", "saturated", "moat"]) and "s4_differentiation" not in answers:
-        if "s4_differentiation" in catalog:
-            return catalog["s4_differentiation"]
-
-    if any(k in t for k in ["market", "demand", "buy this", "customers", "validate"]) and "s2_evidence" not in answers:
-        if "s2_evidence" in catalog:
-            return catalog["s2_evidence"]
-
-    # 3. Walk ordered non-follow-up questions from live store
+    # 2. Root questions in strict (stage, order) hierarchy sequence
     for q in all_questions:
         if q.is_follow_up:
             continue
-        # Skip the non-matching currency AOV card
         if q.question_id == "s5_aov_range_inr" and currency != CurrencyCode.INR:
             continue
         if q.question_id == "s5_aov_range_usd" and currency != CurrencyCode.USD:
@@ -67,15 +48,27 @@ def _pick_next_question(answers: Dict[str, Any], user_text: str, currency: Curre
     return None
 
 
+def _count_applicable_roots(currency: CurrencyCode) -> int:
+    count = 0
+    for q in question_store.list_all():
+        if q.is_follow_up:
+            continue
+        if q.question_id == "s5_aov_range_inr" and currency != CurrencyCode.INR:
+            continue
+        if q.question_id == "s5_aov_range_usd" and currency != CurrencyCode.USD:
+            continue
+        count += 1
+    return max(1, count)
+
+
 def _context_aware_reply(
     selected_qid: Optional[str],
     selected_opts: List[str],
-    next_card: Optional[InteractivePromptCard],
     category: str,
     geography: str,
     is_final: bool,
 ) -> str:
-    """Natural, context-specific fallback replies so chat feels conversational even offline."""
+    """Concise 1-sentence reaction ONLY (no competing question; the card renders the single hierarchy question)."""
     if is_final:
         return (
             f"Everything is mapped out! I've calibrated your {category} Digital Twin for {geography} "
@@ -83,32 +76,30 @@ def _context_aware_reply(
         )
 
     if selected_opts == ["not_sure"]:
-        return (
-            "No worries—I'll keep that flexible and anchor it to 2024–2025 industry averages for now. "
-            f"{next_card.prompt if next_card else ''}"
-        )
+        return "No worries—I'll keep that flexible and anchor it to 2024–2025 industry averages."
 
     contextual_intros = {
         "s1_stage": "Great context—that helps tailor whether we focus on launch risk or live unit margins.",
         "s1_category": f"Got it, {category} has distinct return and acquisition dynamics we'll benchmark automatically.",
         "s1_geography": f"Perfect—I've tuned currency and regional market rules for {geography}.",
-        "s1_business_type": "Makes sense! That shapes how inventory, fulfillment, and platform take-rates work.",
+        "s1_business_type": "Makes sense—that shapes how inventory, fulfillment, and platform take-rates work.",
         "s1_channel": "Good choice—your sales channel directly drives ad costs and platform commissions.",
-        "s2_evidence": "Thanks for being candid about validation—we'll reflect this in your priority test plan.",
-        "s3_customer_understanding": "Understood—customer feedback strength is one of the biggest predictors of launch success.",
+        "s2_evidence": "Thanks for sharing that—we'll reflect your validation stage in the priority test plan.",
+        "s3_customer_understanding": "Understood—customer feedback strength is a huge predictor of launch success.",
         "s4_differentiation": "Clear positioning helps protect margins when ad costs fluctuate.",
     }
     if selected_qid and selected_qid in contextual_intros:
         return contextual_intros[selected_qid]
 
-    return f"Great start on your {category} concept! Let's dial in a few quick details so your forecast is accurate."
+    return f"Great start on your {category} concept—let's walk through a quick check to calibrate your model."
 
 
 def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
-    """Evaluates a user message or chip click and routes Path A (direct sim) vs Path B (guided Gen-AI chat)."""
+    """Evaluates a user message or chip click and routes Path A (direct sim) vs Path B (strict hierarchy flow)."""
     answers = dict(payload.answers)
-    selected_labels: List[str] = []
     catalog = question_store.as_dict()
+    selected_labels: List[str] = []
+
     if payload.selected_question_id and payload.selected_option_ids:
         q_def = catalog.get(payload.selected_question_id)
         if q_def:
@@ -161,20 +152,19 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             ready_for_forecast=True,
         )
 
-    # Path B: Guided conversational Gen-AI flow
-    if payload.message.strip() and "category" in extracted and "s1_category" not in answers:
+    # Path B: Strictly follow the Admin Question Hierarchy
+    if payload.message.strip() and "category" in extracted and "s1_category" not in answers and "s1_category" in catalog:
         answers["s1_category"] = [extracted["category"]]
-    if payload.message.strip() and "geography" in extracted and "s1_geography" not in answers:
+    if payload.message.strip() and "geography" in extracted and "s1_geography" not in answers and "s1_geography" in catalog:
         answers["s1_geography"] = "pan_india" if extracted["geography"] == "India" else "global"
 
-    next_card = _pick_next_question(answers, payload.message, twin.currency)
-    total_target = 5
+    next_card = _pick_next_question(answers, twin.currency)
+    total_roots = _count_applicable_roots(twin.currency)
     answered_count = len(answers)
-    progress = min(100, int((answered_count / total_target) * 100))
-    ready = answered_count >= total_target or next_card is None
+    ready = next_card is None
+    progress = 100 if ready else min(95, int((answered_count / total_roots) * 100))
 
     if ready:
-        next_card = None
         route = "ready_to_simulate"
         msg = (
             gemini_reply
@@ -189,7 +179,6 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             or _context_aware_reply(
                 payload.selected_question_id,
                 payload.selected_option_ids,
-                None,
                 twin.category,
                 twin.geography,
                 True,
@@ -202,7 +191,6 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             or _context_aware_reply(
                 payload.selected_question_id,
                 payload.selected_option_ids,
-                next_card,
                 twin.category,
                 twin.geography,
                 False,

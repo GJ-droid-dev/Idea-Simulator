@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any, Dict, List, Optional
 
 try:
@@ -14,6 +15,16 @@ except ImportError:
     HAS_GENAI = False
 
 DEFAULT_GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+
+
+def _strip_questions(text: Optional[str]) -> Optional[str]:
+    """Removes any sentence ending with '?' so Gemini never adds a competing question."""
+    if not text:
+        return None
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    statements = [s.strip() for s in sentences if s.strip() and "?" not in s]
+    cleaned = " ".join(statements).strip()
+    return cleaned or None
 
 
 def _get_client() -> Optional[Any]:
@@ -34,25 +45,23 @@ def extract_slots_with_gemini(
     answers: Dict[str, Any],
 ) -> Optional[Dict[str, Any]]:
     """
-    Calls Gemini 3.8 Flash to extract e-commerce metrics and generate a natural
-    Gen-AI conversational response. Returns None on timeout/error/missing key.
+    Calls Gemini 3.8 Flash to extract e-commerce metrics and generate a 1-sentence
+    acknowledgment (NO questions—the UI renders the exact question from the Admin hierarchy).
     """
     client = _get_client()
     if client is None or not user_message.strip():
         return None
 
     system_instruction = (
-        "You are VentureSim's AI Co-Founder & Business Strategist. "
-        "Be warm, sharp, and conversational—never robotic. "
-        "Extract any explicit e-commerce metrics from the user's message and return ONLY valid JSON "
-        "with these optional keys: "
+        "You are VentureSim's AI Co-Founder. Extract any explicit e-commerce metrics from the user's message "
+        "and return ONLY valid JSON with these optional keys: "
         "category (Apparel|Beauty|Food|Electronics|Home|General), "
         "geography (India|Global), currency (INR|USD), "
         "mode_hint (new_idea|running_business), "
         "monthly_visitors (number), average_order_value (number), "
         "customer_acquisition_cost (number), daily_packing_limit (number), "
         "return_rate (decimal 0-1), starting_cash (number), "
-        "assistant_reply (concise 1-2 sentence insightful Gen-AI reply acknowledging their idea and leading into the next question)."
+        "assistant_reply (1 short, sharp sentence reacting to what the user shared. CRITICAL: NEVER ask a question or include a '?'—the next question comes from our structured flow)."
     )
 
     try:
@@ -62,14 +71,18 @@ def extract_slots_with_gemini(
             config={
                 "system_instruction": system_instruction,
                 "response_mime_type": "application/json",
-                "temperature": 0.35,
+                "temperature": 0.3,
             },
         )
         text = (resp.text or "").strip()
         if not text:
             return None
         parsed = json.loads(text)
-        return parsed if isinstance(parsed, dict) else None
+        if not isinstance(parsed, dict):
+            return None
+        if "assistant_reply" in parsed:
+            parsed["assistant_reply"] = _strip_questions(parsed.get("assistant_reply"))
+        return parsed
     except Exception:
         return None
 
@@ -82,7 +95,7 @@ def generate_conversational_followup(
     geography: str,
     is_final: bool,
 ) -> Optional[str]:
-    """Optional fast Gen-AI contextual transition when the user clicks an option chip."""
+    """Optional concise Gen-AI acknowledgment when a chip is selected (never adds extra questions)."""
     client = _get_client()
     if client is None:
         return None
@@ -91,7 +104,7 @@ def generate_conversational_followup(
         goal = (
             "Write an upbeat 1-2 sentence synthesis telling the founder their Business Digital Twin is ready and all 3 analysis tabs (Profit Forecast, Cash Leaks, What to Fix) are now unlocked."
             if is_final
-            else f"Acknowledge their choice warmly in 1 concise sentence and smoothly introduce this next question: '{next_prompt}'."
+            else "Acknowledge their selection in 1 concise, encouraging sentence. Do NOT ask any question or include '?'."
         )
         resp = client.models.generate_content(
             model=DEFAULT_GEMINI_MODEL,
@@ -99,9 +112,9 @@ def generate_conversational_followup(
                 f"Context: {category} venture in {geography}. "
                 f"User just answered '{selected_question_id}' with: {', '.join(selected_labels)}. {goal}"
             ),
-            config={"temperature": 0.4},
+            config={"temperature": 0.35},
         )
-        text = (resp.text or "").strip()
-        return text or None
+        raw = (resp.text or "").strip()
+        return raw if is_final else _strip_questions(raw)
     except Exception:
         return None

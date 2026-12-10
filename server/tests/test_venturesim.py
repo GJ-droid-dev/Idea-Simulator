@@ -164,3 +164,12 @@ def test_admin_endpoints_require_auth_and_support_crud_and_chat_sync():
     reset_res = client.post("/api/v1/admin/questions/reset", headers=headers)
     assert reset_res.status_code == 200
 
+
+def test_strip_questions_prevents_competing_questions():
+    from app.agents.gemini_client import _strip_questions
+
+    raw = "Organic activewear has huge viral potential on TikTok. What starting cash do you have?"
+    assert _strip_questions(raw) == "Organic activewear has huge viral potential on TikTok."
+    assert _strip_questions("Only a question?") is None
+
+
