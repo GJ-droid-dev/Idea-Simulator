@@ -56,6 +56,22 @@ export async function submitObservation(twin, observation) {
   });
 }
 
+export async function fetchChatHistory() {
+  return fetchWithRetry(`${API_BASE}/history`, { method: 'GET' }, 0);
+}
+
+export async function saveChatHistory(record) {
+  return fetchWithRetry(
+    `${API_BASE}/history`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(record),
+    },
+    0
+  );
+}
+
 // --- Admin Question Flow Editor API ---
 
 export async function adminLogin(adminKey) {

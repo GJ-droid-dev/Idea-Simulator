@@ -118,3 +118,33 @@ def generate_conversational_followup(
         return raw if is_final else _strip_questions(raw)
     except Exception:
         return None
+
+
+def answer_post_unlock_question(
+    user_message: str,
+    context_snapshot: Dict[str, Any],
+) -> Optional[str]:
+    """Answers follow-up what-if questions after the 3 forecast pages are unlocked."""
+    client = _get_client()
+    if client is None or not user_message.strip():
+        return None
+
+    try:
+        resp = client.models.generate_content(
+            model=DEFAULT_GEMINI_MODEL,
+            contents=(
+                f"Current Simulation Snapshot: {json.dumps(context_snapshot)}\n"
+                f"Founder Question: {user_message}"
+            ),
+            config={
+                "system_instruction": (
+                    "You are VentureSim AI. Answer the founder's follow-up question concisely in 2-3 sentences "
+                    "using ONLY numbers from the provided simulation snapshot. Give actionable advice."
+                ),
+                "temperature": 0.3,
+            },
+        )
+        text = (resp.text or "").strip()
+        return text or None
+    except Exception:
+        return None

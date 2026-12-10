@@ -2,10 +2,15 @@ import React, { useRef } from 'react';
 import { ArrowDown, Sparkles, AlertTriangle, CheckCircle2, Wand2 } from 'lucide-react';
 import { fmtMoney } from '../api';
 import ConversationalIntakeChat from './ConversationalIntakeChat';
+import SimpleFindingsSummary from './SimpleFindingsSummary';
 
 export default function Screen1BusinessIdea({
   simData,
   answers,
+  messages,
+  setMessages,
+  progress,
+  setProgress,
   showSliders,
   setShowSliders,
   isForecastUnlocked,
@@ -13,6 +18,8 @@ export default function Screen1BusinessIdea({
   missingContextHints,
   onUnlockNumbers,
   onFinishAndBuild,
+  onOpenHistory,
+  onNewChat,
   onParamChange,
   onStartupCostChange,
   onIntakeUpdate,
@@ -77,6 +84,10 @@ export default function Screen1BusinessIdea({
       <ConversationalIntakeChat
         twin={twin}
         answers={answers}
+        messages={messages}
+        setMessages={setMessages}
+        progress={progress}
+        setProgress={setProgress}
         onIntakeUpdate={onIntakeUpdate}
         showSliders={showSliders}
         setShowSliders={setShowSliders}
@@ -85,10 +96,22 @@ export default function Screen1BusinessIdea({
         missingContextHints={missingContextHints}
         onUnlockNumbers={onUnlockNumbers}
         onFinishAndBuild={onFinishAndBuild}
+        onOpenHistory={onOpenHistory}
+        onNewChat={onNewChat}
         onNavigateTab={onNavigateTab}
         chatSectionRef={chatSectionRef}
         chatInputRef={chatInputRef}
       />
+
+      {/* Plain-English Summary of Findings + Export (Shown below chat once unlocked) */}
+      {isForecastUnlocked && (
+        <SimpleFindingsSummary
+          simData={simData}
+          messages={messages}
+          answers={answers}
+          onNavigateTab={onNavigateTab}
+        />
+      )}
 
       {/* Technical Sliders + Reality Check (Collapsed/Secondary until chat supplies context or user expands) */}
       {showSliders && (

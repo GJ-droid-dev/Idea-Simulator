@@ -1,5 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Sparkles, ArrowUp, ChevronDown, ChevronUp, Unlock, TrendingUp, Droplets, Wrench } from 'lucide-react';
+import {
+  Sparkles,
+  ArrowUp,
+  ChevronDown,
+  ChevronUp,
+  Unlock,
+  TrendingUp,
+  Droplets,
+  Wrench,
+  History,
+  MessageSquarePlus,
+} from 'lucide-react';
 import { postChatIntake } from '../api';
 
 const STARTERS = [
@@ -11,6 +22,10 @@ const STARTERS = [
 export default function ConversationalIntakeChat({
   twin,
   answers,
+  messages,
+  setMessages,
+  progress,
+  setProgress,
   onIntakeUpdate,
   showSliders,
   setShowSliders,
@@ -19,6 +34,8 @@ export default function ConversationalIntakeChat({
   missingContextHints,
   onUnlockNumbers,
   onFinishAndBuild,
+  onOpenHistory,
+  onNewChat,
   onNavigateTab,
   chatSectionRef,
   chatInputRef,
@@ -26,17 +43,7 @@ export default function ConversationalIntakeChat({
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [multiSelection, setMultiSelection] = useState([]);
-  const [progress, setProgress] = useState(0);
   const scrollRef = useRef(null);
-
-  const [messages, setMessages] = useState([
-    {
-      role: 'bot',
-      text: "Hey! Tell me about the business you're exploring or already running. I'll ask a few quick, tailored questions—and once we wrap up, I'll unlock your Profit Forecast, Cash Leaks, and What to Fix pages.",
-      card: null,
-      unlockedNow: false,
-    },
-  ]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -65,6 +72,7 @@ export default function ConversationalIntakeChat({
         selected_option_ids: optionIds,
         answers,
         current_twin: twin,
+        already_unlocked: isForecastUnlocked,
       });
 
       const unlockedNow = res.route_taken === 'path_a_direct_metrics' || res.ready_for_forecast;
@@ -75,13 +83,13 @@ export default function ConversationalIntakeChat({
           role: 'bot',
           text: res.assistant_message,
           card: res.next_card,
-          unlockedNow,
+          unlockedNow: unlockedNow && !isForecastUnlocked,
         },
       ]);
       setMultiSelection([]);
       onIntakeUpdate(res);
 
-      if (unlockedNow) {
+      if (unlockedNow && !isForecastUnlocked) {
         setShowSliders(true);
       }
     } catch (err) {
@@ -132,21 +140,30 @@ export default function ConversationalIntakeChat({
             <div style={{ fontWeight: 700, fontSize: 14 }}>VentureSim AI</div>
             <div className="text-muted" style={{ fontSize: 11.5 }}>
               {isForecastUnlocked
-                ? 'Model ready · All 3 forecast pages unlocked'
+                ? 'Model ready · Ask follow-up questions or adjust numbers anytime'
                 : 'Quick guided discovery to calibrate your business model'}
             </div>
           </div>
         </div>
-        {!isForecastUnlocked && progress > 0 && (
-          <div style={{ minWidth: 110 }}>
-            <div className="mono text-muted" style={{ fontSize: 10, textAlign: 'right', marginBottom: 4 }}>
-              {progress}% COMPLETE
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {!isForecastUnlocked && progress > 0 && (
+            <div style={{ minWidth: 96, marginRight: 6 }}>
+              <div className="mono text-muted" style={{ fontSize: 10, textAlign: 'right', marginBottom: 4 }}>
+                {progress}% COMPLETE
+              </div>
+              <div style={{ height: 5, background: '#e5e7eb', borderRadius: 99, overflow: 'hidden' }}>
+                <div style={{ width: `${progress}%`, height: '100%', background: '#0b41c5', transition: 'width 0.3s ease' }} />
+              </div>
             </div>
-            <div style={{ height: 5, background: '#e5e7eb', borderRadius: 99, overflow: 'hidden' }}>
-              <div style={{ width: `${progress}%`, height: '100%', background: '#0b41c5', transition: 'width 0.3s ease' }} />
-            </div>
-          </div>
-        )}
+          )}
+          <button type="button" className="btn-secondary" style={{ padding: '5px 10px', fontSize: 12 }} onClick={onOpenHistory}>
+            <History size={13} /> History
+          </button>
+          <button type="button" className="btn-secondary" style={{ padding: '5px 10px', fontSize: 12 }} onClick={onNewChat}>
+            <MessageSquarePlus size={13} /> New Chat
+          </button>
+        </div>
       </div>
 
       {/* Chat Stream */}
@@ -256,7 +273,7 @@ export default function ConversationalIntakeChat({
         )}
       </div>
 
-      {/* Rounded Gen-AI Prompt Composer */}
+      {/* Rounded Gen-AI Prompt Composer (remains open continuously until refresh) */}
       <form className="genai-composer" onSubmit={handleSubmit}>
         <input
           ref={chatInputRef}
@@ -264,7 +281,11 @@ export default function ConversationalIntakeChat({
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask anything or describe your business idea / 30-day store metrics..."
+          placeholder={
+            isForecastUnlocked
+              ? 'Ask a follow-up question or tweak numbers (e.g., "What if price is $95?")...'
+              : 'Ask anything or describe your business idea / 30-day store metrics...'
+          }
           disabled={loading}
         />
         <button
@@ -281,7 +302,7 @@ export default function ConversationalIntakeChat({
       <div className="genai-footer">
         <span className="text-muted" style={{ fontSize: 12 }}>
           {isForecastUnlocked
-            ? 'Profit Forecast, Cash Leaks & What to Fix are unlocked.'
+            ? 'Chat stays open—keep testing what-if changes or review your summary below.'
             : hasEnoughContext
               ? 'Enough context gathered! Continue refining or finish now to build your 3 forecast pages.'
               : missingContextHints?.length

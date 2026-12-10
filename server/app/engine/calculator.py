@@ -17,6 +17,7 @@ from app.models.schemas import (
     RealityCheckAlert,
     ScenarioMetrics,
     SensitivityLever,
+    SimpleFindingsSummary,
     SimulationResponse,
     ValidationExperiment,
 )
@@ -467,6 +468,107 @@ def build_experiments(
     return primary, secondary
 
 
+def build_plain_summary(
+    twin: BusinessDigitalTwin,
+    baseline: ScenarioMetrics,
+    market_average: ScenarioMetrics,
+    levers: List[SensitivityLever],
+    primary_exp: ValidationExperiment,
+) -> SimpleFindingsSummary:
+    """Builds plain-English 3-page findings, improvement suggestions, and next steps tailored to business state."""
+    curr = twin.currency
+    is_new = twin.mode == BusinessMode.NEW_IDEA
+
+    # Business state label
+    if is_new:
+        if baseline.is_profitable and market_average.is_profitable:
+            state_label = "New Idea · Strong Launch Economics"
+        elif baseline.is_profitable and not market_average.is_profitable:
+            state_label = "New Idea · Risky vs. Market Averages"
+        else:
+            state_label = "New Idea · Needs Margin & Cost Tuning"
+    else:
+        if baseline.is_profitable and not baseline.bottleneck_hit:
+            state_label = "Existing Business · Profitable & Ready to Scale"
+        elif baseline.is_profitable and baseline.bottleneck_hit:
+            state_label = "Existing Business · Profitable but Capacity-Capped"
+        else:
+            state_label = "Existing Business · Losing Cash (Turnaround Needed)"
+
+    # 1. Profit Forecast summary
+    runway_str = "self-funded" if market_average.cash_runway_months >= 999 else f"{market_average.cash_runway_months} months runway"
+    if is_new:
+        be_str = f"needs {baseline.breakeven_orders} orders/mo to break even" if baseline.breakeven_orders > 0 else "currently has negative unit margin"
+        pf_summary = (
+            f"Your launch plan projects {_fmt_money(baseline.net_monthly_profit, curr)}/mo ({be_str}). "
+            f"At real 2024–25 market averages, profit is {_fmt_money(market_average.net_monthly_profit, curr)}/mo ({runway_str})."
+        )
+    else:
+        pf_summary = (
+            f"Your store currently nets {_fmt_money(baseline.net_monthly_profit, curr)}/mo across {baseline.orders_shipped} shipped orders. "
+            f"Peer market averages sit at {_fmt_money(market_average.net_monthly_profit, curr)}/mo ({runway_str})."
+        )
+
+    # 2. Cash Leaks summary
+    return_leak = baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total
+    leaks_parts = [
+        f"Returns & RTO drain {_fmt_money(return_leak, curr)}/mo",
+        f"ads cost {_fmt_money(baseline.ad_spend, curr)}/mo",
+    ]
+    if baseline.bottleneck_hit:
+        leaks_parts.append(f"and your {baseline.packing_cap_monthly}-box packing limit wastes {_fmt_money(baseline.wasted_ad_spend, curr)}/mo on unshippable orders")
+    cl_summary = f"Out of {_fmt_money(baseline.gross_sales, curr)} in monthly sales, " + ", ".join(leaks_parts) + "."
+
+    # 3. What to Fix summary
+    top_lever = levers[0]
+    wtf_summary = (
+        f"Biggest lever: {top_lever.label} (saves +{_fmt_money(top_lever.extra_monthly_cash, curr)}/mo). "
+        f"First test: {primary_exp.title} (cost: {_fmt_money(primary_exp.test_cost, curr)})."
+    )
+
+    # Tailored Improvement Suggestions
+    suggestions: List[str] = []
+    if twin.return_rate.nominal >= 0.15:
+        suggestions.append(
+            f"Lower your {twin.return_rate.nominal * 100:.1f}% return rate with sizing guides, clearer product photos, or quality checks."
+        )
+    if twin.cod_ratio >= 0.30:
+        suggestions.append(
+            "Incentivize UPI/prepaid checkout (e.g., 5% instant discount) and add WhatsApp COD confirmation to cut RTO losses."
+        )
+    if baseline.bottleneck_hit:
+        suggestions.append(
+            f"Pause extra ad spend or expand daily packing capacity above {int(twin.daily_packing_limit.nominal)} boxes/day before scaling traffic."
+        )
+    if twin.customer_acquisition_cost.nominal > market_average.ad_spend / max(1, market_average.orders_placed):
+        suggestions.append("Refresh ad creatives (UGC hooks) or raise AOV via 2-pack bundles so ad spend stays profitable.")
+    if not suggestions:
+        suggestions.append(f"Focus on {top_lever.label.lower()} ({top_lever.current_value_display} → {top_lever.improved_value_display}) to add +{_fmt_money(top_lever.extra_monthly_cash, curr)}/mo.")
+
+    # Tailored Next Action Steps
+    if is_new:
+        next_steps = [
+            f"Run the pre-launch test first: {primary_exp.title} ({primary_exp.pass_fail_threshold}).",
+            "Verify your unit margin in Profit Forecast under 'Real Market Average' before buying bulk inventory.",
+            "Click 'Export Results' below to save your launch feasibility report before spending capital.",
+        ]
+    else:
+        next_steps = [
+            f"Launch the 14-day quick win: {primary_exp.title} (expected +{_fmt_money(primary_exp.expected_monthly_savings, curr)}/mo).",
+            "Re-allocate budget away from unfulfillable clicks if you are hitting your packing cap.",
+            "After 14 days, open 'What to Fix' and log your live store results to measure Before-vs-After turnaround.",
+        ]
+
+    return SimpleFindingsSummary(
+        business_state_label=state_label,
+        profit_forecast_summary=pf_summary,
+        cash_leaks_summary=cl_summary,
+        what_to_fix_summary=wtf_summary,
+        improvement_suggestions=suggestions[:3],
+        next_action_steps=next_steps,
+    )
+
+
 def run_full_simulation(twin: BusinessDigitalTwin) -> SimulationResponse:
     """Executes all 3 scenarios, reality checks, sensitivity levers, and mode-aware experiments."""
     bench = benchmark_service.get_benchmarks(twin.category, twin.currency.value)
@@ -507,6 +609,7 @@ def run_full_simulation(twin: BusinessDigitalTwin) -> SimulationResponse:
     mult = round(top.extra_monthly_cash / second.extra_monthly_cash, 2) if second.extra_monthly_cash > 0 else 1.5
     curr = twin.currency
     headline = f"{top.label} saves +{_fmt_money(top.extra_monthly_cash, curr)}/mo — {mult}x more effective than {second.label.lower()}."
+    plain_summary = build_plain_summary(twin, baseline, market_average, levers, primary_exp)
 
     return SimulationResponse(
         twin=twin,
@@ -519,6 +622,7 @@ def run_full_simulation(twin: BusinessDigitalTwin) -> SimulationResponse:
         secondary_experiments=secondary_exps,
         headline_takeaway=headline,
         impact_multiplier=mult,
+        plain_summary=plain_summary,
     )
 
 

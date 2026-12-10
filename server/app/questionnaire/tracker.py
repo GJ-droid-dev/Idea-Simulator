@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from app.agents.gemini_client import extract_slots_with_gemini
+from app.agents.gemini_client import answer_post_unlock_question, extract_slots_with_gemini
+from app.engine.calculator import run_full_simulation
 from app.models.schemas import (
     BusinessMode,
     ChatIntakeResponse,
@@ -113,6 +114,41 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
     )
     if payload.message.strip():
         twin.idea_summary = payload.message.strip()
+
+    # Post-unlock continuous chat Q&A / live what-if parameter tuning
+    if payload.already_unlocked and payload.message.strip() and not payload.selected_question_id:
+        sim = run_full_simulation(twin)
+        snapshot = {
+            "mode": twin.mode.value,
+            "currency": twin.currency.value,
+            "net_monthly_profit": sim.baseline.net_monthly_profit,
+            "market_avg_profit": sim.market_average.net_monthly_profit,
+            "breakeven_orders": sim.baseline.breakeven_orders,
+            "top_lever": sim.sensitivity_levers[0].label if sim.sensitivity_levers else "",
+            "plain_summary": sim.plain_summary.model_dump() if sim.plain_summary else {},
+        }
+        ai_answer = answer_post_unlock_question(payload.message, snapshot)
+        if not ai_answer:
+            ps = sim.plain_summary
+            ai_answer = (
+                f"Updated your model! {ps.profit_forecast_summary} {ps.what_to_fix_summary}"
+                if ps
+                else "Updated your Digital Twin and refreshed all 3 forecast pages."
+            )
+        return ChatIntakeResponse(
+            assistant_message=ai_answer,
+            route_taken="ready_to_simulate",
+            recommended_mode=twin.mode,
+            extracted_slots_summary=summary,
+            next_card=None,
+            answers=answers,
+            twin=twin,
+            progress_pct=100,
+            ready_for_forecast=True,
+            has_enough_context=True,
+            missing_context_hints=[],
+            is_post_unlock_qa=True,
+        )
 
     # Path A: User provided >= 3 concrete metrics directly in text
     concrete_keys = {"monthly_visitors", "average_order_value", "customer_acquisition_cost", "daily_packing_limit", "return_rate"}

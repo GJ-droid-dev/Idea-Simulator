@@ -193,4 +193,45 @@ def test_direct_questions_only_and_early_finish_context():
     assert r2.missing_context_hints == []
 
 
+def test_plain_summary_post_unlock_qa_and_chat_history():
+    # 1. Plain summary populated on simulation
+    sim_res = client.post("/api/v1/twin/default", json={"mode": "new_idea", "category": "Apparel", "currency": "USD"})
+    assert sim_res.status_code == 200
+    sim_json = sim_res.json()
+    ps = sim_json["plain_summary"]
+    assert ps["business_state_label"]
+    assert len(ps["improvement_suggestions"]) >= 1
+    assert len(ps["next_action_steps"]) >= 1
+
+    # 2. Post-unlock continuous chat updates twin & returns Q&A reply
+    qa_res = process_chat_turn(
+        ChatMessageInput(
+            message="What if price point is $95?",
+            already_unlocked=True,
+            current_twin=sim_json["twin"],
+        )
+    )
+    assert qa_res.is_post_unlock_qa is True
+    assert qa_res.twin.average_order_value.nominal == 95.0
+    assert qa_res.assistant_message != ""
+
+    # 3. Chat history API stores & lists sessions
+    rec = {
+        "session_id": "test_sess_1",
+        "title": "Apparel Launch Test",
+        "updated_at": "2026-12-10T19:55:00Z",
+        "messages": [{"role": "user", "text": "Apparel brand"}],
+        "answers": {},
+        "is_forecast_unlocked": True,
+        "has_enough_context": True,
+        "progress": 100,
+    }
+    save_res = client.post("/api/v1/history", json=rec)
+    assert save_res.status_code == 200
+    list_res = client.get("/api/v1/history")
+    assert list_res.status_code == 200
+    assert any(s["session_id"] == "test_sess_1" for s in list_res.json())
+
+
+
 

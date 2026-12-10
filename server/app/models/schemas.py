@@ -170,6 +170,15 @@ class ObservationDeltaRow(BaseModel):
     why_it_happened: str
 
 
+class SimpleFindingsSummary(BaseModel):
+    business_state_label: str
+    profit_forecast_summary: str
+    cash_leaks_summary: str
+    what_to_fix_summary: str
+    improvement_suggestions: List[str]
+    next_action_steps: List[str]
+
+
 class SimulationResponse(BaseModel):
     twin: BusinessDigitalTwin
     baseline: ScenarioMetrics
@@ -181,6 +190,7 @@ class SimulationResponse(BaseModel):
     secondary_experiments: List[ValidationExperiment] = Field(default_factory=list)
     headline_takeaway: str
     impact_multiplier: float
+    plain_summary: Optional[SimpleFindingsSummary] = None
 
 
 class ObservationInput(BaseModel):
@@ -230,6 +240,7 @@ class ChatMessageInput(BaseModel):
     answers: Dict[str, Any] = Field(default_factory=dict)
     current_twin: Optional[BusinessDigitalTwin] = None
     mode_override: Optional[BusinessMode] = None
+    already_unlocked: bool = False
 
 
 class ChatIntakeResponse(BaseModel):
@@ -244,3 +255,16 @@ class ChatIntakeResponse(BaseModel):
     ready_for_forecast: bool
     has_enough_context: bool = False
     missing_context_hints: List[str] = Field(default_factory=list)
+    is_post_unlock_qa: bool = False
+
+
+class ChatSessionRecord(BaseModel):
+    session_id: str
+    title: str
+    updated_at: str
+    messages: List[Dict[str, Any]]
+    answers: Dict[str, Any] = Field(default_factory=dict)
+    twin: Optional[BusinessDigitalTwin] = None
+    is_forecast_unlocked: bool = False
+    has_enough_context: bool = False
+    progress: int = 0

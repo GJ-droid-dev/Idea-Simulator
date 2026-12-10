@@ -15,12 +15,14 @@ from app.models.schemas import (
     BusinessMode,
     ChatIntakeResponse,
     ChatMessageInput,
+    ChatSessionRecord,
     CurrencyCode,
     InteractivePromptCard,
     ObservationInput,
     ObservationResponse,
     SimulationResponse,
 )
+from app.questionnaire.history_store import chat_history_store
 from app.questionnaire.mapper import build_twin_from_state
 from app.questionnaire.store import question_store
 from app.questionnaire.tracker import process_chat_turn
@@ -96,6 +98,16 @@ def apply_observation(req: ObservationRequest) -> ObservationResponse:
 @router.get("/benchmarks/{category}")
 def get_category_benchmarks(category: str, currency: str = "USD") -> Dict[str, Any]:
     return benchmark_service.get_benchmarks(category, currency)
+
+
+@router.get("/history", response_model=List[ChatSessionRecord])
+def list_chat_history() -> List[ChatSessionRecord]:
+    return chat_history_store.list_all()
+
+
+@router.post("/history", response_model=ChatSessionRecord)
+def save_chat_history(record: ChatSessionRecord) -> ChatSessionRecord:
+    return chat_history_store.upsert(record)
 
 
 # --- Admin-Only Dynamic Questions Editor Endpoints ---
