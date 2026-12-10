@@ -43,35 +43,42 @@ def _get_client() -> Optional[Any]:
 def extract_slots_with_gemini(
     user_message: str,
     answers: Dict[str, Any],
+    unanswered_questions: Optional[List[Dict[str, Any]]] = None,
 ) -> Optional[Dict[str, Any]]:
     """
-    Calls Gemini 3.8 Flash to extract e-commerce metrics and generate a 1-sentence
-    acknowledgment (NO questions—the UI renders the exact question from the Admin hierarchy).
+    Calls Gemini 3.8 Flash to extract e-commerce metrics AND actively infer answers
+    for any unanswered hierarchy questions already covered in the user's message.
     """
     client = _get_client()
     if client is None or not user_message.strip():
         return None
 
+    q_context = json.dumps(unanswered_questions or [])
     system_instruction = (
-        "You are VentureSim's AI Co-Founder. Extract any explicit e-commerce metrics from the user's message "
-        "and return ONLY valid JSON with these optional keys: "
+        "You are VentureSim's Intake Extractor. Extract any explicit metrics AND actively detect which "
+        "unanswered questions in the hierarchy the user's message ALREADY answers so we skip redundant questions. "
+        "Return ONLY valid JSON with optional keys: "
         "category (Apparel|Beauty|Food|Electronics|Home|General), "
         "geography (India|Global), currency (INR|USD), "
         "mode_hint (new_idea|running_business), "
         "monthly_visitors (number), average_order_value (number), "
         "customer_acquisition_cost (number), daily_packing_limit (number), "
         "return_rate (decimal 0-1), starting_cash (number), "
-        "assistant_reply (1 short, sharp sentence reacting to what the user shared. CRITICAL: NEVER ask a question or include a '?'—the next question comes from our structured flow)."
+        "inferred_answers (object mapping question_id -> matching option_id or [option_id] from Unanswered Questions ONLY when clearly answered)."
     )
 
     try:
         resp = client.models.generate_content(
             model=DEFAULT_GEMINI_MODEL,
-            contents=f"Existing answers: {json.dumps(answers)}\nUser message: {user_message}",
+            contents=(
+                f"Existing answers: {json.dumps(answers)}\n"
+                f"Unanswered Questions: {q_context}\n"
+                f"User message: {user_message}"
+            ),
             config={
                 "system_instruction": system_instruction,
                 "response_mime_type": "application/json",
-                "temperature": 0.3,
+                "temperature": 0.1,
             },
         )
         text = (resp.text or "").strip()
@@ -80,8 +87,6 @@ def extract_slots_with_gemini(
         parsed = json.loads(text)
         if not isinstance(parsed, dict):
             return None
-        if "assistant_reply" in parsed:
-            parsed["assistant_reply"] = _strip_questions(parsed.get("assistant_reply"))
         return parsed
     except Exception:
         return None

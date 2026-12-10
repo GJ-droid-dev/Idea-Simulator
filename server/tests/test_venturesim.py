@@ -174,13 +174,14 @@ def test_strip_questions_prevents_competing_questions():
 
 
 def test_direct_questions_only_and_early_finish_context():
-    # Turn 1: category + geography inferred from prompt, missing stage -> not enough context yet, no AI comment
-    r1 = process_chat_turn(ChatMessageInput(message="Thinking of starting a pet treats brand in India"))
+    # Turn 1: zero context -> asks s1_stage, no AI comment
+    r1 = process_chat_turn(ChatMessageInput(message="Hello, I need help evaluating my venture"))
     assert r1.assistant_message == ""
     assert r1.has_enough_context is False
     assert r1.next_card is not None
+    assert r1.next_card.question_id == "s1_stage"
 
-    # Turn 2: stage answered -> Stage + Category + Geography now known -> enough context to finish early
+    # Turn 2: stage answered -> missing category & geography still
     r2 = process_chat_turn(
         ChatMessageInput(
             selected_question_id="s1_stage",
@@ -189,8 +190,28 @@ def test_direct_questions_only_and_early_finish_context():
         )
     )
     assert r2.assistant_message == ""
-    assert r2.has_enough_context is True
-    assert r2.missing_context_hints == []
+    assert r2.has_enough_context is False
+
+    # Turn 3: user mentions pet treats + India in general text -> skips category & geography & unlocks Finish & Build
+    r3 = process_chat_turn(ChatMessageInput(message="We will sell pet treats across India", answers=r2.answers))
+    assert r3.has_enough_context is True
+    assert r3.missing_context_hints == []
+
+
+def test_actively_skips_answered_questions_from_conversation():
+    r = process_chat_turn(
+        ChatMessageInput(message="I want to launch an organic activewear brand on TikTok with $85 leggings")
+    )
+    # Stage, Category, Geography, Business Type, Channel, and AOV are all inferred and skipped!
+    assert r.answers.get("s1_stage") == "just_idea"
+    assert r.answers.get("s1_category") == ["Apparel"]
+    assert r.answers.get("s1_geography") == "global"
+    assert r.answers.get("s1_business_type") == "direct_selling"
+    assert r.answers.get("s1_channel") == "social_media"
+    assert r.answers.get("s5_aov_range_usd") == "60_100"
+    assert r.has_enough_context is True
+    assert r.next_card is not None
+    assert r.next_card.question_id not in r.answers
 
 
 def test_plain_summary_post_unlock_qa_and_chat_history():

@@ -13,7 +13,7 @@ from app.models.schemas import (
     CurrencyCode,
     InteractivePromptCard,
 )
-from app.questionnaire.mapper import build_twin_from_state, parse_free_text_metrics
+from app.questionnaire.mapper import build_twin_from_state, infer_answers_from_text, parse_free_text_metrics
 from app.questionnaire.store import question_store
 
 
@@ -94,9 +94,24 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             answers[payload.selected_question_id] = payload.selected_option_ids[0]
 
     extracted = parse_free_text_metrics(payload.message)
-    gemini_data = extract_slots_with_gemini(payload.message, answers) if payload.message.strip() else None
+    if payload.message.strip():
+        unanswered_summary = [
+            {
+                "question_id": q.question_id,
+                "prompt": q.prompt,
+                "selection_type": q.selection_type,
+                "options": [{"id": o.id, "label": o.label} for o in q.options],
+            }
+            for q in question_store.list_all()
+            if q.question_id not in answers
+        ]
+        gemini_data = extract_slots_with_gemini(payload.message, answers, unanswered_summary)
+    else:
+        gemini_data = None
+
     if gemini_data:
         gemini_data.pop("assistant_reply", None)
+        raw_inferred = gemini_data.pop("inferred_answers", None)
         for k, v in gemini_data.items():
             if v is not None and k not in extracted:
                 if k == "currency" and v in ("INR", "USD"):
@@ -105,6 +120,27 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
                     extracted[k] = BusinessMode(v)
                 else:
                     extracted[k] = v
+
+        # Validate & merge any hierarchy questions Gemini detected as already answered
+        if isinstance(raw_inferred, dict):
+            for qid, opt_val in raw_inferred.items():
+                if qid in catalog and qid not in answers:
+                    q_obj = catalog[qid]
+                    valid_ids = {o.id for o in q_obj.options}
+                    if q_obj.selection_type == "multi_choice":
+                        vals = opt_val if isinstance(opt_val, list) else [opt_val]
+                        filtered = [v for v in vals if v in valid_ids]
+                        if filtered:
+                            answers[qid] = filtered
+                    elif isinstance(opt_val, str) and opt_val in valid_ids:
+                        answers[qid] = opt_val
+
+    # Deterministically infer answers from text on every input so answered questions are always skipped
+    if payload.message.strip():
+        det_inferred = infer_answers_from_text(payload.message, extracted, catalog)
+        for qid, val in det_inferred.items():
+            if qid not in answers:
+                answers[qid] = val
 
     twin, summary = build_twin_from_state(
         answers=answers,
@@ -168,12 +204,7 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             missing_context_hints=[],
         )
 
-    # Path B: Strictly follow the Admin Question Hierarchy
-    if payload.message.strip() and "category" in extracted and "s1_category" not in answers and "s1_category" in catalog:
-        answers["s1_category"] = [extracted["category"]]
-    if payload.message.strip() and "geography" in extracted and "s1_geography" not in answers and "s1_geography" in catalog:
-        answers["s1_geography"] = "pan_india" if extracted["geography"] == "India" else "global"
-
+    # Path B: Strictly follow the Admin Question Hierarchy (skipping everything already answered)
     next_card = _pick_next_question(answers, twin.currency)
     total_roots = _count_applicable_roots(twin.currency)
     answered_count = len(answers)

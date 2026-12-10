@@ -195,42 +195,46 @@ export default function ConversationalIntakeChat({
                 </div>
               )}
 
-              {/* Active clickable question pills (asked directly without filler commentary) */}
-              {m.card && m.card === latestBotCard && (
+              {/* Always keep the asked question text visible so past turns don't leave empty avatar rows */}
+              {m.card && (
                 <div className={m.text ? 'genai-options-wrap' : ''}>
-                  <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 10, color: '#111827' }}>
+                  <div style={{ fontWeight: 600, fontSize: 14, marginBottom: m.card === latestBotCard ? 10 : 0, color: '#111827' }}>
                     {m.card.prompt}
                   </div>
-                  <div className="chip-grid" style={{ marginTop: 0 }}>
-                    {m.card.options.map((opt) => {
-                      const isSelected = multiSelection.includes(opt.id);
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          disabled={loading}
-                          className={`genai-chip ${isSelected ? 'selected' : ''} ${opt.is_not_sure ? 'not-sure' : ''}`}
-                          onClick={() => handleOptionClick(m.card, opt)}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {m.card === latestBotCard && (
+                    <>
+                      <div className="chip-grid" style={{ marginTop: 0 }}>
+                        {m.card.options.map((opt) => {
+                          const isSelected = multiSelection.includes(opt.id);
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={loading}
+                              className={`genai-chip ${isSelected ? 'selected' : ''} ${opt.is_not_sure ? 'not-sure' : ''}`}
+                              onClick={() => handleOptionClick(m.card, opt)}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
 
-                  {m.card.selection_type === 'multi_choice' && multiSelection.length > 0 && (
-                    <div style={{ marginTop: 10 }}>
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        style={{ padding: '7px 14px', fontSize: 12.5, borderRadius: 99 }}
-                        onClick={() =>
-                          sendTurn({ questionId: m.card.question_id, optionIds: multiSelection })
-                        }
-                      >
-                        Continue ({multiSelection.length} selected)
-                      </button>
-                    </div>
+                      {m.card.selection_type === 'multi_choice' && multiSelection.length > 0 && (
+                        <div style={{ marginTop: 10 }}>
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            style={{ padding: '7px 14px', fontSize: 12.5, borderRadius: 99 }}
+                            onClick={() =>
+                              sendTurn({ questionId: m.card.question_id, optionIds: multiSelection })
+                            }
+                          >
+                            Continue ({multiSelection.length} selected)
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               )}

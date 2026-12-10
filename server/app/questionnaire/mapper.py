@@ -56,10 +56,37 @@ def parse_free_text_metrics(text: str) -> Dict[str, Any]:
     elif any(k in t for k in ["furniture", "ergonomic", "decor", "home"]):
         extracted["category"] = "Home"
 
-    # Stage / Mode hints (Path A live store signals)
-    live_signals = ["we do ", "currently doing", "last 30 days", "shopify store", "our store", "already selling", "monthly sales", "orders/day", "orders a day"]
+    # Stage / Mode hints
+    live_signals = ["we do ", "currently doing", "last 30 days", "shopify store", "our store", "already selling", "monthly sales", "orders/day", "orders a day", "existing business", "running a "]
+    idea_signals = ["want to launch", "planning to launch", "thinking of starting", "new idea", "just an idea", "planning a ", "going to start", "want to start", "launching "]
     if any(k in t for k in live_signals):
         extracted["mode_hint"] = BusinessMode.RUNNING_BUSINESS
+        extracted["stage_hint"] = "already_selling"
+    elif any(k in t for k in idea_signals):
+        extracted["mode_hint"] = BusinessMode.NEW_IDEA
+        extracted["stage_hint"] = "just_idea"
+
+    # Channel hints
+    if any(k in t for k in ["tiktok", "instagram", "whatsapp", "social media", "reels", "facebook shop"]):
+        extracted["channel_hint"] = "social_media"
+    elif any(k in t for k in ["amazon", "flipkart", "myntra", "nykaa", "meesho", "marketplace"]):
+        extracted["channel_hint"] = "existing_platforms"
+    elif any(k in t for k in ["omnichannel", "multiple channels"]):
+        extracted["channel_hint"] = "omnichannel"
+    elif any(k in t for k in ["own website", "shopify", "my website", "d2c site", "d2c website"]):
+        extracted["channel_hint"] = "own_website"
+
+    # Business type hints
+    if "marketplace" in t and "amazon" not in t and "flipkart" not in t:
+        extracted["business_type_hint"] = "marketplace"
+    elif any(k in t for k in ["subscription", "monthly box", "auto-replenish"]):
+        extracted["business_type_hint"] = "subscription"
+    elif any(k in t for k in ["digital product", "ebook", "course", "template", "download"]):
+        extracted["business_type_hint"] = "digital_products"
+    elif any(k in t for k in ["service platform", "online service", "consulting", "agency"]):
+        extracted["business_type_hint"] = "online_services"
+    elif any(k in t for k in ["d2c", "brand", "selling", "leggings", "skincare", "treats", "products"]):
+        extracted["business_type_hint"] = "direct_selling"
 
     # Visitors
     vis_m = re.search(r"(\d[\d,]*\.?\d*)\s*(k)?\s*(?:monthly\s*)?(?:store\s*)?visitors", t)
@@ -102,6 +129,85 @@ def parse_free_text_metrics(text: str) -> Dict[str, Any]:
         extracted["starting_cash"] = val
 
     return extracted
+
+
+def infer_answers_from_text(text: str, extracted: Dict[str, Any], catalog: Dict[str, Any]) -> Dict[str, Any]:
+    """Actively maps natural-language cues and extracted numbers into catalog question answers so answered questions are skipped."""
+    t = (text or "").lower()
+    inferred: Dict[str, Any] = {}
+    if not t.strip():
+        return inferred
+
+    if "s1_stage" in catalog and "stage_hint" in extracted:
+        inferred["s1_stage"] = extracted["stage_hint"]
+
+    if "s1_category" in catalog and "category" in extracted:
+        inferred["s1_category"] = [extracted["category"]]
+
+    if "s1_geography" in catalog and ("geography" in extracted or "currency" in extracted):
+        if extracted.get("currency") == CurrencyCode.INR or extracted.get("geography") == "Pan-India":
+            inferred["s1_geography"] = "pan_india"
+        elif extracted.get("currency") == CurrencyCode.USD:
+            inferred["s1_geography"] = "global"
+
+    if "s1_channel" in catalog and "channel_hint" in extracted:
+        inferred["s1_channel"] = extracted["channel_hint"]
+
+    if "s1_business_type" in catalog and "business_type_hint" in extracted:
+        inferred["s1_business_type"] = extracted["business_type_hint"]
+
+    # Map explicit AOV to Stage 5 AOV range bucket so we don't re-ask AOV
+    if "average_order_value" in extracted:
+        aov = float(extracted["average_order_value"])
+        curr = extracted.get("currency", CurrencyCode.USD)
+        if curr == CurrencyCode.INR and "s5_aov_range_inr" in catalog:
+            if aov < 500:
+                inferred["s5_aov_range_inr"] = "under_500"
+            elif aov <= 1000:
+                inferred["s5_aov_range_inr"] = "500_1000"
+            elif aov <= 2500:
+                inferred["s5_aov_range_inr"] = "1000_2500"
+            elif aov <= 5000:
+                inferred["s5_aov_range_inr"] = "2500_5000"
+            else:
+                inferred["s5_aov_range_inr"] = "above_5000"
+        elif curr != CurrencyCode.INR and "s5_aov_range_usd" in catalog:
+            if aov < 30:
+                inferred["s5_aov_range_usd"] = "under_30"
+            elif aov <= 60:
+                inferred["s5_aov_range_usd"] = "30_60"
+            elif aov <= 100:
+                inferred["s5_aov_range_usd"] = "60_100"
+            elif aov <= 200:
+                inferred["s5_aov_range_usd"] = "100_200"
+            else:
+                inferred["s5_aov_range_usd"] = "above_200"
+
+    # Map explicit gross margin % if stated (e.g., "60% margin")
+    margin_m = re.search(r"(\d+\.?\d*)\s*%\s*(?:gross\s*)?margin", t)
+    if margin_m and "s5_margin_range" in catalog:
+        m = float(margin_m.group(1))
+        if m < 20:
+            inferred["s5_margin_range"] = "under_20"
+        elif m < 35:
+            inferred["s5_margin_range"] = "20_35"
+        elif m < 55:
+            inferred["s5_margin_range"] = "35_55"
+        elif m <= 75:
+            inferred["s5_margin_range"] = "55_75"
+        else:
+            inferred["s5_margin_range"] = "above_75"
+
+    # Evidence hints
+    if "s2_evidence" in catalog:
+        if any(k in t for k in ["pre-order", "preorder", "pre order"]):
+            inferred["s2_evidence"] = "pre_orders"
+        elif any(k in t for k in ["no evidence", "haven't validated", "not validated yet"]):
+            inferred["s2_evidence"] = "no_evidence"
+        elif any(k in t for k in ["spoke to customers", "customer interview", "survey"]):
+            inferred["s2_evidence"] = "customer_discussions"
+
+    return inferred
 
 
 def build_twin_from_state(
