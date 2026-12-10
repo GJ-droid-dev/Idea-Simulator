@@ -1,4 +1,4 @@
-"""Embedded 2024-2025 E-Commerce benchmark lookup using DuckDB (with pure-Python fallback)."""
+"""Empirical E-Commerce benchmark lookup powered by DuckDB SQL over real Parquet datasets."""
 
 from __future__ import annotations
 
@@ -12,7 +12,9 @@ except ImportError:
     HAS_DUCKDB = False
 
 
-# Curated 2024-2025 empirical medians anchored to the Kaggle & Bain/IBEF datasets in docs/mvp_architecture.md
+DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "benchmarks"
+
+# Fallback D2C funnel/ad metrics (used alongside Parquet SQL results or when Parquet is absent)
 CATEGORY_BENCHMARKS_USD: Dict[str, Dict[str, Any]] = {
     "Apparel": {
         "monthly_visitors": 25000,
@@ -21,13 +23,13 @@ CATEGORY_BENCHMARKS_USD: Dict[str, Dict[str, Any]] = {
         "cac_min": 22.0,
         "cac_max": 55.0,
         "average_order_value": 78.5,
-        "cogs_percentage": 0.34,
+        "cogs_percentage": 0.43,
         "return_rate": 0.22,
         "daily_packing_limit": 20,
         "fixed_monthly_bills": 3200.0,
-        "forward_shipping_cost": 6.5,
-        "reverse_shipping_cost": 6.8,
-        "sample_size": "4,180 Activewear/Apparel D2C stores (2024-2025)",
+        "forward_shipping_cost": 4.59,
+        "reverse_shipping_cost": 6.80,
+        "sample_size": "Olist + UCI + Damodaran Apparel Benchmark",
     },
     "Beauty": {
         "monthly_visitors": 22000,
@@ -36,13 +38,13 @@ CATEGORY_BENCHMARKS_USD: Dict[str, Dict[str, Any]] = {
         "cac_min": 18.0,
         "cac_max": 45.0,
         "average_order_value": 54.0,
-        "cogs_percentage": 0.25,
+        "cogs_percentage": 0.50,
         "return_rate": 0.07,
         "daily_packing_limit": 30,
         "fixed_monthly_bills": 2600.0,
-        "forward_shipping_cost": 5.5,
-        "reverse_shipping_cost": 5.5,
-        "sample_size": "3,420 Beauty & Personal Care D2C stores (2024-2025)",
+        "forward_shipping_cost": 4.59,
+        "reverse_shipping_cost": 5.50,
+        "sample_size": "Olist + UCI + Damodaran Beauty Benchmark",
     },
     "Food": {
         "monthly_visitors": 20000,
@@ -51,13 +53,13 @@ CATEGORY_BENCHMARKS_USD: Dict[str, Dict[str, Any]] = {
         "cac_min": 12.0,
         "cac_max": 35.0,
         "average_order_value": 42.0,
-        "cogs_percentage": 0.42,
+        "cogs_percentage": 0.65,
         "return_rate": 0.05,
         "daily_packing_limit": 35,
         "fixed_monthly_bills": 2400.0,
-        "forward_shipping_cost": 6.0,
-        "reverse_shipping_cost": 6.0,
-        "sample_size": "2,850 Food, Grocery & Beverage D2C stores (2024-2025)",
+        "forward_shipping_cost": 4.80,
+        "reverse_shipping_cost": 6.00,
+        "sample_size": "Olist + UCI + Damodaran Food Benchmark",
     },
     "Electronics": {
         "monthly_visitors": 30000,
@@ -66,13 +68,13 @@ CATEGORY_BENCHMARKS_USD: Dict[str, Dict[str, Any]] = {
         "cac_min": 30.0,
         "cac_max": 75.0,
         "average_order_value": 135.0,
-        "cogs_percentage": 0.52,
+        "cogs_percentage": 0.64,
         "return_rate": 0.12,
         "daily_packing_limit": 18,
         "fixed_monthly_bills": 3800.0,
-        "forward_shipping_cost": 8.5,
-        "reverse_shipping_cost": 9.0,
-        "sample_size": "1,940 Electronics & Gadgets stores (2024-2025)",
+        "forward_shipping_cost": 4.47,
+        "reverse_shipping_cost": 9.00,
+        "sample_size": "Olist + UCI + Damodaran Electronics Benchmark",
     },
     "Home": {
         "monthly_visitors": 18000,
@@ -81,13 +83,13 @@ CATEGORY_BENCHMARKS_USD: Dict[str, Dict[str, Any]] = {
         "cac_min": 25.0,
         "cac_max": 68.0,
         "average_order_value": 110.0,
-        "cogs_percentage": 0.40,
+        "cogs_percentage": 0.58,
         "return_rate": 0.14,
         "daily_packing_limit": 15,
         "fixed_monthly_bills": 3400.0,
-        "forward_shipping_cost": 11.0,
-        "reverse_shipping_cost": 12.0,
-        "sample_size": "2,110 Home Decor & Lifestyle stores (2024-2025)",
+        "forward_shipping_cost": 5.14,
+        "reverse_shipping_cost": 10.00,
+        "sample_size": "Olist + UCI + Damodaran Home Benchmark",
     },
     "General": {
         "monthly_visitors": 22000,
@@ -96,23 +98,19 @@ CATEGORY_BENCHMARKS_USD: Dict[str, Dict[str, Any]] = {
         "cac_min": 20.0,
         "cac_max": 52.0,
         "average_order_value": 68.0,
-        "cogs_percentage": 0.38,
+        "cogs_percentage": 0.58,
         "return_rate": 0.14,
         "daily_packing_limit": 22,
         "fixed_monthly_bills": 2800.0,
-        "forward_shipping_cost": 6.5,
-        "reverse_shipping_cost": 6.5,
-        "sample_size": "120,000 D2C funnel sessions (2024-2025)",
+        "forward_shipping_cost": 5.09,
+        "reverse_shipping_cost": 6.50,
+        "sample_size": "Olist + UCI + Damodaran Retail Benchmark",
     },
 }
 
-USD_TO_INR_EQUIV = 84.0
-
 
 def _scale_for_inr(bench: Dict[str, Any]) -> Dict[str, Any]:
-    """Converts USD baseline benchmarks into realistic Indian D2C INR equivalents."""
-    # Indian D2C AOVs and CACs are typically lower in purchasing-power terms (~0.25-0.35x USD * 84)
-    # while still reflecting real Shiprocket/Meta India unit economics.
+    """Converts benchmarks into realistic Indian D2C INR equivalents with Bain/IBEF COD-RTO defaults."""
     category = bench.get("category_key", "General")
     inr_presets = {
         "Apparel": {"aov": 1450.0, "cac": 520.0, "cac_min": 320.0, "cac_max": 850.0, "bills": 45000.0, "fwd": 75.0, "rev": 65.0},
@@ -138,77 +136,61 @@ def _scale_for_inr(bench: Dict[str, Any]) -> Dict[str, Any]:
 
 
 class BenchmarkService:
-    """Queries local Parquet files via DuckDB when present, or in-memory DuckDB / dict benchmarks."""
+    """Queries real Parquet benchmarks (Olist + UCI + NYU Stern Damodaran) via DuckDB SQL."""
 
-    def __init__(self, data_dir: str = "./app/data/benchmarks"):
+    def __init__(self, data_dir: Path = DATA_DIR):
         self.data_dir = Path(data_dir)
+        self.olist_parquet = self.data_dir / "olist_orders.parquet"
+        self.emp_parquet = self.data_dir / "empirical_margins_and_uci.parquet"
+        self.has_parquet = self.olist_parquet.exists() and self.emp_parquet.exists()
         self.con = duckdb.connect(database=":memory:") if HAS_DUCKDB else None
-        if self.con is not None:
-            self._init_in_memory_table()
-
-    def _init_in_memory_table(self) -> None:
-        self.con.execute(
-            """
-            CREATE TABLE IF NOT EXISTS category_benchmarks (
-                category VARCHAR,
-                monthly_visitors INTEGER,
-                site_conversion_rate DOUBLE,
-                customer_acquisition_cost DOUBLE,
-                cac_min DOUBLE,
-                cac_max DOUBLE,
-                average_order_value DOUBLE,
-                cogs_percentage DOUBLE,
-                return_rate DOUBLE,
-                daily_packing_limit INTEGER,
-                fixed_monthly_bills DOUBLE,
-                forward_shipping_cost DOUBLE,
-                reverse_shipping_cost DOUBLE,
-                sample_size VARCHAR
-            )
-            """
-        )
-        for cat, vals in CATEGORY_BENCHMARKS_USD.items():
-            self.con.execute(
-                "INSERT INTO category_benchmarks VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [
-                    cat,
-                    vals["monthly_visitors"],
-                    vals["site_conversion_rate"],
-                    vals["customer_acquisition_cost"],
-                    vals["cac_min"],
-                    vals["cac_max"],
-                    vals["average_order_value"],
-                    vals["cogs_percentage"],
-                    vals["return_rate"],
-                    vals["daily_packing_limit"],
-                    vals["fixed_monthly_bills"],
-                    vals["forward_shipping_cost"],
-                    vals["reverse_shipping_cost"],
-                    vals["sample_size"],
-                ],
-            )
 
     def get_benchmarks(self, category: str, currency: str = "USD") -> Dict[str, Any]:
         norm_cat = self._normalize_category(category)
-        row_dict: Dict[str, Any]
+        base = dict(CATEGORY_BENCHMARKS_USD.get(norm_cat, CATEGORY_BENCHMARKS_USD["General"]))
 
-        if self.con is not None:
-            res = self.con.execute(
-                "SELECT * FROM category_benchmarks WHERE category = ?", [norm_cat]
+        if self.con is not None and self.has_parquet:
+            row = self.con.execute(
+                f"""
+                SELECT
+                    COUNT(*) AS order_count,
+                    ROUND(median(o.order_price_usd), 2) AS aov_p50_usd,
+                    ROUND(quantile_cont(o.order_price_usd, 0.25), 2) AS aov_p25_usd,
+                    ROUND(quantile_cont(o.order_price_usd, 0.75), 2) AS aov_p75_usd,
+                    ROUND(median(o.order_freight_usd), 2) AS shipping_p50_usd,
+                    ANY_VALUE(e.damodaran_gross_margin) AS damodaran_gm,
+                    ANY_VALUE(e.uci_cancel_rate) AS uci_cancel_rate,
+                    ANY_VALUE(e.uci_repeat_purchase_rate) AS uci_repeat_rate,
+                    ANY_VALUE(e.uci_total_transactions) AS uci_rows
+                FROM read_parquet('{self.olist_parquet.as_posix()}') o
+                JOIN read_parquet('{self.emp_parquet.as_posix()}') e
+                  ON o.vs_category = e.category
+                WHERE o.vs_category = ?
+                """,
+                [norm_cat],
             ).fetchone()
-            cols = [d[0] for d in self.con.description]
-            row_dict = dict(zip(cols, res)) if res else dict(CATEGORY_BENCHMARKS_USD["General"])
-        else:
-            row_dict = dict(CATEGORY_BENCHMARKS_USD.get(norm_cat, CATEGORY_BENCHMARKS_USD["General"]))
 
-        row_dict["category_key"] = norm_cat
-        row_dict["cod_ratio"] = 0.0
-        row_dict["cod_rto_rate"] = 0.18
-        row_dict["cod_handling_fee"] = 0.0
+            if row and row[0] > 0:
+                order_count, aov_p50, aov_p25, aov_p75, ship_p50, dam_gm, _, uci_repeat, uci_rows = row
+                base["forward_shipping_cost"] = float(ship_p50)
+                base["cogs_percentage"] = round(max(0.15, min(0.85, 1.0 - float(dam_gm))), 4)
+                base["aov_p25_empirical"] = float(aov_p25)
+                base["aov_p50_empirical"] = float(aov_p50)
+                base["aov_p75_empirical"] = float(aov_p75)
+                base["repeat_purchase_rate"] = float(uci_repeat)
+                base["sample_size"] = (
+                    f"{int(order_count):,} real Olist {norm_cat} orders · "
+                    f"{int(uci_rows):,} UCI transactions · NYU Stern Damodaran"
+                )
+
+        base["category_key"] = norm_cat
+        base["cod_ratio"] = 0.0
+        base["cod_rto_rate"] = 0.18
+        base["cod_handling_fee"] = 0.0
 
         if currency.upper() == "INR":
-            return _scale_for_inr(row_dict)
-        return row_dict
+            return _scale_for_inr(base)
+        return base
 
     @staticmethod
     def _normalize_category(category: str) -> str:

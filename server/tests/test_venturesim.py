@@ -254,5 +254,17 @@ def test_plain_summary_post_unlock_qa_and_chat_history():
     assert any(s["session_id"] == "test_sess_1" for s in list_res.json())
 
 
+def test_duckdb_parquet_empirical_benchmarks():
+    from app.engine.benchmark_sql import benchmark_service
+
+    assert benchmark_service.has_parquet is True
+    b = benchmark_service.get_benchmarks("Apparel", "USD")
+    assert "real Olist Apparel orders" in b["sample_size"]
+    assert b["aov_p50_empirical"] > 0
+    assert b["repeat_purchase_rate"] > 0
+    assert 0.15 <= b["cogs_percentage"] <= 0.85
+
+
+
 
 
