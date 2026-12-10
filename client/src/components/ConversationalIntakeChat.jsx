@@ -15,7 +15,10 @@ export default function ConversationalIntakeChat({
   showSliders,
   setShowSliders,
   isForecastUnlocked,
+  hasEnoughContext,
+  missingContextHints,
   onUnlockNumbers,
+  onFinishAndBuild,
   onNavigateTab,
   chatSectionRef,
   chatInputRef,
@@ -156,7 +159,7 @@ export default function ConversationalIntakeChat({
               </div>
             )}
             <div className={`genai-bubble ${m.role}`}>
-              <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>
+              {m.text && <div style={{ whiteSpace: 'pre-wrap' }}>{m.text}</div>}
 
               {/* Starter prompts inside first bot welcome */}
               {idx === 0 && messages.length === 1 && (
@@ -175,10 +178,10 @@ export default function ConversationalIntakeChat({
                 </div>
               )}
 
-              {/* Active clickable question pills */}
+              {/* Active clickable question pills (asked directly without filler commentary) */}
               {m.card && m.card === latestBotCard && (
-                <div className="genai-options-wrap">
-                  <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 8, color: '#111827' }}>
+                <div className={m.text ? 'genai-options-wrap' : ''}>
+                  <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 10, color: '#111827' }}>
                     {m.card.prompt}
                   </div>
                   <div className="chip-grid" style={{ marginTop: 0 }}>
@@ -274,25 +277,41 @@ export default function ConversationalIntakeChat({
         </button>
       </form>
 
-      {/* Add Numbers below the chat */}
+      {/* Footer actions below chat: Finish & Build early + Add Numbers */}
       <div className="genai-footer">
         <span className="text-muted" style={{ fontSize: 12 }}>
           {isForecastUnlocked
             ? 'Profit Forecast, Cash Leaks & What to Fix are unlocked.'
-            : 'Answer the quick chat above to unlock the 3 forecast pages—or enter numbers directly.'}
+            : hasEnoughContext
+              ? 'Enough context gathered! Continue refining or finish now to build your 3 forecast pages.'
+              : missingContextHints?.length
+                ? `Still needed for auto-build: ${missingContextHints.join(', ')}`
+                : 'Answer the quick questions above to unlock the 3 forecast pages.'}
         </span>
-        <button
-          type="button"
-          className="btn-secondary"
-          style={{ padding: '7px 14px', fontSize: 12.5, fontWeight: 600, borderRadius: 99 }}
-          onClick={() => {
-            onUnlockNumbers();
-            setShowSliders(!showSliders);
-          }}
-        >
-          {showSliders ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          {showSliders ? 'Hide Numbers' : 'Add Numbers'}
-        </button>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          {hasEnoughContext && !isForecastUnlocked && (
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ padding: '7px 16px', fontSize: 12.5, borderRadius: 99 }}
+              onClick={onFinishAndBuild}
+            >
+              Finish Chat &amp; Build Forecast →
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ padding: '7px 14px', fontSize: 12.5, fontWeight: 600, borderRadius: 99 }}
+            onClick={() => {
+              onUnlockNumbers();
+              setShowSliders(!showSliders);
+            }}
+          >
+            {showSliders ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            {showSliders ? 'Hide Numbers' : 'Add Numbers'}
+          </button>
+        </div>
       </div>
     </section>
   );

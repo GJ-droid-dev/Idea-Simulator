@@ -242,3 +242,5 @@ class ChatIntakeResponse(BaseModel):
     twin: BusinessDigitalTwin
     progress_pct: int
     ready_for_forecast: bool
+    has_enough_context: bool = False
+    missing_context_hints: List[str] = Field(default_factory=list)

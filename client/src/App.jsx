@@ -13,6 +13,8 @@ export default function App() {
   const [answers, setAnswers] = useState({});
   const [showSliders, setShowSliders] = useState(false);
   const [isForecastUnlocked, setIsForecastUnlocked] = useState(false);
+  const [hasEnoughContext, setHasEnoughContext] = useState(false);
+  const [missingContextHints, setMissingContextHints] = useState([]);
   const [error, setError] = useState(null);
 
   function loadInitial() {
@@ -85,6 +87,8 @@ export default function App() {
 
   function handleIntakeUpdate(chatRes) {
     setAnswers(chatRes.answers);
+    setHasEnoughContext(Boolean(chatRes.has_enough_context));
+    setMissingContextHints(chatRes.missing_context_hints || []);
     if (chatRes.route_taken === 'path_a_direct_metrics' || chatRes.ready_for_forecast) {
       setIsForecastUnlocked(true);
     }
@@ -139,7 +143,14 @@ export default function App() {
             showSliders={showSliders}
             setShowSliders={setShowSliders}
             isForecastUnlocked={isForecastUnlocked}
+            hasEnoughContext={hasEnoughContext}
+            missingContextHints={missingContextHints}
             onUnlockNumbers={() => setIsForecastUnlocked(true)}
+            onFinishAndBuild={() => {
+              setIsForecastUnlocked(true);
+              setShowSliders(true);
+              setActiveTab('forecast');
+            }}
             onModeChange={handleModeChange}
             onParamChange={handleParamChange}
             onStartupCostChange={handleStartupCostChange}

@@ -1,10 +1,10 @@
-"""Hierarchy-driven QuestionnaireStateTracker for chat-first Gen-AI intake."""
+"""Hierarchy-driven QuestionnaireStateTracker for direct-question chat intake."""
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
-from app.agents.gemini_client import extract_slots_with_gemini, generate_conversational_followup
+from app.agents.gemini_client import extract_slots_with_gemini
 from app.models.schemas import (
     BusinessMode,
     ChatIntakeResponse,
@@ -20,7 +20,6 @@ def _pick_next_question(answers: Dict[str, Any], currency: CurrencyCode) -> Opti
     """Strictly follows the Admin-configured hierarchy: triggered follow-ups first, then Stage/Order sequence."""
     all_questions = question_store.list_all()
 
-    # 1. Conditional follow-up branches whose parent & trigger option match
     for q in all_questions:
         if not q.is_follow_up or q.question_id in answers:
             continue
@@ -34,7 +33,6 @@ def _pick_next_question(answers: Dict[str, Any], currency: CurrencyCode) -> Opti
             if q.trigger_option_id is None or matched:
                 return q
 
-    # 2. Root questions in strict (stage, order) hierarchy sequence
     for q in all_questions:
         if q.is_follow_up:
             continue
@@ -61,49 +59,34 @@ def _count_applicable_roots(currency: CurrencyCode) -> int:
     return max(1, count)
 
 
-def _context_aware_reply(
-    selected_qid: Optional[str],
-    selected_opts: List[str],
-    category: str,
-    geography: str,
-    is_final: bool,
-) -> str:
-    """Concise 1-sentence reaction ONLY (no competing question; the card renders the single hierarchy question)."""
-    if is_final:
-        return (
-            f"Everything is mapped out! I've calibrated your {category} Digital Twin for {geography} "
-            "using 2024–2025 industry benchmarks. Your Profit Forecast, Cash Leaks, and What to Fix pages are now unlocked."
-        )
+def _evaluate_minimum_context(answers: Dict[str, Any], extracted: Dict[str, Any]) -> Tuple[bool, List[str]]:
+    """
+    Determines whether we have enough context to generate accurate Profit Forecast,
+    Cash Leaks, and What to Fix pages if the user chooses to end the chat early.
+    Requires: Stage/Mode + Product Category + Geography/Currency.
+    """
+    missing: List[str] = []
+    has_stage = "s1_stage" in answers or "mode_hint" in extracted
+    has_category = "s1_category" in answers or "category" in extracted
+    has_geo = "s1_geography" in answers or "currency" in extracted or "geography" in extracted
 
-    if selected_opts == ["not_sure"]:
-        return "No worries—I'll keep that flexible and anchor it to 2024–2025 industry averages."
+    if not has_stage:
+        missing.append("Stage (New Idea vs. Existing Business)")
+    if not has_category:
+        missing.append("Product Category")
+    if not has_geo:
+        missing.append("Target Geography / Currency")
 
-    contextual_intros = {
-        "s1_stage": "Great context—that helps tailor whether we focus on launch risk or live unit margins.",
-        "s1_category": f"Got it, {category} has distinct return and acquisition dynamics we'll benchmark automatically.",
-        "s1_geography": f"Perfect—I've tuned currency and regional market rules for {geography}.",
-        "s1_business_type": "Makes sense—that shapes how inventory, fulfillment, and platform take-rates work.",
-        "s1_channel": "Good choice—your sales channel directly drives ad costs and platform commissions.",
-        "s2_evidence": "Thanks for sharing that—we'll reflect your validation stage in the priority test plan.",
-        "s3_customer_understanding": "Understood—customer feedback strength is a huge predictor of launch success.",
-        "s4_differentiation": "Clear positioning helps protect margins when ad costs fluctuate.",
-    }
-    if selected_qid and selected_qid in contextual_intros:
-        return contextual_intros[selected_qid]
-
-    return f"Great start on your {category} concept—let's walk through a quick check to calibrate your model."
+    return len(missing) == 0, missing
 
 
 def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
-    """Evaluates a user message or chip click and routes Path A (direct sim) vs Path B (strict hierarchy flow)."""
+    """Evaluates a user message or chip click and asks only the direct hierarchy question (no AI commentary)."""
     answers = dict(payload.answers)
     catalog = question_store.as_dict()
-    selected_labels: List[str] = []
 
     if payload.selected_question_id and payload.selected_option_ids:
         q_def = catalog.get(payload.selected_question_id)
-        if q_def:
-            selected_labels = [o.label for o in q_def.options if o.id in payload.selected_option_ids]
         if q_def and q_def.selection_type == "multi_choice":
             answers[payload.selected_question_id] = payload.selected_option_ids
         else:
@@ -111,9 +94,8 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
 
     extracted = parse_free_text_metrics(payload.message)
     gemini_data = extract_slots_with_gemini(payload.message, answers) if payload.message.strip() else None
-    gemini_reply = None
     if gemini_data:
-        gemini_reply = gemini_data.pop("assistant_reply", None)
+        gemini_data.pop("assistant_reply", None)
         for k, v in gemini_data.items():
             if v is not None and k not in extracted:
                 if k == "currency" and v in ("INR", "USD"):
@@ -136,12 +118,8 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
     concrete_keys = {"monthly_visitors", "average_order_value", "customer_acquisition_cost", "daily_packing_limit", "return_rate"}
     matched_concrete = concrete_keys.intersection(extracted.keys())
     if len(matched_concrete) >= 3 and not payload.selected_question_id:
-        msg = gemini_reply or (
-            f"Got it—I pulled your core numbers ({', '.join(summary)}) and anchored any missing metrics to "
-            f"2024–2025 {twin.category} benchmarks. Your Profit Forecast, Cash Leaks, and What to Fix pages are now unlocked!"
-        )
         return ChatIntakeResponse(
-            assistant_message=msg,
+            assistant_message="Your Profit Forecast, Cash Leaks, and What to Fix pages are ready.",
             route_taken="path_a_direct_metrics",
             recommended_mode=twin.mode,
             extracted_slots_summary=summary,
@@ -150,6 +128,8 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             twin=twin,
             progress_pct=100,
             ready_for_forecast=True,
+            has_enough_context=True,
+            missing_context_hints=[],
         )
 
     # Path B: Strictly follow the Admin Question Hierarchy
@@ -163,39 +143,16 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
     answered_count = len(answers)
     ready = next_card is None
     progress = 100 if ready else min(95, int((answered_count / total_roots) * 100))
+    enough_context, missing_hints = _evaluate_minimum_context(answers, extracted)
 
     if ready:
         route = "ready_to_simulate"
-        msg = (
-            gemini_reply
-            or generate_conversational_followup(
-                payload.selected_question_id or "",
-                selected_labels,
-                None,
-                twin.category,
-                twin.geography,
-                True,
-            )
-            or _context_aware_reply(
-                payload.selected_question_id,
-                payload.selected_option_ids,
-                twin.category,
-                twin.geography,
-                True,
-            )
-        )
+        msg = "All questions complete. Your Profit Forecast, Cash Leaks, and What to Fix pages are unlocked."
+        enough_context = True
     else:
         route = "path_b_guided_chips"
-        msg = (
-            gemini_reply
-            or _context_aware_reply(
-                payload.selected_question_id,
-                payload.selected_option_ids,
-                twin.category,
-                twin.geography,
-                False,
-            )
-        )
+        # Ask the question directly with zero AI filler commentary
+        msg = ""
 
     return ChatIntakeResponse(
         assistant_message=msg,
@@ -207,4 +164,6 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
         twin=twin,
         progress_pct=progress,
         ready_for_forecast=ready,
+        has_enough_context=enough_context,
+        missing_context_hints=missing_hints,
     )

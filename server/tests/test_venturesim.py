@@ -173,3 +173,24 @@ def test_strip_questions_prevents_competing_questions():
     assert _strip_questions("Only a question?") is None
 
 
+def test_direct_questions_only_and_early_finish_context():
+    # Turn 1: category + geography inferred from prompt, missing stage -> not enough context yet, no AI comment
+    r1 = process_chat_turn(ChatMessageInput(message="Thinking of starting a pet treats brand in India"))
+    assert r1.assistant_message == ""
+    assert r1.has_enough_context is False
+    assert r1.next_card is not None
+
+    # Turn 2: stage answered -> Stage + Category + Geography now known -> enough context to finish early
+    r2 = process_chat_turn(
+        ChatMessageInput(
+            selected_question_id="s1_stage",
+            selected_option_ids=["just_idea"],
+            answers=r1.answers,
+        )
+    )
+    assert r2.assistant_message == ""
+    assert r2.has_enough_context is True
+    assert r2.missing_context_hints == []
+
+
+

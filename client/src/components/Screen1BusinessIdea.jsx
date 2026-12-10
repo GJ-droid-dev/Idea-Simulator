@@ -9,7 +9,10 @@ export default function Screen1BusinessIdea({
   showSliders,
   setShowSliders,
   isForecastUnlocked,
+  hasEnoughContext,
+  missingContextHints,
   onUnlockNumbers,
+  onFinishAndBuild,
   onParamChange,
   onStartupCostChange,
   onIntakeUpdate,
@@ -78,7 +81,10 @@ export default function Screen1BusinessIdea({
         showSliders={showSliders}
         setShowSliders={setShowSliders}
         isForecastUnlocked={isForecastUnlocked}
+        hasEnoughContext={hasEnoughContext}
+        missingContextHints={missingContextHints}
         onUnlockNumbers={onUnlockNumbers}
+        onFinishAndBuild={onFinishAndBuild}
         onNavigateTab={onNavigateTab}
         chatSectionRef={chatSectionRef}
         chatInputRef={chatInputRef}
