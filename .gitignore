@@ -21,3 +21,6 @@ server/static/
 .DS_Store
 Thumbs.db
 *.log
+
+# Local runtime data written by the dev server
+server/data/
