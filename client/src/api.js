@@ -117,7 +117,7 @@ export async function postChatIntake(payload) {
   });
 }
 
-export async function fetchDefaultTwin(mode = 'new_idea', category = 'Apparel', currency = 'USD') {
+export async function fetchDefaultTwin(mode = 'new_idea', category = 'Apparel', currency = 'INR') {
   return fetchWithRetry(`${API_BASE}/twin/default`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -231,7 +231,7 @@ export async function adminResetQuestions(adminKey) {
   );
 }
 
-export function fmtMoney(val, currency = 'USD') {
+export function fmtMoney(val, currency = 'INR') {
   const isINR = currency === 'INR';
   const sym = isINR ? '₹' : '$';
   // Rupees group the Indian way: last three digits, then pairs (5,00,000).

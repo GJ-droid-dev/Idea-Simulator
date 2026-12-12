@@ -103,7 +103,7 @@ function Workspace({ user, onSignedOut }) {
 
   function loadInitial() {
     setError(null);
-    fetchDefaultTwin('new_idea', 'Apparel', 'USD')
+    fetchDefaultTwin('new_idea', 'Apparel', 'INR')
       .then((res) => setSimData(res))
       .catch((err) => setError(err.message));
   }
@@ -197,7 +197,7 @@ function Workspace({ user, onSignedOut }) {
     setHasEnoughContext(false);
     setMissingContextHints([]);
     setActiveTab('idea');
-    fetchDefaultTwin('new_idea', 'Apparel', 'USD')
+    fetchDefaultTwin('new_idea', 'Apparel', 'INR')
       .then(setSimData)
       .catch((err) => setError(err.message));
   }

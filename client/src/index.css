@@ -290,7 +290,7 @@ body {
   padding: 64px 36px 52px 36px;
   margin-bottom: 28px;
   text-align: center;
-  box-shadow: 0 8px 32px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 8px 32px rgba(46, 35, 18, 0.04);
 }
 
 .hero-aura {
@@ -313,33 +313,6 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-}
-
-.hero-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 12px 5px 6px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid var(--border);
-  color: var(--text-primary);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  margin-bottom: 24px;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
-}
-
-.hero-badge-icon {
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
-  background: var(--bg-dark);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
 }
 
 .hero-title {
@@ -376,7 +349,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
+  box-shadow: 0 10px 26px rgba(46, 35, 18, 0.16);
   transition: background 0.15s ease, transform 0.15s ease;
 }
 
@@ -401,7 +374,7 @@ body {
   border-radius: 14px;
   padding: 20px 22px;
   margin-bottom: 20px;
-  box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+  box-shadow: 0 4px 20px rgba(46, 35, 18, 0.04);
 }
 
 .genai-header {
@@ -837,7 +810,7 @@ input[type='range'] {
 .drawer-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.45);
+  background: rgba(46, 35, 18, 0.45);
   backdrop-filter: blur(3px);
   display: flex;
   justify-content: flex-end;
@@ -850,7 +823,7 @@ input[type='range'] {
   background: var(--bg-card);
   display: flex;
   flex-direction: column;
-  box-shadow: -12px 0 36px rgba(15, 23, 42, 0.16);
+  box-shadow: -12px 0 36px rgba(46, 35, 18, 0.16);
 }
 
 .drawer-header {
@@ -1652,3 +1625,61 @@ input[type='range'] {
   }
 }
 
+
+/* Questionnaire progress. The old indicator was a 96px sliver wedged between
+   the header buttons showing only "N% COMPLETE" -- a percentage tells a
+   founder nothing about what is left to answer. This says which stage they
+   are in and how many questions remain, full width where it can be read. */
+.intake-progress {
+  padding: 11px 18px 13px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-card);
+}
+
+.intake-progress-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 8px;
+}
+
+.intake-progress-stage {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.intake-progress-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.intake-progress-track {
+  height: 6px;
+  border-radius: 99px;
+  background: var(--bg-muted);
+  overflow: hidden;
+}
+
+.intake-progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--brand-accent);
+  transition: width 0.32s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intake-progress-fill {
+    transition: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .intake-progress-meta {
+    flex-direction: column;
+    gap: 2px;
+  }
+}

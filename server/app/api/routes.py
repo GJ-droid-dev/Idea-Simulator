@@ -36,7 +36,7 @@ router = APIRouter(prefix="/api/v1")
 class DefaultTwinRequest(BaseModel):
     mode: BusinessMode = BusinessMode.NEW_IDEA
     category: str = "Apparel"
-    currency: CurrencyCode = CurrencyCode.USD
+    currency: CurrencyCode = CurrencyCode.INR
 
 
 class ObservationRequest(BaseModel):
@@ -101,7 +101,7 @@ def apply_observation(req: ObservationRequest) -> ObservationResponse:
 
 
 @router.get("/benchmarks/{category}")
-def get_category_benchmarks(category: str, currency: str = "USD") -> Dict[str, Any]:
+def get_category_benchmarks(category: str, currency: str = "INR") -> Dict[str, Any]:
     return benchmark_service.get_benchmarks(category, currency)
 
 

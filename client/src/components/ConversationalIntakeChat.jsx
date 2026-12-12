@@ -43,6 +43,10 @@ export default function ConversationalIntakeChat({
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [multiSelection, setMultiSelection] = useState([]);
+  // The server knows how many questions apply to this founder (it varies with
+  // currency) and how many stages exist, so neither is hardcoded here.
+  const [questionTotal, setQuestionTotal] = useState(0);
+  const [stageTotal, setStageTotal] = useState(0);
   const scrollRef = useRef(null);
 
   useEffect(() => {
@@ -77,6 +81,8 @@ export default function ConversationalIntakeChat({
 
       const unlockedNow = res.route_taken === 'path_a_direct_metrics' || res.ready_for_forecast;
       setProgress(res.progress_pct || (unlockedNow ? 100 : 20));
+      if (res.total_questions) setQuestionTotal(res.total_questions);
+      if (res.total_stages) setStageTotal(res.total_stages);
       setMessages([
         ...nextMessages,
         {
@@ -127,6 +133,7 @@ export default function ConversationalIntakeChat({
   }
 
   const latestBotCard = [...messages].reverse().find((m) => m.role === 'bot')?.card;
+  const answeredCount = Object.keys(answers || {}).length;
 
   return (
     <section ref={chatSectionRef} className="genai-shell" aria-label="VentureSim AI Strategist Chat">
@@ -147,16 +154,6 @@ export default function ConversationalIntakeChat({
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          {!isForecastUnlocked && progress > 0 && (
-            <div style={{ minWidth: 96, marginRight: 6 }}>
-              <div className="mono text-muted" style={{ fontSize: 10, textAlign: 'right', marginBottom: 4 }}>
-                {progress}% COMPLETE
-              </div>
-              <div style={{ height: 5, background: '#e5e7eb', borderRadius: 99, overflow: 'hidden' }}>
-                <div style={{ width: `${progress}%`, height: '100%', background: 'var(--brand-accent)', transition: 'width 0.3s ease' }} />
-              </div>
-            </div>
-          )}
           <button type="button" className="btn-secondary" style={{ padding: '5px 10px', fontSize: 12 }} onClick={onOpenHistory}>
             <History size={13} /> History
           </button>
@@ -165,6 +162,36 @@ export default function ConversationalIntakeChat({
           </button>
         </div>
       </div>
+
+      {!isForecastUnlocked && (
+        <div className="intake-progress">
+          <div className="intake-progress-meta">
+            <span className="intake-progress-stage">
+              {latestBotCard
+                ? `${latestBotCard.stage_title}${stageTotal ? ` · stage ${latestBotCard.stage} of ${stageTotal}` : ''}`
+                : 'Tell us about your idea to begin'}
+            </span>
+            <span className="intake-progress-count">
+              {/* The total arrives with a reply, so a reloaded conversation
+                  has none until the next answer -- show the percentage then,
+                  rather than a count with nothing to measure it against. */}
+              {questionTotal
+                ? `${answeredCount} of ${questionTotal} answered`
+                : `${progress}% complete`}
+            </span>
+          </div>
+          <div
+            className="intake-progress-track"
+            role="progressbar"
+            aria-valuenow={progress}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Questionnaire progress"
+          >
+            <div className="intake-progress-fill" style={{ width: `${progress}%` }} />
+          </div>
+        </div>
+      )}
 
       {/* Chat Stream */}
       <div className="genai-messages" ref={scrollRef}>

@@ -145,7 +145,7 @@ class BenchmarkService:
         self.has_parquet = self.olist_parquet.exists() and self.emp_parquet.exists()
         self.con = duckdb.connect(database=":memory:") if HAS_DUCKDB else None
 
-    def get_benchmarks(self, category: str, currency: str = "USD") -> Dict[str, Any]:
+    def get_benchmarks(self, category: str, currency: str = "INR") -> Dict[str, Any]:
         norm_cat = self._normalize_category(category)
         base = dict(CATEGORY_BENCHMARKS_USD.get(norm_cat, CATEGORY_BENCHMARKS_USD["General"]))
 
