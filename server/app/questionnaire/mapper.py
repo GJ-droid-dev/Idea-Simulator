@@ -161,7 +161,7 @@ def infer_answers_from_text(text: str, extracted: Dict[str, Any], catalog: Dict[
     # Map explicit AOV to Stage 5 AOV range bucket so we don't re-ask AOV
     if "average_order_value" in extracted:
         aov = float(extracted["average_order_value"])
-        curr = extracted.get("currency", CurrencyCode.USD)
+        curr = extracted.get("currency", CurrencyCode.INR)
         if curr == CurrencyCode.INR and "s5_aov_range_inr" in catalog:
             if aov < 500:
                 inferred["s5_aov_range_inr"] = "under_500"
@@ -248,8 +248,10 @@ def build_twin_from_state(
         currency = base_twin.currency
         geography = base_twin.geography
     else:
-        currency = CurrencyCode.USD
-        geography = "Global"
+        # Nothing in the answers points either way, so this is the house
+        # default rather than a deduction: VentureSim's founders are in India.
+        currency = CurrencyCode.INR
+        geography = "India"
 
     # Determine category safely
     cat_ans = answers.get("s1_category")

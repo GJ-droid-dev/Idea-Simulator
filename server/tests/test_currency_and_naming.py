@@ -3,6 +3,9 @@
 Both bugs surfaced in the UI: answering "Pan-India" mid-chat flipped the
 currency, which relabelled the founder's own figures without converting them
 and left the business titled after whatever category was guessed first.
+
+These tests pin USD explicitly on the starting twin. The house default is INR,
+so taking the USD side implicitly would make the switch under test a no-op.
 """
 
 import pytest
@@ -26,7 +29,11 @@ def _twin(answers=None, extracted=None, base=None, mode=None):
 
 def test_founder_figures_rescale_when_currency_switches():
     usd = _twin(
-        extracted={"average_order_value": 110.0, "customer_acquisition_cost": 44.0},
+        extracted={
+            "currency": CurrencyCode.USD,
+            "average_order_value": 110.0,
+            "customer_acquisition_cost": 44.0,
+        },
         mode=BusinessMode.RUNNING_BUSINESS,
     )
     assert usd.currency == CurrencyCode.USD
@@ -47,7 +54,11 @@ def test_founder_figures_rescale_when_currency_switches():
 
 def test_currency_switch_scales_cac_and_bills_too():
     usd = _twin(
-        extracted={"customer_acquisition_cost": 44.0, "fixed_monthly_bills": 3400.0},
+        extracted={
+            "currency": CurrencyCode.USD,
+            "customer_acquisition_cost": 44.0,
+            "fixed_monthly_bills": 3400.0,
+        },
         mode=BusinessMode.RUNNING_BUSINESS,
     )
     inr = _twin(extracted={"currency": CurrencyCode.INR}, base=usd, mode=BusinessMode.RUNNING_BUSINESS)
@@ -57,7 +68,12 @@ def test_currency_switch_scales_cac_and_bills_too():
 
 def test_currency_switch_leaves_ratios_and_counts_alone():
     usd = _twin(
-        extracted={"return_rate": 0.14, "monthly_visitors": 18000, "site_conversion_rate": 0.018},
+        extracted={
+            "currency": CurrencyCode.USD,
+            "return_rate": 0.14,
+            "monthly_visitors": 18000,
+            "site_conversion_rate": 0.018,
+        },
         mode=BusinessMode.RUNNING_BUSINESS,
     )
     inr = _twin(extracted={"currency": CurrencyCode.INR}, base=usd, mode=BusinessMode.RUNNING_BUSINESS)
@@ -67,14 +83,17 @@ def test_currency_switch_leaves_ratios_and_counts_alone():
 
 
 def test_starting_cash_scales_with_currency():
-    usd = _twin(mode=BusinessMode.RUNNING_BUSINESS)
+    usd = _twin(extracted={"currency": CurrencyCode.USD}, mode=BusinessMode.RUNNING_BUSINESS)
     assert usd.starting_cash == 30000.0
     inr = _twin(extracted={"currency": CurrencyCode.INR}, base=usd, mode=BusinessMode.RUNNING_BUSINESS)
     assert inr.starting_cash == 500000.0
 
 
 def test_no_rescale_when_currency_is_unchanged():
-    usd = _twin(extracted={"average_order_value": 110.0}, mode=BusinessMode.RUNNING_BUSINESS)
+    usd = _twin(
+        extracted={"currency": CurrencyCode.USD, "average_order_value": 110.0},
+        mode=BusinessMode.RUNNING_BUSINESS,
+    )
     again = _twin(base=usd, mode=BusinessMode.RUNNING_BUSINESS)
     assert again.average_order_value.nominal == 110.0
     assert again.starting_cash == usd.starting_cash
@@ -117,3 +136,58 @@ def test_name_survives_a_currency_switch():
     )
     assert inr.venture_name == "Home Store"
     assert inr.currency == CurrencyCode.INR
+
+
+# --- the house default ---
+
+def test_currency_defaults_to_inr_when_nothing_says_otherwise():
+    """Most VentureSim founders are in India, so INR is the default rather
+    than something the founder has to switch to."""
+    twin = _twin(mode=BusinessMode.RUNNING_BUSINESS)
+    assert twin.currency == CurrencyCode.INR
+    assert twin.geography == "India"
+    # and the figures are the INR-scaled ones, not USD numbers relabelled
+    assert twin.starting_cash == 500000.0
+
+
+def test_an_explicit_dollar_sign_still_wins_over_the_default():
+    twin = _twin(extracted={"currency": CurrencyCode.USD}, mode=BusinessMode.RUNNING_BUSINESS)
+    assert twin.currency == CurrencyCode.USD
+    assert twin.starting_cash == 30000.0
+
+
+def test_benchmarks_come_back_in_inr_by_default():
+    assert benchmark_service.get_benchmarks("Apparel") == benchmark_service.get_benchmarks(
+        "Apparel", "INR"
+    )
+
+
+# --- what the progress strip reads ---
+
+def test_intake_reports_the_shape_of_the_questionnaire():
+    """A percentage alone cannot tell a founder what is left, so the reply
+    carries the counts the client shows beside the bar."""
+    from app.models.schemas import ChatMessageInput
+    from app.questionnaire.tracker import process_chat_turn
+
+    res = process_chat_turn(
+        ChatMessageInput(message="I want to start a natural skincare brand in India")
+    )
+    assert res.total_questions > 0
+    assert res.total_stages > 0
+    assert 0 <= res.answered_count <= res.total_questions
+    # the percentage and the counts must not contradict each other
+    if not res.ready_for_forecast:
+        assert res.progress_pct == min(
+            95, int((res.answered_count / res.total_questions) * 100)
+        )
+
+
+def test_the_usd_only_question_drops_out_of_the_total_for_inr():
+    """The AOV question exists in a rupee and a dollar form; only one applies,
+    so the denominator the founder sees must not count both."""
+    from app.questionnaire.tracker import _count_applicable_roots
+
+    assert _count_applicable_roots(CurrencyCode.INR) == _count_applicable_roots(
+        CurrencyCode.USD
+    )

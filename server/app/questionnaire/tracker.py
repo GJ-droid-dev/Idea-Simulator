@@ -47,6 +47,13 @@ def _pick_next_question(answers: Dict[str, Any], currency: CurrencyCode) -> Opti
     return None
 
 
+def _count_stages() -> int:
+    """How many stages the questionnaire has, so the client can say
+    "Stage 2 of 5" without hardcoding a number that the admin editor can
+    change underneath it."""
+    return len({q.stage for q in question_store.list_all()}) or 1
+
+
 def _count_applicable_roots(currency: CurrencyCode) -> int:
     count = 0
     for q in question_store.list_all():
@@ -180,6 +187,9 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             answers=answers,
             twin=twin,
             progress_pct=100,
+            answered_count=len(answers),
+            total_questions=_count_applicable_roots(twin.currency),
+            total_stages=_count_stages(),
             ready_for_forecast=True,
             has_enough_context=True,
             missing_context_hints=[],
@@ -199,6 +209,9 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             answers=answers,
             twin=twin,
             progress_pct=100,
+            answered_count=len(answers),
+            total_questions=_count_applicable_roots(twin.currency),
+            total_stages=_count_stages(),
             ready_for_forecast=True,
             has_enough_context=True,
             missing_context_hints=[],
@@ -230,6 +243,9 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
         answers=answers,
         twin=twin,
         progress_pct=progress,
+        answered_count=answered_count,
+        total_questions=total_roots,
+        total_stages=_count_stages(),
         ready_for_forecast=ready,
         has_enough_context=enough_context,
         missing_context_hints=missing_hints,

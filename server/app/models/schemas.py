@@ -56,7 +56,7 @@ class BusinessDigitalTwin(BaseModel):
     venture_name: str = "Untitled D2C Store"
     idea_summary: str = ""
     mode: BusinessMode = BusinessMode.NEW_IDEA
-    currency: CurrencyCode = CurrencyCode.USD
+    currency: CurrencyCode = CurrencyCode.INR
     geography: str = "Global"
     category: str = "Apparel"
     business_type: str = "Direct online selling of products"
@@ -277,6 +277,11 @@ class ChatIntakeResponse(BaseModel):
     answers: Dict[str, Any]
     twin: BusinessDigitalTwin
     progress_pct: int
+    # A bare percentage tells a founder nothing about what is left. The counts
+    # do, and the tracker already works them out to compute the percentage.
+    answered_count: int = 0
+    total_questions: int = 0
+    total_stages: int = 0
     ready_for_forecast: bool
     has_enough_context: bool = False
     missing_context_hints: List[str] = Field(default_factory=list)

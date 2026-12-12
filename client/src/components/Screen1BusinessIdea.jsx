@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { ArrowDown, Sparkles, AlertTriangle, CheckCircle2, Wand2 } from 'lucide-react';
+import { ArrowDown, AlertTriangle, CheckCircle2, Wand2 } from 'lucide-react';
 import { fmtMoney } from '../api';
 import ConversationalIntakeChat from './ConversationalIntakeChat';
 import SimpleFindingsSummary from './SimpleFindingsSummary';
@@ -57,13 +57,6 @@ export default function Screen1BusinessIdea({
       <section className="hero-section">
         <div className="hero-aura" aria-hidden="true" />
         <div className="hero-content">
-          <div className="hero-badge">
-            <span className="hero-badge-icon">
-              <Sparkles size={12} color="#ffffff" />
-            </span>
-            <span>VENTURESIM AGENT</span>
-          </div>
-
           <h1 className="hero-title">
             Meet your business
             <br />
