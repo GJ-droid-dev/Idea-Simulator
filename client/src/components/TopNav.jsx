@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock, Shield, LogOut, UserRound } from 'lucide-react';
+import { Lock, Shield, LogOut, UserRound, KeyRound } from 'lucide-react';
 
 const TABS = [
   { id: 'idea', label: 'Business Idea' },
@@ -18,6 +18,7 @@ export default function TopNav({
   onOpenAdmin,
   user,
   onSignOut,
+  onChangePassword,
 }) {
   return (
     <header className="top-nav">
@@ -74,6 +75,15 @@ export default function TopNav({
                 <UserRound size={11} />
                 <span>{user.email}</span>
               </span>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ padding: '4px 9px', fontSize: 11.5 }}
+                onClick={onChangePassword}
+                title="Change your password"
+              >
+                <KeyRound size={12} /> Password
+              </button>
               <button
                 type="button"
                 className="btn-secondary"

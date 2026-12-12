@@ -1312,3 +1312,115 @@ input[type='range'] {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---- Change password dialog ---- */
+.cpw-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(31, 27, 20, 0.38);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 60;
+}
+.cpw-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+  padding: 22px 24px 20px;
+  width: min(400px, 100%);
+}
+.cpw-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.cpw-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--brand-blue-soft);
+  color: var(--brand-blue);
+  flex: 0 0 auto;
+}
+.cpw-title {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--text-primary);
+  margin: 0;
+  flex: 1 1 auto;
+}
+.cpw-close {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 7px;
+  display: inline-flex;
+}
+.cpw-close:hover {
+  background: var(--bg-muted);
+  color: var(--text-primary);
+}
+.cpw-sub {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  margin: 0 0 16px;
+}
+.cpw-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 5px;
+}
+.cpw-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  margin-bottom: 13px;
+  font-size: 13.5px;
+  font-family: inherit;
+  color: var(--text-primary);
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
+.cpw-input:focus {
+  outline: none;
+  border-color: var(--brand-blue);
+  box-shadow: 0 0 0 3px var(--brand-blue-soft);
+}
+.cpw-error {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--critical-ink);
+  background: var(--crimson-soft);
+  border: 1px solid var(--crimson);
+  border-radius: 9px;
+  padding: 8px 10px;
+  margin: 0 0 13px;
+}
+.cpw-done {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--emerald);
+  background: var(--emerald-soft);
+  border: 1px solid var(--emerald);
+  border-radius: 9px;
+  padding: 10px 12px;
+  margin: 0 0 16px;
+}
+.cpw-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+}

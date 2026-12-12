@@ -15,6 +15,7 @@ import TopNav from './components/TopNav';
 import Screen1BusinessIdea from './components/Screen1BusinessIdea';
 import ResultsOverview from './components/ResultsOverview';
 import BusinessIdeaSummary from './components/BusinessIdeaSummary';
+import ChangePasswordDialog from './components/ChangePasswordDialog';
 import Screen3CashLeaks from './components/Screen3CashLeaks';
 import Screen4WhatToFix from './components/Screen4WhatToFix';
 import AdminQuestionEditor from './components/AdminQuestionEditor';
@@ -81,6 +82,7 @@ function Workspace({ user, onSignedOut }) {
   const [hasEnoughContext, setHasEnoughContext] = useState(() => Boolean(saved?.hasEnoughContext));
   const [missingContextHints, setMissingContextHints] = useState(() => saved?.missingContextHints || []);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
   const [historySessions, setHistorySessions] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState(null);
@@ -339,6 +341,7 @@ function Workspace({ user, onSignedOut }) {
         onOpenAdmin={() => setActiveTab('admin')}
         user={user}
         onSignOut={handleSignOut}
+        onChangePassword={() => setPasswordOpen(true)}
       />
 
       <main className="page-container">
@@ -412,6 +415,10 @@ function Workspace({ user, onSignedOut }) {
           <AdminQuestionEditor onExit={() => setActiveTab('idea')} />
         )}
       </main>
+
+      {passwordOpen && (
+        <ChangePasswordDialog onClose={() => setPasswordOpen(false)} />
+      )}
 
       {/* Saved Chat History Slide-Over Drawer */}
       {historyOpen && (
