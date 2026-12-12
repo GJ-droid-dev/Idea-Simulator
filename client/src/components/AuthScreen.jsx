@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Lock, Mail, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
 import {
   fetchPasswordPolicy,
@@ -16,6 +16,15 @@ import {
  * worded so that they do not reveal whether an address is already registered,
  * and paraphrasing them here would undo that.
  */
+
+/**
+ * Confirmation tokens are single-use, so a token must be sent at most once.
+ * A ref guard is not enough: StrictMode remounts the screen in development and
+ * the fresh ref sent the token a second time, which the server rightly refused
+ * -- the account was verified, but the user was shown "already used".
+ * Keyed by token at module scope, so it survives any remount.
+ */
+const attemptedTokens = new Set();
 
 const MODES = {
   SIGN_IN: 'sign_in',
@@ -87,7 +96,6 @@ export default function AuthScreen({ verifyToken, unverifiedUser, onAuthenticate
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [hints, setHints] = useState([]);
-  const attempted = useRef(false);
 
   useEffect(() => {
     fetchPasswordPolicy()
@@ -97,8 +105,8 @@ export default function AuthScreen({ verifyToken, unverifiedUser, onAuthenticate
 
   // A confirmation link lands back here as ?verify=<token>.
   useEffect(() => {
-    if (!verifyToken || attempted.current) return;
-    attempted.current = true;
+    if (!verifyToken || attemptedTokens.has(verifyToken)) return;
+    attemptedTokens.add(verifyToken);
     setBusy(true);
     verifyEmail(verifyToken)
       .then((user) => onAuthenticated(user))
