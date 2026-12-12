@@ -546,15 +546,27 @@ function Workspace({ user, onSignedOut }) {
 }
 
 /**
- * Reads the verification token out of the URL and takes it back out of the
- * address bar, so a single-use link is not left sitting in history or a
- * copy-pasted URL.
+ * Reads the verification token out of the URL. Pure on purpose: StrictMode
+ * double-invokes a useState initializer, so anything that consumed the token
+ * here would hand back null the second time and verification would never run.
+ * Clearing the address bar is the effect's job, below.
  */
-function takeVerifyTokenFromUrl() {
+function readVerifyTokenFromUrl() {
+  try {
+    return new URLSearchParams(window.location.search).get('verify') || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Takes the token back out of the address bar, so a single-use link is not
+ * left sitting in history or in a copy-pasted URL. Safe to run twice.
+ */
+function stripVerifyTokenFromUrl() {
   try {
     const params = new URLSearchParams(window.location.search);
-    const token = params.get('verify');
-    if (!token) return null;
+    if (!params.has('verify')) return;
     params.delete('verify');
     const query = params.toString();
     window.history.replaceState(
@@ -562,9 +574,8 @@ function takeVerifyTokenFromUrl() {
       '',
       `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
     );
-    return token;
   } catch {
-    return null;
+    /* a URL we cannot rewrite is not worth failing the sign-in over */
   }
 }
 
@@ -574,9 +585,15 @@ function takeVerifyTokenFromUrl() {
  * to. An account that has not confirmed its email gets the confirm screen.
  */
 export default function App() {
-  const [verifyToken] = useState(() => takeVerifyTokenFromUrl());
+  const [verifyToken] = useState(readVerifyTokenFromUrl);
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
+
+  // The token is held in state above; the address bar is cleaned up here so
+  // the read stays pure.
+  useEffect(() => {
+    if (verifyToken) stripVerifyTokenFromUrl();
+  }, [verifyToken]);
 
   useEffect(() => {
     let active = true;

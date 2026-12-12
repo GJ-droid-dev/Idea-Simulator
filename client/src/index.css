@@ -281,7 +281,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #ffffff;
+  background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 20px;
   padding: 64px 36px 52px 36px;
@@ -362,7 +362,7 @@ body {
 }
 
 .hero-start-btn {
-  background: #111827;
+  background: var(--bg-dark);
   color: #ffffff;
   border: none;
   border-radius: 999px;
@@ -488,7 +488,7 @@ body {
   padding: 8px 14px;
   border-radius: 999px;
   border: 1px solid var(--border-strong);
-  background: #ffffff;
+  background: var(--bg-card);
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 500;
@@ -535,7 +535,7 @@ body {
 
 .genai-composer:focus-within {
   border-color: var(--brand-blue);
-  background: #ffffff;
+  background: var(--bg-card);
   box-shadow: 0 0 0 3px rgba(11, 65, 197, 0.12);
 }
 
