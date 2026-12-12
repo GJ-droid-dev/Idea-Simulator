@@ -83,17 +83,37 @@ previous one, so a forwarded old link stops working. Verifying also signs the us
 in, which is safe: the token was single-use, short-lived, and only ever reached the
 address being confirmed.
 
-### No email provider is configured yet
+### Sending the mail
 
 `server/app/auth/email_sender.py` defines a one-method interface. With
 `EMAIL_PROVIDER` unset, the logging sender writes the link to the application log —
 correct for development, and loudly wrong in production, where every send logs an
 error and startup logs a warning.
 
-To wire a real one: pick a provider (Resend, Postmark, Mailgun, Amazon SES and
-Brevo all have a free tier and a plain HTTPS API), add a class with a `send`
-method, add one `elif` to `get_email_sender()`, and set `EMAIL_PROVIDER` plus that
-provider's API key as deployment secrets. Nothing else in the app changes.
+**Resend is implemented.** To turn delivery on, set three secrets:
+
+```bash
+fly secrets set \
+  EMAIL_PROVIDER=resend \
+  RESEND_API_KEY='<key from resend.com/api-keys>' \
+  EMAIL_FROM='VentureSim <no-reply@yourdomain>' \
+  --app venturesim-api
+```
+
+`EMAIL_FROM` must be on a domain verified at resend.com/domains, or Resend
+rejects the message with a 422. Until a domain is verified, Resend only accepts
+`onboarding@resend.dev` as the sender and only delivers to the account owner's
+own address — fine for a smoke test, useless for real signups.
+
+**A send never raises.** The account is created before the email goes out, so a
+provider that is slow, down or misconfigured would otherwise turn a successful
+signup into a 500. Failures are logged and the user recovers with "resend
+confirmation". For the same reason a missing `RESEND_API_KEY` falls back to the
+logging sender with a loud error rather than refusing to boot: a bad email
+secret must not be able to take the API down the way a bad admin key can.
+
+To add a different provider: a class with a `send` method and one `elif` in
+`get_email_sender()`. Nothing else in the app changes.
 
 ## Migrating `chat_history.json`
 
@@ -166,7 +186,9 @@ value is weak the process will refuse to start, which is the intended behaviour.
 | `VENTURESIM_DATA_DIR` | no | `server/app/data` | where the JSON stores live. Set to `/app/data` in `fly.toml` so the volume is used |
 | `ALLOWED_ORIGINS` | no | dev: localhost:5173; prod: `PUBLIC_APP_URL` | CORS allow-list. The old `*` is gone — it is invalid with credentialed requests |
 | `PUBLIC_APP_URL` | no | the Fly URL in production | the origin verification links point at |
-| `EMAIL_PROVIDER` | no | unset (logging sender) | which outbound email sender to use |
+| `EMAIL_PROVIDER` | no | unset (logging sender) | `resend` to deliver mail; unset logs the link instead |
+| `RESEND_API_KEY` | with `EMAIL_PROVIDER=resend` | — | Resend API key. Missing falls back to logging, loudly |
+| `EMAIL_FROM` | with `EMAIL_PROVIDER=resend` | — | sender address, on a domain verified with the provider |
 
 ### The Fly volume now actually holds the data
 
