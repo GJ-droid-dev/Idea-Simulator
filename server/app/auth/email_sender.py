@@ -2,12 +2,16 @@
 
 The interface is one method, so adding another provider means a class below and
 one ``elif`` in :func:`get_email_sender` -- nothing else in the app changes.
-Resend is implemented; Postmark, Mailgun, SES and Brevo would each slot in the
-same way.
+Brevo is implemented; Resend, Postmark, Mailgun and SES would each slot in the
+same way. Brevo is the one here because it verifies a single sender address --
+any mailbox you control, a free one included -- where Resend and Postmark need
+a domain you can add DNS records to. VentureSim is served from a Fly subdomain
+nobody here owns, so a domain-only provider could not send to real users at
+all.
 
-To deliver mail, set ``EMAIL_PROVIDER=resend`` and ``RESEND_API_KEY`` as
-deployment secrets, and ``EMAIL_FROM`` to a sender on a domain verified with
-the provider.
+To deliver mail, set ``EMAIL_PROVIDER=brevo`` and ``BREVO_API_KEY`` as
+deployment secrets, and ``EMAIL_FROM`` to the address verified with the
+provider.
 
 With ``EMAIL_PROVIDER`` unset the logging sender writes the verification link
 to the application log. That is correct for development and *not* correct for
@@ -25,7 +29,8 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Protocol
+from email.utils import parseaddr
+from typing import Dict, Protocol, Tuple
 
 import httpx
 
@@ -37,6 +42,18 @@ logger = logging.getLogger("venturesim.email")
 def verification_link(token: str) -> str:
     """The URL that goes in the email. The SPA reads ``?verify=`` on load."""
     return f"{PUBLIC_APP_URL}/?verify={token}"
+
+
+def parse_sender(value: str) -> Tuple[str, str]:
+    """Split ``Name <a@b.com>`` into its parts; a bare address has no name.
+
+    Brevo wants the display name and the address as separate fields, where the
+    configured value is one string.
+    """
+    name, address = parseaddr(value)
+    if "@" not in address:
+        return "", ""
+    return name.strip(), address.strip()
 
 
 class EmailSender(Protocol):
@@ -68,53 +85,60 @@ class LoggingEmailSender:
         )
 
 
-class ResendEmailSender:
-    """Delivers through Resend's HTTPS API (https://resend.com/docs).
+class BrevoEmailSender:
+    """Delivers through Brevo's transactional API (https://developers.brevo.com).
 
     One POST, no SDK. Network and API errors are logged, never raised: see the
     module docstring for why a failed send must not fail the request.
     """
 
-    name = "resend"
-    endpoint = "https://api.resend.com/emails"
+    name = "brevo"
+    endpoint = "https://api.brevo.com/v3/smtp/email"
     timeout_seconds = 10.0
 
-    def __init__(self, api_key: str, sender: str) -> None:
+    def __init__(self, api_key: str, sender_name: str, sender_email: str) -> None:
         self._api_key = api_key
-        self._sender = sender
+        self._sender_name = sender_name
+        self._sender_email = sender_email
 
     def send(self, *, to: str, subject: str, body: str) -> None:
+        sender: Dict[str, str] = {"email": self._sender_email}
+        if self._sender_name:
+            sender["name"] = self._sender_name
+
         try:
             response = httpx.post(
                 self.endpoint,
                 headers={
-                    "Authorization": f"Bearer {self._api_key}",
-                    "Content-Type": "application/json",
+                    # Brevo authenticates on its own header, not Bearer.
+                    "api-key": self._api_key,
+                    "content-type": "application/json",
+                    "accept": "application/json",
                 },
                 json={
-                    "from": self._sender,
-                    "to": [to],
+                    "sender": sender,
+                    "to": [{"email": to}],
                     "subject": subject,
-                    "text": body,
+                    "textContent": body,
                 },
                 timeout=self.timeout_seconds,
             )
         except httpx.HTTPError as exc:
-            # The address is useful for support; the body may hold a token, so
+            # The address is useful for support; the body holds the token, so
             # it is never logged.
-            logger.error("Resend request failed for %r: %s", to, exc)
+            logger.error("Brevo request failed for %r: %s", to, exc)
             return
 
         if response.status_code >= 400:
             logger.error(
-                "Resend refused the message for %r: HTTP %s %s",
+                "Brevo refused the message for %r: HTTP %s %s",
                 to,
                 response.status_code,
                 response.text[:500],
             )
             return
 
-        logger.info("Sent %r to %s via Resend", subject, to)
+        logger.info("Sent %r to %s via Brevo", subject, to)
 
 
 class NullEmailSender:
@@ -148,23 +172,36 @@ def get_email_sender() -> EmailSender:
         return LoggingEmailSender()
     if provider in {"null", "none", "noop"}:
         return NullEmailSender()
-    if provider == "resend":
-        api_key = os.getenv("RESEND_API_KEY", "").strip()
-        sender = os.getenv("EMAIL_FROM", "").strip()
+    if provider == "brevo":
+        api_key = os.getenv("BREVO_API_KEY", "").strip()
+        from_value = os.getenv("EMAIL_FROM", "").strip()
         missing = [
             name
-            for name, value in (("RESEND_API_KEY", api_key), ("EMAIL_FROM", sender))
+            for name, value in (("BREVO_API_KEY", api_key), ("EMAIL_FROM", from_value))
             if not value
         ]
         if missing:
             logger.error(
-                "EMAIL_PROVIDER=resend but %s %s not set. Falling back to the logging "
+                "EMAIL_PROVIDER=brevo but %s %s not set. Falling back to the logging "
                 "sender; verification emails are NOT being delivered.",
                 " and ".join(missing),
                 "is" if len(missing) == 1 else "are",
             )
             return LoggingEmailSender()
-        return ResendEmailSender(api_key=api_key, sender=sender)
+
+        sender_name, sender_email = parse_sender(from_value)
+        if not sender_email:
+            logger.error(
+                "EMAIL_FROM=%r has no email address in it. Expected "
+                "'Name <someone@example.com>' or 'someone@example.com'. Falling back "
+                "to the logging sender; verification emails are NOT being delivered.",
+                from_value,
+            )
+            return LoggingEmailSender()
+
+        return BrevoEmailSender(
+            api_key=api_key, sender_name=sender_name, sender_email=sender_email
+        )
     logger.error(
         "EMAIL_PROVIDER=%r is not implemented. Falling back to the logging sender; "
         "verification emails are NOT being delivered.",

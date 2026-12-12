@@ -90,27 +90,34 @@ address being confirmed.
 correct for development, and loudly wrong in production, where every send logs an
 error and startup logs a warning.
 
-**Resend is implemented.** To turn delivery on, set three secrets:
+**Brevo is implemented.** It is the provider here because it verifies a
+*single sender address* — any mailbox you control, a free one included — where
+Resend and Postmark need a domain you can add DNS records to. VentureSim is
+served from a Fly subdomain nobody on this project owns, so a domain-only
+provider could not send to real users at all.
+
+Verify the sender at brevo.com (Senders & IP → Senders), then set three
+secrets:
 
 ```bash
 fly secrets set \
-  EMAIL_PROVIDER=resend \
-  RESEND_API_KEY='<key from resend.com/api-keys>' \
-  EMAIL_FROM='VentureSim <no-reply@yourdomain>' \
+  EMAIL_PROVIDER=brevo \
+  BREVO_API_KEY='<key from brevo.com SMTP & API>' \
+  EMAIL_FROM='VentureSim <the-verified-address>' \
   --app venturesim-api
 ```
 
-`EMAIL_FROM` must be on a domain verified at resend.com/domains, or Resend
-rejects the message with a 422. Until a domain is verified, Resend only accepts
-`onboarding@resend.dev` as the sender and only delivers to the account owner's
-own address — fine for a smoke test, useless for real signups.
+`EMAIL_FROM` accepts `Name <a@b.com>` or a bare `a@b.com`; it is split into the
+name and address fields Brevo wants. The address must be one Brevo has
+verified, or it answers 400 `sender not valid`.
 
 **A send never raises.** The account is created before the email goes out, so a
 provider that is slow, down or misconfigured would otherwise turn a successful
 signup into a 500. Failures are logged and the user recovers with "resend
-confirmation". For the same reason a missing `RESEND_API_KEY` falls back to the
-logging sender with a loud error rather than refusing to boot: a bad email
-secret must not be able to take the API down the way a bad admin key can.
+confirmation". For the same reason a missing `BREVO_API_KEY`, or an
+`EMAIL_FROM` with no address in it, falls back to the logging sender with a
+loud error rather than refusing to boot: a bad email secret must not be able to
+take the API down the way a bad admin key can.
 
 To add a different provider: a class with a `send` method and one `elif` in
 `get_email_sender()`. Nothing else in the app changes.
@@ -186,9 +193,9 @@ value is weak the process will refuse to start, which is the intended behaviour.
 | `VENTURESIM_DATA_DIR` | no | `server/app/data` | where the JSON stores live. Set to `/app/data` in `fly.toml` so the volume is used |
 | `ALLOWED_ORIGINS` | no | dev: localhost:5173; prod: `PUBLIC_APP_URL` | CORS allow-list. The old `*` is gone — it is invalid with credentialed requests |
 | `PUBLIC_APP_URL` | no | the Fly URL in production | the origin verification links point at |
-| `EMAIL_PROVIDER` | no | unset (logging sender) | `resend` to deliver mail; unset logs the link instead |
-| `RESEND_API_KEY` | with `EMAIL_PROVIDER=resend` | — | Resend API key. Missing falls back to logging, loudly |
-| `EMAIL_FROM` | with `EMAIL_PROVIDER=resend` | — | sender address, on a domain verified with the provider |
+| `EMAIL_PROVIDER` | no | unset (logging sender) | `brevo` to deliver mail; unset logs the link instead |
+| `BREVO_API_KEY` | with `EMAIL_PROVIDER=brevo` | — | Brevo API key. Missing falls back to logging, loudly |
+| `EMAIL_FROM` | with `EMAIL_PROVIDER=brevo` | — | sender, e.g. `VentureSim <a@b.com>`. Must be verified at Brevo |
 
 ### The Fly volume now actually holds the data
 
