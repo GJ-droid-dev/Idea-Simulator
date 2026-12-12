@@ -118,7 +118,7 @@ export function exportPrintableReport({ simData, messages }) {
     h1 { margin: 0 0 4px 0; font-size: 24px; }
     h2 { margin: 24px 0 10px 0; font-size: 16px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
     .muted { color: #6b7280; font-size: 13px; }
-    .pill { display: inline-block; padding: 3px 10px; border-radius: 99px; background: #eef4ff; color: #0b41c5; font-size: 12px; font-weight: 600; }
+    .pill { display: inline-block; padding: 3px 10px; border-radius: 99px; background: #f6ebdb; color: #7a3e0c; font-size: 12px; font-weight: 600; }
     .box { background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
     th, td { border: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; }

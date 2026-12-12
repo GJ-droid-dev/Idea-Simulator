@@ -426,7 +426,7 @@ function Workspace({ user, onSignedOut }) {
           <div className="admin-drawer" style={{ width: 'min(420px, 100vw)' }} onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <History size={17} color="var(--brand-blue)" />
+                <History size={17} color="var(--brand-accent)" />
                 <h2 style={{ margin: 0, fontSize: 17 }}>Your conversations</h2>
               </div>
               <button type="button" className="btn-secondary" style={{ padding: 6 }} onClick={() => setHistoryOpen(false)}>
@@ -484,8 +484,8 @@ function Workspace({ user, onSignedOut }) {
                           display: 'flex',
                           alignItems: 'flex-start',
                           gap: 8,
-                          borderColor: isCurrent ? 'var(--brand-blue)' : 'var(--border)',
-                          background: isCurrent ? 'var(--brand-blue-soft)' : 'var(--bg-muted)',
+                          borderColor: isCurrent ? 'var(--brand-accent)' : 'var(--border)',
+                          background: isCurrent ? 'var(--brand-accent-soft)' : 'var(--bg-muted)',
                         }}
                       >
                         <button

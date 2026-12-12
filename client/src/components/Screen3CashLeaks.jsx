@@ -43,7 +43,7 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
         <div className="grid-2-asym" style={{ alignItems: 'center' }}>
           <div>
             <div className="section-label">Top-Line Sales</div>
-            <div className="tnum" style={{ fontSize: 32, fontWeight: 700, color: '#0b41c5' }}>
+            <div className="tnum" style={{ fontSize: 32, fontWeight: 700, color: 'var(--brand-accent)' }}>
               {fmtMoney(baseline.gross_sales, curr)}{' '}
               <span style={{ fontSize: 18, fontWeight: 500, color: '#111827' }}>Monthly Sales</span>
             </div>
@@ -117,7 +117,7 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
           </div>
         </div>
 
-        <div className="card" style={{ borderTop: '3px solid #0b41c5' }}>
+        <div className="card" style={{ borderTop: '3px solid var(--brand-accent)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
             <span className="section-label">Cash Leak 03</span>
             <span className="pill pill-blue">Max Capacity</span>
@@ -189,7 +189,7 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
       {/* Bottom Action Banner */}
       <div
         style={{
-          background: '#0b41c5',
+          background: 'var(--brand-accent)',
           color: '#fff',
           borderRadius: 8,
           padding: '18px 22px',
@@ -218,7 +218,7 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
           <button
             type="button"
             className="btn-secondary"
-            style={{ fontWeight: 700, color: '#0b41c5' }}
+            style={{ fontWeight: 700, color: 'var(--brand-accent)' }}
             onClick={onGoToFix}
           >
             See What to Fix First <ArrowRight size={14} />

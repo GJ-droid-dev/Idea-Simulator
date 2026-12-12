@@ -77,7 +77,7 @@ export default function Screen4WhatToFix({
           </div>
           <div className="card-muted" style={{ textAlign: 'right', minWidth: 150 }}>
             <div className="section-label" style={{ marginBottom: 2 }}>Impact Multiplier</div>
-            <div className="tnum" style={{ fontSize: 28, fontWeight: 700, color: '#0b41c5' }}>
+            <div className="tnum" style={{ fontSize: 28, fontWeight: 700, color: 'var(--brand-accent)' }}>
               {impact_multiplier}x
             </div>
             <div className="text-muted" style={{ fontSize: 11 }}>Top Lever vs. #2</div>
@@ -100,7 +100,7 @@ export default function Screen4WhatToFix({
                   {idx + 1}. {lv.label}{' '}
                   {idx === 0 && <span className="pill pill-green" style={{ fontSize: 10 }}>Top Pick</span>}
                 </span>
-                <span className={`tnum ${idx === 0 ? 'text-green' : ''}`} style={{ color: idx === 0 ? '#0e9f6e' : '#0b41c5' }}>
+                <span className={`tnum ${idx === 0 ? 'text-green' : ''}`} style={{ color: idx === 0 ? '#0e9f6e' : 'var(--brand-accent)' }}>
                   +{fmtMoney(lv.extra_monthly_cash, curr)}/mo
                 </span>
               </div>
@@ -109,7 +109,7 @@ export default function Screen4WhatToFix({
                   style={{
                     width: `${Math.max(8, lv.profit_boost_pct)}%`,
                     height: '100%',
-                    background: idx === 0 ? '#0e9f6e' : idx === 1 ? '#0b41c5' : '#cbd5e1',
+                    background: idx === 0 ? '#0e9f6e' : idx === 1 ? 'var(--brand-accent)' : 'var(--border-strong)',
                   }}
                 />
               </div>
@@ -163,7 +163,7 @@ export default function Screen4WhatToFix({
           className="card"
           style={{
             borderStyle: 'dashed',
-            borderColor: '#94a3b8',
+            borderColor: 'var(--text-muted)',
             background: '#f8fafc',
             display: 'flex',
             alignItems: 'center',
@@ -178,13 +178,13 @@ export default function Screen4WhatToFix({
                 width: 42,
                 height: 42,
                 borderRadius: 8,
-                background: '#eef4ff',
+                background: 'var(--brand-accent-soft)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
             >
-              <Store size={20} color="#0b41c5" />
+              <Store size={20} color="var(--brand-accent)" />
             </div>
             <div>
               <div style={{ fontWeight: 700, fontSize: 15 }}>

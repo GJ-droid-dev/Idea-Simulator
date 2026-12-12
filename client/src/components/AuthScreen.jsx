@@ -46,7 +46,7 @@ const MODES = {
 
 function Notice({ tone = 'info', children }) {
   const palette = {
-    info: { bg: 'var(--brand-blue-soft)', border: 'var(--brand-blue)', ink: 'var(--brand-blue)' },
+    info: { bg: 'var(--brand-accent-soft)', border: 'var(--brand-accent)', ink: 'var(--brand-accent)' },
     good: { bg: 'var(--emerald-soft)', border: 'var(--emerald)', ink: 'var(--emerald)' },
     bad: { bg: 'var(--crimson-soft)', border: 'var(--critical-ink)', ink: 'var(--critical-ink)' },
   }[tone];
@@ -257,10 +257,12 @@ export default function AuthScreen({
 
         {mode === MODES.CHECK_INBOX && (
           <div>
-            <div className="auth-icon">
-              <Mail size={17} color="#fff" />
+            <div className="auth-head">
+              <span className="auth-icon">
+                <Mail size={16} color="#fff" />
+              </span>
+              <h1 className="auth-title">Check your email</h1>
             </div>
-            <h1 className="auth-title">Check your email</h1>
             {notice && <Notice tone="good">{notice}</Notice>}
             <p className="auth-sub">
               The link works once and expires in 24 hours. Open it in this browser and you will be
@@ -287,10 +289,12 @@ export default function AuthScreen({
 
         {mode === MODES.CONFIRM_PENDING && (
           <div>
-            <div className="auth-icon">
-              <Mail size={17} color="#fff" />
+            <div className="auth-head">
+              <span className="auth-icon">
+                <Mail size={16} color="#fff" />
+              </span>
+              <h1 className="auth-title">Confirm your email to continue</h1>
             </div>
-            <h1 className="auth-title">Confirm your email to continue</h1>
             <p className="auth-sub">
               We sent a link to <strong>{unverifiedUser?.email || email}</strong>. Your saved ideas
               stay private to your account, so we confirm the address first.
@@ -338,10 +342,12 @@ export default function AuthScreen({
             </div>
             {who === 'admin' ? (
               <div>
-                <div className="auth-icon">
-                  <Shield size={17} color="#fff" />
+                <div className="auth-head">
+                  <span className="auth-icon">
+                    <Shield size={16} color="#fff" />
+                  </span>
+                  <h1 className="auth-title">Admin sign-in</h1>
                 </div>
-                <h1 className="auth-title">Admin sign-in</h1>
                 <p className="auth-sub">
                   The question flow editor. This is the deployment passkey, not an
                   account -- no VentureSim account is needed.
@@ -374,12 +380,14 @@ export default function AuthScreen({
               </div>
             ) : (
               <div>
-              <div className="auth-icon">
-                <Lock size={17} color="#fff" />
-              </div>
-              <h1 className="auth-title">
+              <div className="auth-head">
+                <span className="auth-icon">
+                  <Lock size={16} color="#fff" />
+                </span>
+                <h1 className="auth-title">
                 {isSignUp ? 'Create your account' : 'Sign in to VentureSim'}
               </h1>
+              </div>
               <p className="auth-sub">
                 {isSignUp
                   ? 'Your business ideas, forecasts and saved conversations stay private to your account.'

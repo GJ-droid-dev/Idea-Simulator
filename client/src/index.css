@@ -11,9 +11,12 @@
   --text-primary: #1f1b14;
   --text-secondary: #554d3f;
   --text-muted: #665d4d;
-  --brand-blue: #0b41c5;
-  --brand-blue-hover: #08339c;
-  --brand-blue-soft: #eaf0ff;
+  /* The accent was a saturated cobalt, the one cold thing on warm paper.
+     This bronze sits at 7.98:1 on the card and 8.33:1 under white text --
+     within a hair of the blue it replaces, so nothing regresses. */
+  --brand-accent: #7a3e0c;
+  --brand-accent-hover: #5e2f08;
+  --brand-accent-soft: #f6ebdb;
   --emerald: #0a6b50;
   --emerald-soft: #e8f3ee;
   --crimson: #c0392b;
@@ -24,15 +27,15 @@
   --purple-soft: #f6e9f1;
 
   /* chart series + ordinal ramp, validated on the sand card surface */
-  --s1: #0b41c5;
+  --s1: #241c12;
   --s2: #c07615;
   --s3: #9b2f74;
-  --c1: #8fb4ef;
-  --c2: #6c9ae6;
-  --c3: #4a80d9;
-  --c4: #2a5fd0;
-  --c5: #1e47a3;
-  --c6: #152f66;
+  --c1: #efd9b4;
+  --c2: #e0bc84;
+  --c3: #ce9a52;
+  --c4: #b87a28;
+  --c5: #8f5a14;
+  --c6: #5e3a0c;
   --critical: #c0392b;
   --critical-ink: #a32a1e;
   --grid: #e8dfce;
@@ -162,7 +165,7 @@ body {
   letter-spacing: 0.04em;
 }
 
-.pill-blue { background: var(--brand-blue-soft); color: var(--brand-blue); }
+.pill-blue { background: var(--brand-accent-soft); color: var(--brand-accent); }
 .pill-green { background: var(--emerald-soft); color: var(--emerald); }
 .pill-red { background: var(--crimson-soft); color: var(--crimson); }
 .pill-amber { background: var(--amber-soft); color: var(--amber); }
@@ -263,7 +266,7 @@ body {
 }
 
 .mode-btn.active {
-  background: var(--brand-blue);
+  background: var(--brand-accent);
   color: #ffffff;
   box-shadow: 0 1px 3px rgba(11, 65, 197, 0.25);
 }
@@ -378,7 +381,7 @@ body {
 }
 
 .hero-start-btn:hover {
-  background: var(--brand-blue);
+  background: var(--brand-accent);
   transform: translateY(-1px);
 }
 
@@ -415,7 +418,7 @@ body {
   width: 32px;
   height: 32px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #0b41c5, #4f46e5);
+  background: linear-gradient(135deg, var(--brand-accent), #b87a28);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -426,8 +429,8 @@ body {
   width: 28px;
   height: 28px;
   border-radius: 999px;
-  background: var(--brand-blue-soft);
-  border: 1px solid #dbeafe;
+  background: var(--brand-accent-soft);
+  border: 1px solid var(--brand-accent-soft);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -468,7 +471,7 @@ body {
 }
 
 .genai-bubble.user {
-  background: linear-gradient(135deg, #0b41c5, #2563eb);
+  background: linear-gradient(135deg, var(--brand-accent), #9a5410);
   color: #ffffff;
   padding: 10px 16px;
   border-radius: 18px 18px 4px 18px;
@@ -498,15 +501,15 @@ body {
 }
 
 .genai-chip:hover {
-  border-color: var(--brand-blue);
-  background: var(--brand-blue-soft);
+  border-color: var(--brand-accent);
+  background: var(--brand-accent-soft);
   transform: translateY(-1px);
 }
 
 .genai-chip.selected {
-  background: var(--brand-blue);
+  background: var(--brand-accent);
   color: #ffffff;
-  border-color: var(--brand-blue);
+  border-color: var(--brand-accent);
 }
 
 .genai-chip.not-sure {
@@ -534,7 +537,7 @@ body {
 }
 
 .genai-composer:focus-within {
-  border-color: var(--brand-blue);
+  border-color: var(--brand-accent);
   background: var(--bg-card);
   box-shadow: 0 0 0 3px rgba(11, 65, 197, 0.12);
 }
@@ -554,7 +557,7 @@ body {
   height: 36px;
   border-radius: 999px;
   border: none;
-  background: var(--brand-blue);
+  background: var(--brand-accent);
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -564,7 +567,7 @@ body {
 }
 
 .genai-send-btn:disabled {
-  background: #cbd5e1;
+  background: var(--border-strong);
   cursor: not-allowed;
 }
 
@@ -587,7 +590,7 @@ body {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #94a3b8;
+  background: var(--text-muted);
   animation: bounceDots 1.2s infinite ease-in-out;
 }
 
@@ -627,14 +630,14 @@ body {
 }
 
 .chip-btn:hover {
-  border-color: var(--brand-blue);
-  background: var(--brand-blue-soft);
+  border-color: var(--brand-accent);
+  background: var(--brand-accent-soft);
 }
 
 .chip-btn.selected {
-  background: var(--brand-blue);
+  background: var(--brand-accent);
   color: #fff;
-  border-color: var(--brand-blue);
+  border-color: var(--brand-accent);
 }
 
 .chip-btn.not-sure {
@@ -659,12 +662,12 @@ body {
 
 .chat-input:focus {
   outline: 2px solid rgba(11, 65, 197, 0.2);
-  border-color: var(--brand-blue);
+  border-color: var(--brand-accent);
 }
 
 /* Buttons */
 .btn-primary {
-  background: var(--brand-blue);
+  background: var(--brand-accent);
   color: #fff;
   border: none;
   border-radius: 5px;
@@ -680,7 +683,7 @@ body {
 }
 
 .btn-primary:hover {
-  background: var(--brand-blue-hover);
+  background: var(--brand-accent-hover);
 }
 
 .btn-secondary {
@@ -771,7 +774,7 @@ body {
 input[type='range'] {
   width: 100%;
   margin: 10px 0 4px 0;
-  accent-color: var(--brand-blue);
+  accent-color: var(--brand-accent);
 }
 
 /* Tables */
@@ -886,7 +889,7 @@ input[type='range'] {
 }
 
 .logic-sentence-box {
-  background: var(--brand-blue-soft);
+  background: var(--brand-accent-soft);
   border: 1px solid #bfdbfe;
   border-radius: 8px;
   padding: 12px;
@@ -904,7 +907,7 @@ input[type='range'] {
 .logic-word {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--brand-blue);
+  color: var(--brand-accent);
   min-width: 122px;
 }
 
@@ -1137,7 +1140,7 @@ input[type='range'] {
 }
 /* Must out-specify .bis-btn:hover, or the primary button goes cream-on-cream. */
 .bis-btn.bis-btn-go:hover { background: #0e0c08; border-color: #0e0c08; }
-.bis-btn:focus-visible { outline: 3px solid var(--brand-blue); outline-offset: 2px; }
+.bis-btn:focus-visible { outline: 3px solid var(--brand-accent); outline-offset: 2px; }
 
 .bis-block { margin: 18px 0 4px; }
 .bis-name { font-size: 22px; font-weight: 800; letter-spacing: -0.028em; margin: 0 0 6px; }
@@ -1157,7 +1160,7 @@ input[type='range'] {
 }
 .bis-field textarea { resize: vertical; line-height: 1.5; }
 .bis-field input:focus, .bis-field textarea:focus, .bis-cell input:focus, .bis-numinput input:focus {
-  outline: 2px solid var(--brand-blue); outline-offset: 1px; border-color: var(--brand-blue);
+  outline: 2px solid var(--brand-accent); outline-offset: 1px; border-color: var(--brand-accent);
 }
 
 .bis-grid {
@@ -1204,7 +1207,7 @@ input[type='range'] {
   padding: 6px 2px;
 }
 .bis-numinput input:focus { outline: none; }
-.bis-numinput:focus-within { outline: 2px solid var(--brand-blue); outline-offset: 1px; }
+.bis-numinput:focus-within { outline: 2px solid var(--brand-accent); outline-offset: 1px; }
 
 @media (max-width: 860px) {
   .bis-grid { grid-template-columns: repeat(2, 1fr); }
@@ -1233,10 +1236,24 @@ input[type='range'] {
   box-shadow: var(--shadow-card);
 }
 
+/* The tile and the heading are one unit. On its own above the title it read
+   as a third orphaned icon, under the two the tabs already carry. */
+.auth-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 8px;
+}
+
+.auth-head .auth-title {
+  margin: 0;
+}
+
 .auth-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 11px;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
   /* The warm near-black, not the brand blue: a saturated cool block was the
      one cold thing on a screen of warm paper. Matches the wordmark chip
      beside it and the Start button on the landing hero. */
@@ -1244,7 +1261,6 @@ input[type='range'] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 14px;
 }
 
 .auth-title {
@@ -1276,12 +1292,12 @@ input[type='range'] {
   padding: 0;
   font: inherit;
   font-weight: 600;
-  color: var(--brand-blue);
+  color: var(--brand-accent);
   cursor: pointer;
 }
 
 .auth-link:hover:not(:disabled) {
-  color: var(--brand-blue-hover);
+  color: var(--brand-accent-hover);
   text-decoration: underline;
 }
 
@@ -1348,8 +1364,8 @@ input[type='range'] {
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background: var(--brand-blue-soft);
-  color: var(--brand-blue);
+  background: var(--brand-accent-soft);
+  color: var(--brand-accent);
   flex: 0 0 auto;
 }
 .cpw-title {
@@ -1399,8 +1415,8 @@ input[type='range'] {
 }
 .cpw-input:focus {
   outline: none;
-  border-color: var(--brand-blue);
-  box-shadow: 0 0 0 3px var(--brand-blue-soft);
+  border-color: var(--brand-accent);
+  box-shadow: 0 0 0 3px var(--brand-accent-soft);
 }
 .cpw-error {
   font-size: 12.5px;
@@ -1618,13 +1634,3 @@ input[type='range'] {
   }
 }
 
-/* The primary button on the sign-in screen follows the landing hero's Start
-   button -- warm near-black -- rather than the brand blue. Scoped to the auth
-   screen on purpose: .btn-primary is used all over the app and changing it
-   globally is a bigger call than this screen. */
-.auth-split .btn-primary {
-  background: var(--bg-dark);
-}
-.auth-split .btn-primary:hover:not(:disabled) {
-  background: #0e0c08;
-}

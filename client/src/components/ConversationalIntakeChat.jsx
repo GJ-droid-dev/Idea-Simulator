@@ -153,7 +153,7 @@ export default function ConversationalIntakeChat({
                 {progress}% COMPLETE
               </div>
               <div style={{ height: 5, background: '#e5e7eb', borderRadius: 99, overflow: 'hidden' }}>
-                <div style={{ width: `${progress}%`, height: '100%', background: '#0b41c5', transition: 'width 0.3s ease' }} />
+                <div style={{ width: `${progress}%`, height: '100%', background: 'var(--brand-accent)', transition: 'width 0.3s ease' }} />
               </div>
             </div>
           )}
@@ -172,7 +172,7 @@ export default function ConversationalIntakeChat({
           <div key={idx} className={`genai-turn ${m.role}`}>
             {m.role === 'bot' && (
               <div className="genai-avatar-sm">
-                <Sparkles size={13} color="#0b41c5" />
+                <Sparkles size={13} color="var(--brand-accent)" />
               </div>
             )}
             <div className={`genai-bubble ${m.role}`}>
@@ -188,7 +188,7 @@ export default function ConversationalIntakeChat({
                       className="genai-chip"
                       onClick={() => sendTurn({ messageText: s })}
                     >
-                      <Sparkles size={12} color="#0b41c5" style={{ flexShrink: 0 }} />
+                      <Sparkles size={12} color="var(--brand-accent)" style={{ flexShrink: 0 }} />
                       <span>{s}</span>
                     </button>
                   ))}
@@ -248,7 +248,7 @@ export default function ConversationalIntakeChat({
                   </div>
                   <div className="chip-grid" style={{ marginTop: 0 }}>
                     <button type="button" className="genai-chip" onClick={() => onNavigateTab('forecast')}>
-                      <TrendingUp size={13} color="#0b41c5" /> Profit Forecast
+                      <TrendingUp size={13} color="var(--brand-accent)" /> Profit Forecast
                     </button>
                     <button type="button" className="genai-chip" onClick={() => onNavigateTab('leaks')}>
                       <Droplets size={13} color="#dc2626" /> Cash Leaks
@@ -266,7 +266,7 @@ export default function ConversationalIntakeChat({
         {loading && (
           <div className="genai-turn bot">
             <div className="genai-avatar-sm">
-              <Sparkles size={13} color="#0b41c5" />
+              <Sparkles size={13} color="var(--brand-accent)" />
             </div>
             <div className="genai-bubble bot">
               <div className="typing-dots" aria-label="Thinking">
