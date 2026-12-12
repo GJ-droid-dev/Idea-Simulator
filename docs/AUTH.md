@@ -1,0 +1,208 @@
+# Accounts, sessions and the privacy of saved ideas
+
+Before this change, `GET /api/v1/history` was unauthenticated and returned every
+stored session — including each record's full `answers` and `twin` — to anybody
+who could reach the deployed URL. Closing that is the point of this work.
+
+## What is now true
+
+- Every `/api/v1/history` route requires a signed-in, email-verified account.
+- A record's owner is taken from the session cookie, never from the request body.
+- The list endpoint returns summaries only; the full transcript comes from
+  `GET /api/v1/history/{session_id}`, and only to its owner.
+- A session the caller does not own answers **404**, not 403 — whether somebody
+  else's record exists is not the caller's business.
+- Records written before accounts existed are **orphaned** and served to nobody.
+
+## Password policy
+
+Enforced in `server/app/auth/passwords.py`; the signup form reads the same rules
+from `GET /api/v1/auth/policy`, so the two cannot drift apart.
+
+| Rule | Value |
+| --- | --- |
+| Minimum length | 12 characters |
+| Maximum length | 128 characters |
+| Composition rules | **none** — no forced symbols, digits or mixed case |
+| Breach list | rejected if it appears in `app/auth/common_passwords.txt`, either exactly or as the base left after trailing digits/punctuation are stripped (`password2026!` → `password`) |
+| Trivial patterns | single repeated character, straight alphabet/keyboard runs, repeated blocks (`abcabcabcabc`) |
+| Self-referential | may not contain the email local part, `venturesim`, or `ideasimulator` |
+
+Hashing is **bcrypt**, cost 12, with a per-password salt. bcrypt ignores anything
+past 72 bytes, so the password is SHA-256'd and base64-encoded first — a fixed
+44-byte input that preserves the entropy of a long passphrase. Plaintext is never
+stored, never logged and never returned.
+
+The breach list is a local file. There is no network call and no paid API, so
+adding one later is a drop-in: extend `validate_password`.
+
+## Email normalisation and account enumeration
+
+Addresses are NFKC-normalised, trimmed and casefolded; that normalised form is the
+uniqueness key. Gmail-style dots and `+tags` are **not** stripped — for most
+providers those are genuinely different mailboxes, and merging them silently
+would surprise people.
+
+Responses are chosen so an outsider cannot discover who has an account:
+
+| Action | Behaviour |
+| --- | --- |
+| Signup, address free | 202, `"Check your email. If that address can be registered…"` |
+| Signup, address taken | the **same** 202 and the same body. The existing owner is emailed a notice; nothing is created or changed |
+| Resend verification | always the same 202, whether or not the address exists |
+| Login, unknown address | 401, `"That email and password combination is not recognised."` |
+| Login, wrong password | the same 401, same body. A bcrypt round is spent either way so the timing matches |
+| Login, right password but unverified | 403, saying to confirm the address. The caller has already proved they know the password, so this leaks nothing to anyone who does not |
+
+## Sessions: why cookies and not JWT
+
+Chosen: a random 256-bit opaque token in an `HttpOnly; SameSite=Lax` cookie,
+resolved server-side on each request. Reasoning is in the module docstring of
+`server/app/auth/session_store.py`, in short:
+
+- **Revocation.** A JWT stays valid until it expires. "Sign out everywhere" and
+  "that cookie leaked" need a deny-list, which is the session table again with
+  extra steps.
+- **Handling.** A JWT is normally read by page scripts, so XSS can reach it. An
+  `HttpOnly` cookie cannot be read by anything this SPA runs.
+- **No signing secret** to hold, rotate or leak.
+
+Tokens are stored only as SHA-256 digests, so `sessions.json` is not a bag of live
+credentials. Lifetimes: 14 days absolute, 7 days idle. `SameSite=Lax` is also the
+CSRF defence — the browser will not attach the cookie to a cross-site POST, and
+the API and SPA share an origin in production. `Secure` is set whenever
+`ENVIRONMENT=production`.
+
+`POST /api/v1/auth/sessions/revoke-all` drops every session for the account.
+
+## Email verification
+
+`POST /api/v1/auth/signup` issues a token (32 random bytes, stored hashed) that is
+**single-use** and expires in **24 hours**. Issuing a new one invalidates the
+previous one, so a forwarded old link stops working. Verifying also signs the user
+in, which is safe: the token was single-use, short-lived, and only ever reached the
+address being confirmed.
+
+### No email provider is configured yet
+
+`server/app/auth/email_sender.py` defines a one-method interface. With
+`EMAIL_PROVIDER` unset, the logging sender writes the link to the application log —
+correct for development, and loudly wrong in production, where every send logs an
+error and startup logs a warning.
+
+To wire a real one: pick a provider (Resend, Postmark, Mailgun, Amazon SES and
+Brevo all have a free tier and a plain HTTPS API), add a class with a `send`
+method, add one `elif` to `get_email_sender()`, and set `EMAIL_PROVIDER` plus that
+provider's API key as deployment secrets. Nothing else in the app changes.
+
+## Migrating `chat_history.json`
+
+```bash
+cd server
+python scripts/migrate_chat_history_owners.py --dry-run   # report
+python scripts/migrate_chat_history_owners.py             # migrate
+```
+
+A timestamped backup is written next to the file first.
+
+**The rule, and why.** Every record written before accounts existed gets
+`user_id: null`, which means orphaned: still on disk, served to nobody. Assigning
+them to the first account to sign up would hand one founder everybody else's
+business ideas — the exact leak this change closes. Deleting them would destroy
+work the real owner may still want. Orphaning keeps the data and gives it to no
+one.
+
+`GET /api/v1/admin/history/orphaned` lists them for an admin — titles and dates
+only, never `answers` or `twin` — and
+`POST /api/v1/admin/history/orphaned/{session_id}/assign?user_id=…` hands one over
+once its owner is actually known.
+
+## Admin key
+
+**Treat the previous value as compromised.** `ADMIN_KEY` defaulted to
+`venturesim-admin` in code, so that string was public and still worked against the
+live deployment.
+
+The app now refuses to boot on a weak key. `server/app/config.py` rejects:
+
+- a missing key in production;
+- any known default or published value (`venturesim-admin`, `admin`, `changeme`, …),
+  case-insensitively;
+- anything shorter than 24 characters;
+- anything with fewer than 10 distinct characters.
+
+Outside production a *missing* key is replaced by a random per-process value,
+logged once at startup, so local development keeps working. A key that is present
+but weak is rejected in **every** environment.
+
+`VENTURESIM_ADMIN_KEY` is the supported name. `ADMIN_KEY` is still read as a
+fallback for one release so an existing deployment does not break the moment this
+lands.
+
+### Rotating it
+
+Generate a value:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Set it as a deployment secret — never in code, a test, a commit message or
+`fly.toml`:
+
+```bash
+fly secrets set VENTURESIM_ADMIN_KEY=<the-generated-value> --app venturesim-api
+```
+
+This needs Fly deploy rights. Setting the secret triggers a restart; if the new
+value is weak the process will refuse to start, which is the intended behaviour.
+
+## Environment variables
+
+| Name | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `VENTURESIM_ADMIN_KEY` | yes in production | — | admin question editor. Must pass the strength check |
+| `ENVIRONMENT` | no | `development` | `production` turns on `Secure` cookies and the strict admin-key check |
+| `VENTURESIM_DATA_DIR` | no | `server/app/data` | where the JSON stores live. **See the note below** |
+| `ALLOWED_ORIGINS` | no | dev: localhost:5173; prod: `PUBLIC_APP_URL` | CORS allow-list. The old `*` is gone — it is invalid with credentialed requests |
+| `PUBLIC_APP_URL` | no | the Fly URL in production | the origin verification links point at |
+| `EMAIL_PROVIDER` | no | unset (logging sender) | which outbound email sender to use |
+
+### Known issue: the Fly volume is not where the data is
+
+`fly.toml` mounts a volume at `/app/data`, but `WORKDIR` is `/app` and the stores
+default to `server/app/data`, i.e. `/app/app/data`. Nothing has been persisting
+across deploys. Setting `VENTURESIM_DATA_DIR=/app/data` as a deployment
+environment variable fixes it, and now matters a great deal more: users, sessions
+and verification tokens live there too. This was not changed here because it needs
+a deploy to verify.
+
+## Storage
+
+JSON files, following the pattern already in the repo (`QuestionStore`,
+`ChatHistoryStore`): `users.json`, `sessions.json`, `email_verification.json`,
+`chat_history.json`. No database was added.
+
+Writes are serialised by a process-wide lock and written via a temp file and
+atomic rename, so a crash mid-write cannot truncate the file. Two *processes*
+would still race, so **keep this app at one process** — no `uvicorn --workers 2`,
+and one Fly machine. Moving to SQLite or Postgres is the right call before that
+changes, or before the user table gets large enough that rewriting the whole file
+per signup hurts.
+
+## Tests
+
+`server/tests/test_auth.py`. The two that matter most:
+
+- `test_history_rejects_anonymous_caller` — every history route answers 401 to a
+  signed-out caller.
+- `test_history_never_returns_another_users_record` — Bob cannot list, read,
+  delete or overwrite Alice's saved session.
+
+Also covered: owner taken from the session not the payload, orphaned legacy
+records served to nobody, single-use verification tokens, logout and
+revoke-all, HTTP-only cookie flags, non-enumerating signup/login/resend
+responses, the password policy, rate limiting, and the admin-key boot check.
+
+`server/tests/conftest.py` points the stores at a throwaway directory and sets a
+random strong admin key per run, so the suite never touches real data.

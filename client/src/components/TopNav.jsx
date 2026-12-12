@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock, Shield } from 'lucide-react';
+import { Lock, Shield, LogOut, UserRound } from 'lucide-react';
 
 const TABS = [
   { id: 'idea', label: 'Business Idea' },
@@ -16,6 +16,8 @@ export default function TopNav({
   onToggleCurrency,
   isForecastUnlocked,
   onOpenAdmin,
+  user,
+  onSignOut,
 }) {
   return (
     <header className="top-nav">
@@ -66,6 +68,23 @@ export default function TopNav({
           >
             <Shield size={12} /> Admin
           </button>
+          {user && (
+            <>
+              <span className="account-chip" title={user.email}>
+                <UserRound size={11} />
+                <span>{user.email}</span>
+              </span>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ padding: '4px 9px', fontSize: 11.5 }}
+                onClick={onSignOut}
+                title="Sign out"
+              >
+                <LogOut size={12} /> Sign out
+              </button>
+            </>
+          )}
         </div>
       </div>
     </header>
