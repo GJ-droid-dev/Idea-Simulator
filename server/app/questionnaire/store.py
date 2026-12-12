@@ -6,10 +6,11 @@ import json
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from app.config import data_file
 from app.models.schemas import InteractivePromptCard
 from app.questionnaire.catalog import CORE_SEQUENCE, QUESTION_CATALOG
 
-DATA_FILE = Path(__file__).resolve().parents[1] / "data" / "questions.json"
+DATA_FILE = data_file("questions.json")
 
 DEFAULT_TRIGGER_MAP: Dict[str, str] = {
     "s1_fu_marketplace": "marketplace",

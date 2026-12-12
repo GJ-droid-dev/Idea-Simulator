@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VentureSim — option C, analyst view</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper:  #F7F8FA;
+    --card:   #FFFFFF;
+    --ink:    #111822;
+    --muted:  #5C6775;
+    --rule:   #DDE2E8;
+    --navy:   #15314B;
+    --steel:  #40698F;
+    --mist:   #8FB0CC;
+    --amber:  #9A6212;
+    --amber-l:#F2E3C8;
+    --bad:    #94301F;
+    --good:   #15573F;
+    --font: "Archivo", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font-family:var(--font);
+         font-size:15.5px; line-height:1.5; -webkit-font-smoothing:antialiased; }
+  .page { max-width:1140px; margin:0 auto; padding:30px 26px 70px; }
+
+  /* ---------- verdict band ---------- */
+  .band { background:var(--navy); color:#fff; border-radius:10px;
+          padding:28px 32px; margin-bottom:22px;
+          display:grid; grid-template-columns:1.5fr 1fr; gap:36px; align-items:center; }
+  .band h1 { margin:0 0 8px; font-size:clamp(25px,3vw,33px); font-weight:700;
+             letter-spacing:-0.02em; line-height:1.15; }
+  .band p { margin:0; color:#C6D6E4; font-size:16px; max-width:48ch; }
+  .band .who { font-size:13.5px; color:#8FB0CC; margin:0 0 10px; }
+
+  /* breakeven gauge: how far from zero, as a share of revenue */
+  .gauge-label { font-size:13px; color:#8FB0CC; margin:0 0 7px; }
+  .gauge { position:relative; height:12px; background:rgba(255,255,255,.16);
+           border-radius:6px; overflow:hidden; }
+  .gauge-fill { position:absolute; left:0; top:0; bottom:0; background:#D98C6A;
+                border-radius:6px; }
+  .gauge-zero { position:absolute; top:-6px; bottom:-6px; width:2px; background:#fff; }
+  .gauge-scale { display:flex; justify-content:space-between; font-size:12px;
+                 color:#8FB0CC; margin-top:7px; }
+  .gauge-read { margin:14px 0 0; font-size:15px; }
+  .gauge-read b { font-size:21px; font-weight:700; }
+
+  /* ---------- cards ---------- */
+  .grid { display:grid; grid-template-columns:1.35fr 1fr; gap:22px; margin-bottom:22px; }
+  .card { background:var(--card); border:1px solid var(--rule); border-radius:10px;
+          padding:24px; }
+  .card h2 { margin:0 0 3px; font-size:17px; font-weight:600; }
+  .card .hint { margin:0 0 20px; font-size:13.5px; color:var(--muted); }
+
+  /* waterfall */
+  .wf { display:grid; gap:7px; }
+  .wf-row { display:grid; grid-template-columns:132px 1fr 86px; gap:12px; align-items:center;
+            font-size:13.5px; }
+  .wf-name { color:var(--muted); }
+  .wf-track { position:relative; height:24px; background:#EFF2F5; border-radius:3px; }
+  .wf-seg { position:absolute; top:0; height:24px; border-radius:2px; }
+  .wf-val { text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
+  .wf-row.net .wf-name, .wf-row.net .wf-val { color:var(--bad); font-weight:700; }
+  .wf-row.open .wf-name, .wf-row.open .wf-val { color:var(--navy); font-weight:700; }
+  .wf-divider { margin:10px 0 4px; padding-top:9px; border-top:1px dashed var(--bad);
+                font-size:12.5px; color:var(--bad); }
+  .wf-track.unfunded { background:repeating-linear-gradient(-45deg,
+      rgba(148,48,31,.09) 0 5px, rgba(148,48,31,0) 5px 10px); }
+
+  /* levers */
+  .lev { display:grid; gap:11px; }
+  .lev-row { font-size:13.5px; }
+  .lev-top { display:flex; justify-content:space-between; margin-bottom:4px; }
+  .lev-name { font-weight:500; }
+  .lev-gain { font-weight:600; font-variant-numeric:tabular-nums; color:var(--good); }
+  .lev-bar { height:9px; background:#EFF2F5; border-radius:5px; }
+  .lev-fill { height:9px; border-radius:5px; background:var(--steel); }
+  .lev-fill.none { background:var(--rule); }
+  .lev-note { font-size:12.5px; color:var(--muted); margin-top:3px; }
+
+  .shortfall { margin-top:20px; padding:14px 16px; background:var(--amber-l);
+               border-radius:7px; font-size:14px; }
+  .shortfall b { color:var(--amber); }
+
+  /* scenario table */
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  caption { text-align:left; font-size:17px; font-weight:600; margin-bottom:3px; }
+  .cap-hint { text-align:left; font-size:13.5px; color:var(--muted); margin-bottom:18px; }
+  th { text-align:right; padding:0 0 11px; font-weight:600; font-size:13px;
+       border-bottom:2px solid var(--rule); vertical-align:bottom; }
+  th:first-child { text-align:left; }
+  th .th-sub { display:block; font-weight:400; font-size:11.5px; color:var(--muted);
+               margin-top:3px; max-width:19ch; margin-left:auto; }
+  td { text-align:right; padding:11px 0; border-bottom:1px solid var(--rule);
+       font-variant-numeric:tabular-nums; }
+  td:first-child { text-align:left; color:var(--muted); }
+  tr.net td { font-weight:700; border-bottom:none; padding-top:14px; }
+  tr.net td:first-child { color:var(--ink); }
+  .neg { color:var(--bad); }
+
+  .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:26px; }
+  button { font:inherit; font-size:14.5px; font-weight:500; padding:10px 17px;
+           border-radius:6px; border:1px solid var(--rule); background:var(--card);
+           color:var(--ink); cursor:pointer; }
+  button.primary { background:var(--navy); color:#fff; border-color:var(--navy); }
+  button:focus-visible { outline:3px solid var(--steel); outline-offset:2px; }
+  .source { margin:26px 0 0; font-size:12.5px; color:var(--muted); max-width:78ch; }
+  @media (prefers-reduced-motion:no-preference) {
+    .wf-seg, .lev-fill, .gauge-fill { animation:w .45s ease-out both; }
+    @keyframes w { from { transform:scaleX(.7); opacity:.5 } to { transform:none; opacity:1 } }
+  }
+
+  @media (max-width:860px) {
+    .band { grid-template-columns:1fr; gap:24px; }
+    .grid { grid-template-columns:1fr; }
+    .wf-row { grid-template-columns:104px 1fr 74px; gap:9px; font-size:12.5px; }
+    th .th-sub { display:none; }
+  }
+
+  /* ---------- print ---------- */
+  @page { size: A4; margin: 12mm 11mm; }
+  @media print {
+    html, body { background: #fff !important; }
+    .page { max-width: none; padding: 0; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    button { display: none !important; }
+    .actions { display: none !important; }
+    h1, h2, h3, caption { break-after: avoid-page; }
+    section, .card, .fix, table, .towers, .flow { break-inside: avoid-page; }
+    tr { break-inside: avoid-page; }
+    a[href]::after { content: ""; }
+  }
+
+  /* ---- print pagination: single column, and only small units kept whole ---- */
+  @media print {
+    .layout, .cols, .split, .answer, .grid, .verdict, .towers, .shelf {
+      grid-template-columns: 1fr !important;
+      gap: 22px !important;
+    }
+    /* tall wrappers must be allowed to split, or Chrome emits blank pages */
+    section, .result, .verdict, .layout, .cols, .split, .grid, .answer,
+    .fix-block, .choices, .rows { break-inside: auto !important; }
+    /* keep only the small, self-contained units whole */
+    .fixnote, .side, .meter, .acard, .compare, .honest, .note, .shop,
+    .picker, .opts, .row, tr { break-inside: avoid-page !important; }
+    .side, .meter { margin-top: 18px !important; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <section class="band">
+    <div>
+      <p class="who">Home Store · home decor · India · 324 orders last 30 days</p>
+      <h1>Not viable at the current price</h1>
+      <p>Contribution per order is negative, so volume increases the loss. Closing the
+         gap needs a pricing or sourcing change, not operational tuning.</p>
+    </div>
+    <div>
+      <p class="gauge-label">Distance from breakeven, as a share of revenue</p>
+      <div class="gauge">
+        <div class="gauge-fill" style="width:30%"></div>
+        <div class="gauge-zero" style="left:30%"></div>
+      </div>
+      <div class="gauge-scale"><span>−30%</span><span>breakeven</span></div>
+      <p class="gauge-read">
+        <b>−₹1,79,275</b> a month · 2.8 months of cash left
+      </p>
+    </div>
+  </section>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Where revenue is consumed</h2>
+      <p class="hint">₹5,99,400 received, ₹7,78,675 spent. Bars are drawn against revenue, so anything past the full width is unfunded.</p>
+      <div class="wf">
+        <div class="wf-row open">
+          <span class="wf-name">Revenue</span>
+          <div class="wf-track"><div class="wf-seg" style="left:0;width:100%;background:var(--navy)"></div></div>
+          <span class="wf-val">₹5,99,400</span>
+        </div>
+        <div class="wf-row">
+          <span class="wf-name">Cost of goods</span>
+          <div class="wf-track"><div class="wf-seg" style="left:0;width:58.0%;background:var(--steel)"></div></div>
+          <span class="wf-val">₹3,47,652</span>
+        </div>
+        <div class="wf-row">
+          <span class="wf-name">Acquisition</span>
+          <div class="wf-track"><div class="wf-seg" style="left:58.0%;width:32.97%;background:var(--mist)"></div></div>
+          <span class="wf-val">₹1,97,640</span>
+        </div>
+        <div class="wf-row">
+          <span class="wf-name">Returns &amp; RTO</span>
+          <div class="wf-track"><div class="wf-seg" style="left:90.97%;width:9.03%;background:#C8A27E"></div></div>
+          <span class="wf-val">₹1,29,639</span>
+        </div>
+        <p class="wf-divider">Revenue is exhausted here. Everything below is spent without funding behind it.</p>
+        <div class="wf-row">
+          <span class="wf-name">Fixed overhead</span>
+          <div class="wf-track unfunded"><div class="wf-seg" style="left:0;width:8.01%;background:#D98C6A"></div></div>
+          <span class="wf-val">₹48,000</span>
+        </div>
+        <div class="wf-row">
+          <span class="wf-name">Fulfilment</span>
+          <div class="wf-track unfunded"><div class="wf-seg" style="left:0;width:6.40%;background:#D98C6A"></div></div>
+          <span class="wf-val">₹38,362</span>
+        </div>
+        <div class="wf-row">
+          <span class="wf-name">Payment fees</span>
+          <div class="wf-track unfunded"><div class="wf-seg" style="left:0;width:2.90%;background:#D98C6A"></div></div>
+          <span class="wf-val">₹17,383</span>
+        </div>
+        <div class="wf-row net">
+          <span class="wf-name">Unfunded total</span>
+          <div class="wf-track unfunded"><div class="wf-seg" style="left:0;width:29.91%;background:var(--bad)"></div></div>
+          <span class="wf-val">−₹1,79,275</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Available levers</h2>
+      <p class="hint">Monthly gain from each, holding everything else constant.</p>
+      <div class="lev">
+        <div class="lev-row">
+          <div class="lev-top"><span class="lev-name">Reduce acquisition cost 10%</span><span class="lev-gain">+₹19,764</span></div>
+          <div class="lev-bar"><div class="lev-fill" style="width:100%"></div></div>
+          <p class="lev-note">₹610 → ₹549 per customer</p>
+        </div>
+        <div class="lev-row">
+          <div class="lev-top"><span class="lev-name">Raise order value 10%</span><span class="lev-gain">+₹11,688</span></div>
+          <div class="lev-bar"><div class="lev-fill" style="width:59%"></div></div>
+          <p class="lev-note">₹1,850 → ₹2,035</p>
+        </div>
+        <div class="lev-row">
+          <div class="lev-top"><span class="lev-name">Cut returns 20%</span><span class="lev-gain">+₹10,614</span></div>
+          <div class="lev-bar"><div class="lev-fill" style="width:54%"></div></div>
+          <p class="lev-note">14.0% → 11.2%</p>
+        </div>
+        <div class="lev-row">
+          <div class="lev-top"><span class="lev-name">Raise conversion 10%</span><span class="lev-gain" style="color:var(--muted)">no gain</span></div>
+          <div class="lev-bar"><div class="lev-fill none" style="width:2%"></div></div>
+          <p class="lev-note">More orders at a negative margin add nothing</p>
+        </div>
+      </div>
+      <p class="shortfall">
+        All three together recover <b>₹42,066</b> — 23% of the gap. The remaining
+        <b>₹1,37,209</b> has to come from price or unit cost.
+      </p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 style="margin:0 0 3px;font-size:17px;font-weight:600">Three scenarios</h2>
+    <p class="cap-hint">Your figures, the category benchmark, and a 20% cost shock.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Line item</th>
+          <th>Your store<span class="th-sub">Last 30 days</span></th>
+          <th>Category benchmark<span class="th-sub">26,258 Olist home orders, 541,909 UCI transactions</span></th>
+          <th>Costs rise 20%<span class="th-sub">Ads and returns stressed</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>Visitors</td><td>18,000</td><td>18,000</td><td>18,000</td></tr>
+        <tr><td>Orders shipped</td><td>324</td><td>324</td><td>324</td></tr>
+        <tr><td>Revenue</td><td>₹5,99,400</td><td>₹5,99,400</td><td>₹5,99,400</td></tr>
+        <tr><td>Returns &amp; RTO</td><td class="neg">−₹1,29,639</td><td class="neg">−₹1,29,639</td><td class="neg">−₹1,41,233</td></tr>
+        <tr><td>Acquisition</td><td class="neg">−₹1,97,640</td><td class="neg">−₹1,97,640</td><td class="neg">−₹2,37,168</td></tr>
+        <tr><td>Cost of goods, fulfilment, overhead</td><td class="neg">−₹4,51,396</td><td class="neg">−₹4,51,396</td><td class="neg">−₹4,77,104</td></tr>
+        <tr class="net"><td>Net monthly</td><td class="neg">−₹1,79,275</td><td class="neg">−₹1,79,275</td><td class="neg">−₹2,56,105</td></tr>
+      </tbody>
+    </table>
+
+    <div class="actions">
+      <button class="primary" type="button">Model a price increase</button>
+      <button type="button">Change my numbers</button>
+      <button type="button">Export the workings</button>
+    </div>
+  </div>
+
+  <p class="source">
+    Benchmarks derived from 26,258 Olist home category orders, 541,909 UCI Online Retail
+    transactions and NYU Stern sector margins. Your store currently matches the benchmark
+    on every input, so those two columns coincide until you override a figure.
+  </p>
+
+</main>
+</body>
+</html>

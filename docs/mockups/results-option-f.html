@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VentureSim — option F, start from a shop like yours</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper:  #FAFAF9;
+    --card:   #FFFFFF;
+    --ink:    #16231D;
+    --muted:  #5A6B63;
+    --rule:   #DBE2DE;
+    --forest: #17362B;
+    --brass:  #7A5F18;
+    --brass-w:#F7EFD6;
+    --clay:   #96362A;
+    --slab: "Zilla Slab", Georgia, serif;
+    --sans: "Source Sans 3", system-ui, sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans);
+         font-size:15.5px; line-height:1.52; -webkit-font-smoothing:antialiased; }
+  .page { max-width:1060px; margin:0 auto; padding:36px 26px 70px; }
+
+  .top { display:flex; justify-content:space-between; align-items:baseline; gap:16px;
+         flex-wrap:wrap; padding-bottom:13px; border-bottom:2px solid var(--forest);
+         margin-bottom:34px; }
+  .top strong { font-family:var(--slab); font-size:17px; font-weight:700; }
+  .top span { font-size:13.5px; color:var(--muted); }
+
+  h1 { font-family:var(--slab); font-weight:700; font-size:clamp(26px,3.4vw,35px);
+       letter-spacing:-0.012em; line-height:1.14; margin:0 0 9px; max-width:21ch; }
+  .lede { margin:0 0 8px; font-size:17px; color:var(--muted); max-width:58ch; }
+  .asked { margin:0 0 30px; font-size:14px; color:var(--brass); font-weight:600; }
+
+  /* ---------- the three shops ---------- */
+  .shelf { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:14px; }
+  .shop { border:1.5px solid var(--rule); border-radius:9px; background:var(--card);
+          padding:19px; text-align:left; font:inherit; cursor:pointer; display:block; }
+  .shop:hover { border-color:var(--forest); }
+  .shop.on { border-color:var(--forest); border-width:2.5px; padding:17.5px; }
+  .shop:focus-visible { outline:3px solid var(--forest); outline-offset:2px; }
+  .shop-tier { font-size:12px; font-weight:700; color:var(--brass); margin:0 0 6px; }
+  .shop.on .shop-tier::after { content:" · chosen"; color:var(--forest); }
+  .shop h3 { font-family:var(--slab); font-size:17px; font-weight:600; margin:0 0 7px;
+             line-height:1.25; }
+  .shop p { margin:0 0 13px; font-size:13.5px; color:var(--muted); }
+  .shop dl { display:grid; grid-template-columns:auto auto; gap:4px 10px; margin:0;
+             font-size:13.5px; padding-top:11px; border-top:1px solid var(--rule); }
+  .shop dt { color:var(--muted); }
+  .shop dd { margin:0; text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
+  .shop dd.bad { color:var(--clay); }
+  .shop dd.good { color:#15614A; }
+
+  .provenance { margin:0 0 40px; font-size:13px; color:var(--muted); }
+
+  /* ---------- the three corrections ---------- */
+  .fix-block { background:var(--card); border:1.5px solid var(--rule); border-radius:10px;
+               padding:24px 26px; margin-bottom:40px; }
+  .fix-block h2 { font-family:var(--slab); font-size:19px; font-weight:600; margin:0 0 4px; }
+  .fix-block .fh { margin:0 0 20px; font-size:14px; color:var(--muted); max-width:62ch; }
+  .rows { display:grid; gap:14px; }
+  .row { display:grid; grid-template-columns:1fr auto; gap:16px; align-items:center;
+         padding-bottom:14px; border-bottom:1px solid var(--rule); }
+  .row:last-child { border-bottom:none; padding-bottom:0; }
+  .row-q { font-size:15px; }
+  .row-q small { display:block; font-size:13px; color:var(--muted); margin-top:2px; }
+  .row-in { display:flex; align-items:center; gap:9px; }
+  .val { font-family:var(--slab); font-size:19px; font-weight:600; padding:5px 13px;
+         border:1.5px solid var(--rule); border-radius:6px; background:var(--paper);
+         font-variant-numeric:tabular-nums; min-width:104px; text-align:right; }
+  .val.changed { border-color:var(--brass); background:var(--brass-w); color:var(--brass); }
+  .tick { font-size:13px; color:var(--muted); white-space:nowrap; }
+  .tick.changed { color:var(--brass); font-weight:600; }
+
+  /* ---------- result ---------- */
+  .result { border-top:2px solid var(--forest); padding-top:32px; }
+  .verdict { display:grid; grid-template-columns:1fr 1fr; gap:36px; align-items:start;
+             margin-bottom:34px; }
+  .verdict h2 { font-family:var(--slab); font-size:clamp(23px,2.9vw,30px); font-weight:700;
+                letter-spacing:-0.012em; line-height:1.18; margin:0 0 10px; max-width:16ch; }
+  .verdict p { margin:0; color:var(--muted); max-width:46ch; }
+  .verdict b { color:var(--ink); font-weight:600; }
+
+  .compare { background:var(--card); border:1.5px solid var(--rule); border-radius:10px;
+             padding:20px 22px; }
+  .compare h3 { font-family:var(--slab); font-size:15.5px; font-weight:600; margin:0 0 14px; }
+  .cmp { display:grid; grid-template-columns:1fr 78px 78px; gap:10px; font-size:13.5px;
+         padding:8px 0; border-top:1px solid var(--rule); align-items:center; }
+  .cmp:first-of-type { border-top:none; color:var(--muted); font-size:12px;
+                       font-weight:600; padding-top:0; }
+  .cmp span:not(:first-child) { text-align:right; font-variant-numeric:tabular-nums; }
+  .cmp .you { font-weight:700; }
+  .cmp .worse { color:var(--clay); }
+  .cmp .better { color:#15614A; }
+
+  .honest { padding:16px 18px; background:var(--brass-w); border-left:3px solid var(--brass);
+            border-radius:0 7px 7px 0; font-size:14.5px; }
+  .honest b { font-weight:700; }
+
+  .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:26px; }
+  button.go { font-family:var(--sans); font-size:15px; font-weight:600; padding:11px 19px;
+              border-radius:7px; border:1.5px solid var(--forest); background:var(--forest);
+              color:#fff; cursor:pointer; }
+  button.alt { font-family:var(--sans); font-size:15px; font-weight:500; padding:11px 19px;
+               border-radius:7px; border:1.5px solid var(--rule); background:var(--card);
+               color:var(--ink); cursor:pointer; }
+  button:focus-visible { outline:3px solid var(--brass); outline-offset:2px; }
+
+  @media (max-width:880px) {
+    .shelf { grid-template-columns:1fr; }
+    .verdict { grid-template-columns:1fr; gap:24px; }
+    .row { grid-template-columns:1fr; gap:9px; }
+  }
+
+  /* ---------- print ---------- */
+  @page { size:A4; margin:12mm 11mm; }
+  @media print {
+    html, body { background:#fff !important; }
+    .page { max-width:none; padding:0; }
+    * { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+    .shop, .fix-block, .compare, .verdict, .honest { break-inside:avoid-page; }
+    h1, h2, h3 { break-after:avoid-page; }
+    .actions { display:none !important; }
+  }
+
+  /* ---- print pagination: single column, and only small units kept whole ---- */
+  @media print {
+    .layout, .cols, .split, .answer, .grid, .verdict, .towers, .shelf {
+      grid-template-columns: 1fr !important;
+      gap: 22px !important;
+    }
+    /* tall wrappers must be allowed to split, or Chrome emits blank pages */
+    section, .result, .verdict, .layout, .cols, .split, .grid, .answer,
+    .fix-block, .choices, .rows { break-inside: auto !important; }
+    /* keep only the small, self-contained units whole */
+    .fixnote, .side, .meter, .acard, .compare, .honest, .note, .shop,
+    .picker, .opts, .row, tr { break-inside: avoid-page !important; }
+    .side, .meter { margin-top: 18px !important; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <div class="top">
+    <strong>VentureSim</strong>
+    <span>Option F — two questions, then a real shop to start from</span>
+  </div>
+
+  <h1>Here are three shops already doing what you described.</h1>
+  <p class="lede">You told me home décor, selling across India. That is enough to find real
+     businesses in the data and show you what they actually look like. Pick the closest one
+     and correct what is different.</p>
+  <p class="asked">You have answered 2 questions. The other 15 are already filled in from real shops.</p>
+
+  <div class="shelf">
+    <button class="shop on" type="button">
+      <p class="shop-tier">Closest match</p>
+      <h3>Mid-size décor shop, own website</h3>
+      <p>Around 300 orders a month, ships nationwide, sells through its own store.</p>
+      <dl>
+        <dt>Typical order</dt><dd>₹1,850</dd>
+        <dt>Comes back</dt><dd class="bad">14 in 100</dd>
+        <dt>Monthly result</dt><dd class="bad">−₹1.79 lakh</dd>
+      </dl>
+    </button>
+
+    <button class="shop" type="button">
+      <p class="shop-tier">Also similar</p>
+      <h3>Small décor seller on marketplaces</h3>
+      <p>About 120 orders a month through Amazon and Flipkart, no own site.</p>
+      <dl>
+        <dt>Typical order</dt><dd>₹1,340</dd>
+        <dt>Comes back</dt><dd class="bad">17 in 100</dd>
+        <dt>Monthly result</dt><dd class="bad">−₹48,900</dd>
+      </dl>
+    </button>
+
+    <button class="shop" type="button">
+      <p class="shop-tier">The one that works</p>
+      <h3>Premium décor, fewer and larger orders</h3>
+      <p>About 140 orders a month at a much higher price, mostly repeat buyers.</p>
+      <dl>
+        <dt>Typical order</dt><dd>₹4,200</dd>
+        <dt>Comes back</dt><dd>9 in 100</dd>
+        <dt>Monthly result</dt><dd class="good">+₹62,400</dd>
+      </dl>
+    </button>
+  </div>
+  <p class="provenance">Built from 26,258 real home décor orders in the Olist dataset and
+     541,909 UCI Online Retail transactions, with margins from NYU Stern. These are patterns
+     in the data, not individual companies.</p>
+
+  <div class="fix-block">
+    <h2>Now tell me what is different about yours</h2>
+    <p class="fh">Only the things that move the answer. Leave anything you are unsure about
+       and the matched shop's figure stands.</p>
+    <div class="rows">
+      <div class="row">
+        <div class="row-q">What does a typical order come to?
+          <small>Matched shop: ₹1,850</small></div>
+        <div class="row-in"><span class="val">₹1,850</span><span class="tick">same as theirs</span></div>
+      </div>
+      <div class="row">
+        <div class="row-q">What do you spend on ads each month?
+          <small>Matched shop: ₹1,97,640</small></div>
+        <div class="row-in"><span class="val changed">₹2,40,000</span><span class="tick changed">₹42,360 more</span></div>
+      </div>
+      <div class="row">
+        <div class="row-q">How much is in the bank?
+          <small>Matched shop: ₹5,00,000</small></div>
+        <div class="row-in"><span class="val">₹5,00,000</span><span class="tick">same as theirs</span></div>
+      </div>
+    </div>
+  </div>
+
+  <section class="result">
+    <div class="verdict">
+      <div>
+        <h2>You are losing more than the shop you matched.</h2>
+        <p>Same prices, same returns, but <b>₹42,360</b> more on ads a month without more
+           orders to show for it. That takes the monthly loss from ₹1.79 lakh to
+           <b>₹2.22 lakh</b>, and your runway from 2.8 months to <b>2.3</b>.</p>
+      </div>
+
+      <div class="compare">
+        <h3>You against the shop you picked</h3>
+        <div class="cmp"><span>Per month</span><span>Them</span><span>You</span></div>
+        <div class="cmp"><span>Orders</span><span>324</span><span class="you">324</span></div>
+        <div class="cmp"><span>Money in</span><span>₹5,99,400</span><span class="you">₹5,99,400</span></div>
+        <div class="cmp"><span>Ads</span><span>₹1,97,640</span><span class="you worse">₹2,40,000</span></div>
+        <div class="cmp"><span>Cost per buyer</span><span>₹610</span><span class="you worse">₹741</span></div>
+        <div class="cmp"><span>Result</span><span class="worse">−₹1.79L</span><span class="you worse">−₹2.22L</span></div>
+        <div class="cmp"><span>Cash lasts</span><span>2.8 mo</span><span class="you worse">2.3 mo</span></div>
+      </div>
+    </div>
+
+    <p class="honest">
+      <b>Matching them would not save you either.</b> Cutting your ads back to their ₹1,97,640
+      still leaves a loss of ₹1.79 lakh a month, because the shop you matched is losing money
+      too. The third option on the shelf is the one that works — it charges <b>₹4,200</b> an
+      order instead of ₹1,850. That is the change worth modelling.
+    </p>
+
+    <div class="actions">
+      <button class="go" type="button">Model myself as the premium shop</button>
+      <button class="alt" type="button">Change my answers</button>
+      <button class="alt" type="button">Save as PDF</button>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>

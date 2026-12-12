@@ -179,6 +179,30 @@ class SimpleFindingsSummary(BaseModel):
     next_action_steps: List[str]
 
 
+class BreakevenPath(BaseModel):
+    """What it would actually take to stop losing money, solved by the engine."""
+
+    is_profitable: bool
+    monthly_gap: float = 0.0
+    # Price on its own
+    price_only_breakeven: Optional[float] = None
+    price_only_pct: Optional[float] = None
+    price_only_viable: bool = False
+    # Growing the top line can make a loss-making store worse
+    growth_delta: float = 0.0
+    growth_is_harmful: bool = False
+    # Best single thing, and whether it is enough on its own
+    best_single_label: str = ""
+    best_single_recovers: float = 0.0
+    best_single_remaining_gap: float = 0.0
+    # A combination that does reach break-even
+    combo_steps: List[str] = Field(default_factory=list)
+    combo_net: float = 0.0
+    combo_recovers: float = 0.0
+    combo_price_breakeven: Optional[float] = None
+    combo_price_pct: Optional[float] = None
+
+
 class SimulationResponse(BaseModel):
     twin: BusinessDigitalTwin
     baseline: ScenarioMetrics
@@ -191,6 +215,7 @@ class SimulationResponse(BaseModel):
     headline_takeaway: str
     impact_multiplier: float
     plain_summary: Optional[SimpleFindingsSummary] = None
+    breakeven_path: Optional[BreakevenPath] = None
 
 
 class ObservationInput(BaseModel):
@@ -268,3 +293,59 @@ class ChatSessionRecord(BaseModel):
     is_forecast_unlocked: bool = False
     has_enough_context: bool = False
     progress: int = 0
+    # Owner of this saved conversation. None means "written before accounts
+    # existed" -- those records are orphaned and are served to nobody. The API
+    # always stamps this from the authenticated session, never from the payload.
+    user_id: Optional[str] = None
+
+
+class ChatSessionSummary(BaseModel):
+    """History list entry: enough to show and reopen, without the full transcript."""
+
+    session_id: str
+    title: str
+    updated_at: str
+    is_forecast_unlocked: bool = False
+    progress: int = 0
+    message_count: int = 0
+
+
+# --- Accounts ------------------------------------------------------------
+
+
+class User(BaseModel):
+    """A VentureSim account. ``password_hash`` never leaves the server."""
+
+    id: str
+    email: str
+    password_hash: str
+    email_verified: bool = False
+    created_at: str
+    updated_at: str
+
+
+class UserPublic(BaseModel):
+    """The only shape of a user the API ever returns."""
+
+    id: str
+    email: str
+    email_verified: bool
+    created_at: str
+
+
+class SignupRequest(BaseModel):
+    email: str
+    password: str
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class VerifyEmailRequest(BaseModel):
+    token: str
+
+
+class ResendVerificationRequest(BaseModel):
+    email: str

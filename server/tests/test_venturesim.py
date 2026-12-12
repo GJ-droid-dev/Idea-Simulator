@@ -19,6 +19,41 @@ from app.engine.calculator import compute_observation_delta, run_full_simulation
 client = TestClient(app)
 
 
+def signed_in_client(email: str) -> TestClient:
+    """A TestClient with a verified account's session cookie.
+
+    Verification tokens are only ever in the email body, so this swaps in a
+    capturing sender for the duration of the signup.
+    """
+    import re
+
+    from app.api import auth_routes
+    from app.auth.email_sender import email_sender as real_sender
+
+    captured: list[str] = []
+
+    class _Capture:
+        def send(self, *, to: str, subject: str, body: str) -> None:
+            found = re.search(r"\?verify=([A-Za-z0-9_\-]+)", body)
+            if found:
+                captured.append(found.group(1))
+
+    auth_routes.email_sender = _Capture()
+    try:
+        authed = TestClient(app)
+        signup = authed.post(
+            "/api/v1/auth/signup",
+            json={"email": email, "password": "harbour lantern nine spoons"},
+        )
+        assert signup.status_code == 202, signup.text
+        assert captured, "no verification link was issued"
+        verified = authed.post("/api/v1/auth/verify", json={"token": captured[-1]})
+        assert verified.status_code == 200, verified.text
+        return authed
+    finally:
+        auth_routes.email_sender = real_sender
+
+
 def test_path_a_direct_metrics_skips_questionnaire():
     resp = process_chat_turn(
         ChatMessageInput(
@@ -122,8 +157,15 @@ def test_admin_endpoints_require_auth_and_support_crud_and_chat_sync():
     assert client.get("/api/v1/admin/questions").status_code == 401
     assert client.post("/api/v1/admin/login", json={"admin_key": "wrong-key"}).status_code == 401
 
-    headers = {"X-Admin-Key": "venturesim-admin"}
-    assert client.post("/api/v1/admin/login", json={"admin_key": "venturesim-admin"}).status_code == 200
+    # The old hard-coded default ("venturesim-admin") is now refused outright --
+    # app.config will not let the app boot with it. The key comes from the
+    # environment, and tests/conftest.py sets a random strong one per run.
+    from app.config import ADMIN_KEY
+
+    assert client.post("/api/v1/admin/login", json={"admin_key": "venturesim-admin"}).status_code == 401
+
+    headers = {"X-Admin-Key": ADMIN_KEY}
+    assert client.post("/api/v1/admin/login", json={"admin_key": ADMIN_KEY}).status_code == 200
 
     # List initial hierarchy
     list_res = client.get("/api/v1/admin/questions", headers=headers)
@@ -236,7 +278,10 @@ def test_plain_summary_post_unlock_qa_and_chat_history():
     assert qa_res.twin.average_order_value.nominal == 95.0
     assert qa_res.assistant_message != ""
 
-    # 3. Chat history API stores & lists sessions
+    # 3. Chat history API stores & lists the caller's own sessions.
+    #    History is private now: an anonymous caller gets nothing, and a
+    #    signed-in one gets only their own records. See tests/test_auth.py for
+    #    the full ownership coverage.
     rec = {
         "session_id": "test_sess_1",
         "title": "Apparel Launch Test",
@@ -247,9 +292,13 @@ def test_plain_summary_post_unlock_qa_and_chat_history():
         "has_enough_context": True,
         "progress": 100,
     }
-    save_res = client.post("/api/v1/history", json=rec)
+    assert client.post("/api/v1/history", json=rec).status_code == 401
+    assert client.get("/api/v1/history").status_code == 401
+
+    signed_in = signed_in_client("history-smoke@example.com")
+    save_res = signed_in.post("/api/v1/history", json=rec)
     assert save_res.status_code == 200
-    list_res = client.get("/api/v1/history")
+    list_res = signed_in.get("/api/v1/history")
     assert list_res.status_code == 200
     assert any(s["session_id"] == "test_sess_1" for s in list_res.json())
 

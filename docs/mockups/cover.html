@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>VentureSim — recommended design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4; margin: 14mm 13mm; }
+  * { box-sizing:border-box; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  body { margin:0; font-family:'Inter',system-ui,sans-serif; color:#111827;
+         font-size:12.4px; line-height:1.48; background:#fff; }
+  .wrap { max-width:782px; margin:0 auto; }
+
+  .hero { position:relative; overflow:hidden; background:#fff; border:1px solid #DFE4EC;
+          border-radius:18px; padding:30px 30px 26px; margin-bottom:22px; }
+  .aura { position:absolute; inset:-15% -10%; filter:blur(28px); pointer-events:none;
+          background:
+            radial-gradient(ellipse 52% 48% at 50% 48%, rgba(56,189,248,.34), rgba(59,130,246,.14) 45%, transparent 74%),
+            radial-gradient(circle at 38% 36%, rgba(14,165,233,.22), transparent 55%),
+            radial-gradient(circle at 64% 62%, rgba(11,65,197,.14), transparent 58%); }
+  .hero > *:not(.aura) { position:relative; }
+  .badge { display:inline-flex; align-items:center; gap:8px; background:#fff;
+           border:1px solid #DFE4EC; border-radius:999px; padding:5px 13px 5px 6px;
+           margin-bottom:15px; }
+  .badge .ico { width:19px; height:19px; border-radius:5px; background:#111827; color:#fff;
+                display:flex; align-items:center; justify-content:center; font-size:10px; }
+  .badge span { font-family:'JetBrains Mono',monospace; font-size:9.5px; letter-spacing:.1em; }
+  h1 { font-size:27px; font-weight:800; letter-spacing:-0.032em; line-height:1.1;
+       margin:0 0 9px; max-width:21ch; }
+  .lede { margin:0; font-size:13.6px; color:#4B5563; max-width:62ch; }
+  .lede b { color:#111827; font-weight:600; }
+
+  h2.band { font-size:15.5px; font-weight:700; letter-spacing:-0.022em; margin:0 0 3px;
+            padding-top:15px; border-top:2px solid #111827; }
+  .band-sub { margin:0 0 15px; font-size:11.8px; color:#6B7280; max-width:74ch; }
+
+  .themes { display:grid; grid-template-columns:repeat(3,1fr); gap:13px; margin-bottom:6px; }
+  .th { border:1px solid #DFE4EC; border-radius:13px; overflow:hidden; break-inside:avoid; }
+  .th .chip { height:52px; display:flex; align-items:center; justify-content:center;
+              font-family:'JetBrains Mono',monospace; font-size:9.5px; letter-spacing:.1em; }
+  .th .body { padding:12px 14px 14px; }
+  .th h3 { margin:0 0 4px; font-size:14px; font-weight:700; }
+  .th p { margin:0 0 9px; font-size:11.6px; color:#4B5563; }
+  .th .sws { display:flex; gap:3px; }
+  .th .sw { width:100%; height:10px; border-radius:2px; }
+
+  table { width:100%; border-collapse:collapse; font-size:11.6px; margin-top:4px; }
+  th, td { text-align:left; padding:7px 9px 7px 0; border-bottom:1px solid #EAEDF1;
+           vertical-align:top; }
+  th { font-weight:600; font-size:10.5px; color:#6B7280; }
+  th:first-child, td:first-child { width:128px; }
+  td.pick { color:#0A6B50; font-weight:600; }
+
+  ol { margin:4px 0 0; padding-left:17px; font-size:12px; }
+  ol li { margin-bottom:5px; }
+  ol b { font-weight:600; }
+
+  .note { margin-top:14px; padding:11px 13px; background:#F0F3F8; border-radius:9px;
+          font-size:11.6px; color:#4B5563; break-inside:avoid; }
+  .note b { color:#111827; }
+  .note + .note { margin-top:8px; }
+  .flag { background:#FDF3E7; color:#6B4A14; } .flag b { color:#4A3209; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="hero">
+    <div class="aura"></div>
+    <div class="badge"><span class="ico">&#10022;</span><span>RECOMMENDED DESIGN</span></div>
+    <h1>One results screen, three themes.</h1>
+    <p class="lede">
+      Built in the language of your own start screen — the blurred aura, the mono badge, the
+      heavy grotesk headline, the pill buttons, Inter and JetBrains Mono, and your
+      <b>#0B41C5</b> brand blue. It opens with the runway chart and backs it with a histogram
+      of <b>26,164 real Olist orders</b>.
+    </p>
+  </div>
+
+  <h2 class="band">The three themes</h2>
+  <p class="band-sub">Same screen, same data, same component set. Each theme's chart colours were re-stepped and re-validated against that theme's own surface — a dark theme is not an inverted light one.</p>
+
+  <div class="themes">
+    <div class="th">
+      <div class="chip" style="background:linear-gradient(135deg,#E8F1FD,#F5F7FA);color:#111827">DAYLIGHT</div>
+      <div class="body">
+        <h3>Daylight</h3>
+        <p>Your current palette, unchanged. Safest for a projector in a bright room, and the least work to ship.</p>
+        <div class="sws">
+          <div class="sw" style="background:#0B41C5"></div><div class="sw" style="background:#C07615"></div>
+          <div class="sw" style="background:#9B2F74"></div><div class="sw" style="background:#152F66"></div>
+          <div class="sw" style="background:#DC3C3D"></div>
+        </div>
+      </div>
+    </div>
+    <div class="th">
+      <div class="chip" style="background:linear-gradient(135deg,#16233C,#0A1020);color:#E9EDF4">MIDNIGHT</div>
+      <div class="body">
+        <h3>Midnight</h3>
+        <p>The aura glows rather than washes. The most striking of the three, and the charts gain contrast. Best in a dimmed room.</p>
+        <div class="sws">
+          <div class="sw" style="background:#5B8FF0"></div><div class="sw" style="background:#D18E2E"></div>
+          <div class="sw" style="background:#D064A0"></div><div class="sw" style="background:#2E58AC"></div>
+          <div class="sw" style="background:#F2605F"></div>
+        </div>
+      </div>
+    </div>
+    <div class="th">
+      <div class="chip" style="background:linear-gradient(135deg,#F6EBD8,#F2EBDF);color:#1F1B14">SAND</div>
+      <div class="body">
+        <h3>Sand</h3>
+        <p>Warm paper rather than screen. Lowest glare for long reading, and it softens what is fundamentally bad news.</p>
+        <div class="sws">
+          <div class="sw" style="background:#0B41C5"></div><div class="sw" style="background:#C07615"></div>
+          <div class="sw" style="background:#9B2F74"></div><div class="sw" style="background:#152F66"></div>
+          <div class="sw" style="background:#C0392B"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <table>
+    <thead><tr><th>If…</th><th>Daylight</th><th>Midnight</th><th>Sand</th></tr></thead>
+    <tbody>
+      <tr><td>Bright demo room</td><td class="pick">Best</td><td>Washes out</td><td>Good</td></tr>
+      <tr><td>Dimmed room / screen share</td><td>Fine</td><td class="pick">Best</td><td>Fine</td></tr>
+      <tr><td>Looks most distinctive</td><td>Familiar</td><td class="pick">Best</td><td>Characterful</td></tr>
+      <tr><td>Least build effort</td><td class="pick">Already your palette</td><td>One token block</td><td>One token block</td></tr>
+      <tr><td>Long reading, low glare</td><td>Fine</td><td>Good</td><td class="pick">Best</td></tr>
+    </tbody>
+  </table>
+
+  <h2 class="band">What the screen does, in order</h2>
+  <ol>
+    <li><b>Verdict and four tiles</b> — cash, burn, runway, break-even price. The answer before any chart.</li>
+    <li><b>The runway chart</b> — three futures from today. Two lines reach the floor; only the price rise survives. No finance knowledge needed.</li>
+    <li><b>The histogram</b> — 26,164 real orders, with your price and your break-even marked. This is the evidence, and it is queried from the Parquet rather than illustrated.</li>
+    <li><b>Four numbers checked</b>, with an honest note about which ones the data can and cannot rank.</li>
+    <li><b>What closes the gap</b> — and the admission that the three available fixes recover only 23% of it.</li>
+  </ol>
+
+  <p class="note flag">
+    <b>Two corrections carried into this design.</b> Break-even is <b>₹2,583</b>, not the
+    ₹2,400 I first said — returns and card fees are a share of revenue, so they rise with
+    the price. And the cost breakdown was missing <b>₹12,156</b> of cash-on-delivery
+    refusals, so returns are ₹1,29,639, not ₹1,17,482.
+  </p>
+
+  <p class="note flag">
+    <b>What your datasets actually hold.</b> Only order value has a real distribution. The
+    14.81% return rate and 42% margin are single constants applied to everyone in the
+    category, and there is no acquisition-cost data at all — so ₹610 per buyer cannot be
+    ranked against anything. The screen says this rather than implying a comparison it
+    cannot make.
+  </p>
+
+  <p class="note">
+    <b>Still open in the code:</b> questions 15 and 16 in <i>catalog.py</i> are the same
+    question — "What is your expected Average Order Value (AOV)?" — asked twice.
+  </p>
+
+  <p class="note">
+    <b>Appendix.</b> The nine earlier directions follow: G (runway), H (Sankey flow),
+    I (distribution), then A–C on results only and D–F on the question flow, including the
+    elegant Cormorant treatment of D.
+  </p>
+
+</div>
+</body>
+</html>

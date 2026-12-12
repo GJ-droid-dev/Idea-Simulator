@@ -270,6 +270,31 @@ def build_twin_from_state(
     bench = benchmark_service.get_benchmarks(category, currency.value)
     prov_default = ProvenanceSource.ACTUAL_30D if mode == BusinessMode.RUNNING_BUSINESS else ProvenanceSource.BENCHMARK_AVG
 
+    # A founder's own figures are denominated in the currency they were entered
+    # in. When the currency changes mid-conversation (answering "Pan-India"
+    # switches USD -> INR), carrying them over untouched would relabel $110 as
+    # ₹110 while the benchmark column moves to ₹1,850 — the comparison the whole
+    # product rests on then reads ~17x out.
+    #
+    # Values are rescaled by the ratio between the two currencies' benchmarks
+    # for that same parameter, not by an FX rate: the INR figures are
+    # purchasing-power presets rather than conversions (see _scale_for_inr), so
+    # the benchmark ratio is what keeps a founder in the same position relative
+    # to their market ("my AOV is 1.3x the category average") across the switch.
+    MONETARY_PARAMS = {"customer_acquisition_cost", "average_order_value", "fixed_monthly_bills"}
+    currency_changed = base_twin is not None and base_twin.currency != currency
+    prev_bench = (
+        benchmark_service.get_benchmarks(base_twin.category, base_twin.currency.value)
+        if currency_changed
+        else None
+    )
+
+    def _rescale(value: float, key: str) -> float:
+        before = float(prev_bench[key]) if prev_bench else 0.0
+        if before <= 0:
+            return value
+        return round(value * (float(bench[key]) / before), 2)
+
     def _param(key: str, default_val: float, note: str = "2024-2025 Market Benchmark", max_cap: float | None = None) -> ParameterValue:
         if key in extracted_text:
             v = _safe_float(extracted_text[key], float(default_val))
@@ -290,6 +315,14 @@ def build_twin_from_state(
         if base_twin is not None:
             existing: ParameterValue = getattr(base_twin, key)
             if existing.provenance in (ProvenanceSource.FOUNDER_ESTIMATE, ProvenanceSource.ACTUAL_30D, ProvenanceSource.IMPORTED_CSV):
+                if currency_changed and key in MONETARY_PARAMS:
+                    return existing.model_copy(
+                        update={
+                            "nominal": _rescale(existing.nominal, key),
+                            "min_val": _rescale(existing.min_val, key),
+                            "max_val": _rescale(existing.max_val, key),
+                        }
+                    )
                 return existing
         return ParameterValue(
             nominal=float(default_val),
@@ -358,10 +391,34 @@ def build_twin_from_state(
     )
 
     default_cash = 500000.0 if currency == CurrencyCode.INR else 30000.0
-    starting_cash = _safe_float(extracted_text.get("starting_cash"), base_twin.starting_cash if base_twin else default_cash)
+    if base_twin is None:
+        carried_cash = default_cash
+    elif currency_changed:
+        # Same reasoning as the monetary parameters above: $30,000 of runway is
+        # not ₹30,000. Scale by the two currencies' default float.
+        prev_default_cash = 500000.0 if base_twin.currency == CurrencyCode.INR else 30000.0
+        carried_cash = round(base_twin.starting_cash * (default_cash / prev_default_cash), 2)
+    else:
+        carried_cash = base_twin.starting_cash
+    starting_cash = _safe_float(extracted_text.get("starting_cash"), carried_cash)
+
+    def _auto_name(cat: str, m: BusinessMode) -> str:
+        return f"{cat} {'Launch Plan' if m == BusinessMode.NEW_IDEA else 'Store'}"
+
+    # The name is generated from whatever category is known at the time, but the
+    # category is often learned several questions later — so a store named
+    # "Apparel Launch Plan" on turn two stayed that way even once the founder
+    # said home decor. Regenerate while the name is still auto-generated, and
+    # leave anything the founder named themselves alone.
+    if base_twin is None:
+        venture_name = _auto_name(category, mode)
+    elif base_twin.venture_name == _auto_name(base_twin.category, base_twin.mode):
+        venture_name = _auto_name(category, mode)
+    else:
+        venture_name = base_twin.venture_name
 
     twin = BusinessDigitalTwin(
-        venture_name=base_twin.venture_name if base_twin else f"{category} {'Launch Plan' if mode == BusinessMode.NEW_IDEA else 'Store'}",
+        venture_name=venture_name,
         idea_summary=base_twin.idea_summary if base_twin else "",
         mode=mode,
         currency=currency,

@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VentureSim — option G, the runway</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  .viz-root, :root {
+    color-scheme: light;
+    --surface-1:      #FFFFFF;
+    --plane:          #F6F7F9;
+    --text-primary:   #191919;
+    --text-secondary: #666666;
+    --grid:           #E7E7E7;
+    --rule:           #DEE2E8;
+    /* categorical — validated all-pairs, worst CVD ΔE 16.0 */
+    --series-1:       #2A5FD0;
+    --series-2:       #C07615;
+    --series-3:       #9B2F74;
+    /* ordinal cost ramp — one hue, monotone L, light end 2.11:1 */
+    --c1:#8FB4EF; --c2:#6C9AE6; --c3:#4A80D9; --c4:#2A5FD0; --c5:#1E47A3; --c6:#152F66;
+    --critical:       #DC3C3D;   /* marks */
+    --critical-ink:   #B02A2B;   /* text — 6.0:1 on white */
+    --good:           #0A6B50;
+    --display: "Fraunces", Georgia, serif;
+    --sans: "Inter", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--plane); color:var(--text-primary);
+         font-family:var(--sans); font-size:14.5px; line-height:1.5;
+         -webkit-font-smoothing:antialiased; }
+  .page { max-width:1120px; margin:0 auto; padding:34px 26px 76px; }
+
+  .mast { display:flex; justify-content:space-between; align-items:baseline; gap:18px;
+          flex-wrap:wrap; padding-bottom:14px; border-bottom:1px solid var(--rule);
+          margin-bottom:30px; font-size:13.5px; color:var(--text-secondary); }
+  .mast strong { font-family:var(--display); font-size:17px; font-weight:600;
+                 color:var(--text-primary); }
+
+  h1 { font-family:var(--display); font-weight:600; font-size:clamp(27px,3.4vw,37px);
+       letter-spacing:-0.018em; line-height:1.14; margin:0 0 9px; max-width:22ch; }
+  .lede { margin:0 0 28px; font-size:16.5px; color:var(--text-secondary); max-width:60ch; }
+  .lede b { color:var(--text-primary); font-weight:600; }
+
+  /* ---------- stat tiles ---------- */
+  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:22px; }
+  .tile { background:var(--surface-1); border:1px solid var(--rule); border-radius:10px;
+          padding:16px 18px; }
+  .tile .k { margin:0 0 5px; font-size:12.5px; color:var(--text-secondary); }
+  .tile .v { margin:0; font-family:var(--display); font-size:26px; font-weight:600;
+             letter-spacing:-0.018em; font-variant-numeric:tabular-nums; line-height:1.1; }
+  .tile .v.neg { color:var(--critical-ink); }
+  .tile .n { margin:4px 0 0; font-size:12px; color:var(--text-secondary); }
+
+  /* ---------- chart card ---------- */
+  .card { background:var(--surface-1); border:1px solid var(--rule); border-radius:12px;
+          padding:24px 26px; margin-bottom:22px; }
+  .card h2 { font-family:var(--display); font-size:19px; font-weight:600; margin:0 0 3px;
+             letter-spacing:-0.01em; }
+  .card .hint { margin:0 0 4px; font-size:13.5px; color:var(--text-secondary); max-width:72ch; }
+
+  .legend { display:flex; gap:20px; flex-wrap:wrap; margin:16px 0 6px; font-size:13px; }
+  .legend span { display:flex; align-items:center; gap:7px; color:var(--text-secondary); }
+  .legend i { width:16px; height:3px; border-radius:2px; display:inline-block; }
+  .legend i.dash { background:none; border-top:3px dashed currentColor; height:0; }
+
+  svg { display:block; width:100%; height:auto; overflow:visible; }
+  .gridline { stroke:var(--grid); stroke-width:1; }
+  .axis { stroke:#C9CFD7; stroke-width:1; }
+  .tick { fill:var(--text-secondary); font-size:11.5px; font-family:var(--sans); }
+  .serie { fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .dlabel { font-size:12px; font-weight:600; font-family:var(--sans); }
+  .zerohit { font-size:11.5px; font-family:var(--sans); font-weight:600; }
+
+  /* ---------- the two lower charts ---------- */
+  .duo { display:grid; grid-template-columns:1.25fr 1fr; gap:22px; margin-bottom:22px; }
+
+  .stack { display:flex; height:46px; border-radius:6px; overflow:hidden; gap:2px;
+           margin:4px 0 12px; }
+  .seg { display:flex; align-items:center; justify-content:center; font-size:11.5px;
+         font-weight:600; color:#fff; overflow:hidden; white-space:nowrap; }
+  .seg.ink { color:var(--text-primary); }
+
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  caption { text-align:left; font-size:12.5px; color:var(--text-secondary);
+            margin-bottom:9px; }
+  th { text-align:right; font-weight:600; font-size:12px; color:var(--text-secondary);
+       padding:0 0 8px; border-bottom:1px solid var(--rule); }
+  th:first-child { text-align:left; }
+  td { text-align:right; padding:8px 0; border-bottom:1px solid var(--grid);
+       font-variant-numeric:tabular-nums; }
+  td:first-child { text-align:left; }
+  td .sw { display:inline-block; width:10px; height:10px; border-radius:2px;
+           margin-right:8px; }
+  tr.tot td { font-weight:700; border-bottom:none; }
+  tr.tot td:last-child { color:var(--critical-ink); }
+
+  .verdict { background:var(--surface-1); border:1px solid var(--rule);
+             border-left:3px solid var(--critical); border-radius:0 12px 12px 0;
+             padding:20px 24px; }
+  .verdict h3 { font-family:var(--display); font-size:17px; font-weight:600; margin:0 0 7px; }
+  .verdict p { margin:0 0 11px; font-size:14.5px; color:var(--text-secondary); max-width:76ch; }
+  .verdict p:last-child { margin:0; }
+  .verdict b { color:var(--text-primary); font-weight:600; }
+
+  .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:24px; }
+  button { font:inherit; font-size:14.5px; font-weight:500; padding:11px 18px;
+           border-radius:8px; border:1px solid var(--rule); background:var(--surface-1);
+           color:var(--text-primary); cursor:pointer; }
+  button.primary { background:var(--series-1); color:#fff; border-color:var(--series-1); }
+  button:focus-visible { outline:3px solid var(--series-1); outline-offset:2px; }
+
+  .src { margin:22px 0 0; font-size:12.5px; color:var(--text-secondary); max-width:80ch; }
+
+  @media (max-width:900px) {
+    .tiles { grid-template-columns:repeat(2,1fr); }
+    .duo { grid-template-columns:1fr; }
+  }
+  /* one tall sheet per design, so a dashboard is never split */
+  @page { size:340mm 560mm; margin:14mm; }
+  @media print {
+    body { background:#fff; }
+    .page { max-width:none; padding:0; }
+    * { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+    .actions { display:none !important; }
+    .card, .tile, .verdict, table { break-inside:avoid-page; }
+    .duo { grid-template-columns:1.25fr 1fr !important; }
+    h1, h2, h3 { break-after:avoid-page; }
+  }
+</style>
+</head>
+<body>
+<main class="page viz-root">
+
+  <div class="mast">
+    <strong>VentureSim</strong>
+    <span>Home Store · home décor · India · 324 orders last 30 days</span>
+  </div>
+
+  <h1>Your money runs out in eleven weeks.</h1>
+  <p class="lede">
+    You have <b>₹5,00,000</b> and lose <b>₹1,79,275</b> a month. The chart below is the
+    only one that matters: where the line meets the floor is the day you cannot pay.
+  </p>
+
+  <div class="tiles">
+    <div class="tile">
+      <p class="k">Cash today</p><p class="v">₹5,00,000</p>
+      <p class="n">as you entered it</p>
+    </div>
+    <div class="tile">
+      <p class="k">Burn each month</p><p class="v neg">−₹1,79,275</p>
+      <p class="n">₹553 on every order</p>
+    </div>
+    <div class="tile">
+      <p class="k">Runs out</p><p class="v neg">2.8 months</p>
+      <p class="n">about 11 weeks</p>
+    </div>
+    <div class="tile">
+      <p class="k">Break-even price</p><p class="v">₹2,583</p>
+      <p class="n">you charge ₹1,850</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>What happens to your cash</h2>
+    <p class="hint">Three futures from today. Two of them hit the floor; only the third
+       keeps the shop alive.</p>
+
+    <div class="legend">
+      <span><i style="background:var(--series-1)"></i>Carry on as you are</span>
+      <span><i style="background:var(--series-2)"></i>Do all three available fixes</span>
+      <span><i style="background:var(--series-3)"></i>Raise the price to ₹2,600</span>
+    </div>
+
+    <svg viewBox="0 0 800 310" role="img"
+         aria-label="Cash over six months. Carrying on as you are reaches zero at 2.8 months. Doing all three fixes reaches zero at 3.6 months. Raising the price to 2,600 rupees stays flat at about 5 lakh.">
+      <!-- gridlines -->
+      <g>
+        <line class="gridline" x1="70" y1="43.6"  x2="740" y2="43.6"/>
+        <line class="gridline" x1="70" y1="90.9"  x2="740" y2="90.9"/>
+        <line class="gridline" x1="70" y1="138.2" x2="740" y2="138.2"/>
+        <line class="gridline" x1="70" y1="185.5" x2="740" y2="185.5"/>
+        <line class="gridline" x1="70" y1="232.7" x2="740" y2="232.7"/>
+      </g>
+      <!-- y labels -->
+      <g class="tick" text-anchor="end">
+        <text x="58" y="47.6">₹5L</text>
+        <text x="58" y="94.9">₹4L</text>
+        <text x="58" y="142.2">₹3L</text>
+        <text x="58" y="189.5">₹2L</text>
+        <text x="58" y="236.7">₹1L</text>
+        <text x="58" y="284">0</text>
+      </g>
+      <!-- floor -->
+      <line class="axis" x1="70" y1="280" x2="740" y2="280" stroke="#9AA3AE" stroke-width="1.5"/>
+      <!-- x labels -->
+      <g class="tick" text-anchor="middle">
+        <text x="70"    y="298">today</text>
+        <text x="181.7" y="298">1 mo</text>
+        <text x="293.3" y="298">2</text>
+        <text x="405"   y="298">3</text>
+        <text x="516.7" y="298">4</text>
+        <text x="628.3" y="298">5</text>
+        <text x="740"   y="298">6</text>
+      </g>
+
+      <!-- series 3: price raised — survives -->
+      <path class="serie" stroke="var(--series-3)" d="M70,43.6 L740,31.9"/>
+      <!-- series 2: all fixes -->
+      <path class="serie" stroke="var(--series-2)" d="M70,43.6 L476.5,280"/>
+      <!-- series 1: today -->
+      <path class="serie" stroke="var(--series-1)" d="M70,43.6 L381.6,280"/>
+
+      <!-- zero-crossings, marked on the floor -->
+      <circle cx="381.6" cy="280" r="4.5" fill="var(--series-1)" stroke="#fff" stroke-width="2"/>
+      <circle cx="476.5" cy="280" r="4.5" fill="var(--series-2)" stroke="#fff" stroke-width="2"/>
+      <text class="zerohit" x="377" y="268" text-anchor="end" fill="var(--series-1)">2.8 mo</text>
+      <text class="zerohit" x="481" y="268" text-anchor="start" fill="var(--series-2)">3.6 mo</text>
+
+      <!-- direct labels at the ends -->
+      <text class="dlabel" x="748" y="35" fill="var(--series-3)">₹2,600 price</text>
+      <text class="dlabel" x="148" y="113" fill="var(--series-1)" text-anchor="end">as you are</text>
+      <text class="dlabel" x="382" y="223" fill="var(--series-2)">all three fixes</text>
+    </svg>
+  </div>
+
+  <div class="duo">
+    <div class="card">
+      <h2>Where the money goes</h2>
+      <p class="hint">₹7,78,675 spent against ₹5,99,400 received. One colour, darkening with size —
+         these are all the same kind of thing.</p>
+
+      <div class="stack" role="img" aria-label="Cost split: making the products 44.65 percent, ads 25.38, returns 16.65, bills 6.16, post 4.93, fees 2.23.">
+        <div class="seg" style="width:44.65%;background:var(--c6)">Products</div>
+        <div class="seg" style="width:25.38%;background:var(--c5)">Ads</div>
+        <div class="seg" style="width:16.65%;background:var(--c4)">Returns</div>
+        <div class="seg ink" style="width:6.16%;background:var(--c3)"></div>
+        <div class="seg ink" style="width:4.93%;background:var(--c2)"></div>
+        <div class="seg ink" style="width:2.23%;background:var(--c1)"></div>
+      </div>
+
+      <table>
+        <caption>The same figures as a table.</caption>
+        <thead><tr><th>Cost</th><th>Per order</th><th>Last month</th></tr></thead>
+        <tbody>
+          <tr><td><span class="sw" style="background:var(--c6)"></span>Making the products</td><td>₹1,073</td><td>₹3,47,652</td></tr>
+          <tr><td><span class="sw" style="background:var(--c5)"></span>Ads to win a buyer</td><td>₹610</td><td>₹1,97,640</td></tr>
+          <tr><td><span class="sw" style="background:var(--c4)"></span>Returns and refusals</td><td>₹400</td><td>₹1,29,639</td></tr>
+          <tr><td><span class="sw" style="background:var(--c3)"></span>Bills</td><td>₹148</td><td>₹48,000</td></tr>
+          <tr><td><span class="sw" style="background:var(--c2)"></span>Post</td><td>₹118</td><td>₹38,362</td></tr>
+          <tr><td><span class="sw" style="background:var(--c1)"></span>Card and payment fees</td><td>₹54</td><td>₹17,383</td></tr>
+          <tr class="tot"><td>Short on every order</td><td>−₹553</td><td>−₹1,79,275</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>How far each fix gets you</h2>
+      <p class="hint">Monthly gain, against a ₹1,79,275 gap. The gap is the full width.</p>
+
+      <svg viewBox="0 0 400 236" role="img"
+           aria-label="Against a gap of 1,79,275: cheaper ads recover 19,764, bigger baskets 11,688, fewer returns 10,614, all three together 42,066, and a price of 2,600 recovers the whole gap.">
+        <!-- the gap, as a full-width hatched track behind every bar -->
+        <defs>
+          <pattern id="hatch" width="7" height="7" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+            <rect width="7" height="7" fill="#F2F4F7"/>
+            <line x1="0" y1="0" x2="0" y2="7" stroke="#D8DEE6" stroke-width="2.5"/>
+          </pattern>
+        </defs>
+
+        <g>
+          <rect x="128" y="8"   width="248" height="22" rx="4" fill="url(#hatch)"/>
+          <rect x="128" y="8"   width="27.3" height="22" rx="4" fill="var(--series-2)"/>
+          <text class="tick" x="120" y="23" text-anchor="end">Cheaper ads</text>
+          <text class="tick" x="382" y="23">₹19,764</text>
+        </g>
+        <g>
+          <rect x="128" y="42"  width="248" height="22" rx="4" fill="url(#hatch)"/>
+          <rect x="128" y="42"  width="16.2" height="22" rx="4" fill="var(--series-2)"/>
+          <text class="tick" x="120" y="57" text-anchor="end">Bigger baskets</text>
+          <text class="tick" x="382" y="57">₹11,688</text>
+        </g>
+        <g>
+          <rect x="128" y="76"  width="248" height="22" rx="4" fill="url(#hatch)"/>
+          <rect x="128" y="76"  width="14.7" height="22" rx="4" fill="var(--series-2)"/>
+          <text class="tick" x="120" y="91" text-anchor="end">Fewer returns</text>
+          <text class="tick" x="382" y="91">₹10,614</text>
+        </g>
+        <g>
+          <rect x="128" y="110" width="248" height="22" rx="4" fill="url(#hatch)"/>
+          <rect x="128" y="110" width="58.2" height="22" rx="4" fill="var(--series-2)"/>
+          <text class="tick" x="120" y="125" text-anchor="end" font-weight="600">All three at once</text>
+          <text class="tick" x="382" y="125" font-weight="600">₹42,066</text>
+        </g>
+        <g>
+          <rect x="128" y="152" width="248" height="22" rx="4" fill="url(#hatch)"/>
+          <rect x="128" y="152" width="248" height="22" rx="4" fill="var(--series-3)"/>
+          <text class="tick" x="120" y="167" text-anchor="end" font-weight="600">Price at ₹2,600</text>
+          <text class="tick" x="382" y="167" font-weight="600">₹1,83,398</text>
+        </g>
+
+        <line x1="128" y1="188" x2="376" y2="188" stroke="#C9CFD7" stroke-width="1"/>
+        <text class="tick" x="128" y="204">no help</text>
+        <text class="tick" x="376" y="204" text-anchor="end">gap closed</text>
+        <text class="tick" x="128" y="226" fill="var(--critical-ink)" font-weight="600">Only the last one reaches the end.</text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="verdict">
+    <h3>What this adds up to</h3>
+    <p>The three things you can change without redesigning the business recover
+       <b>₹42,066</b> a month between them — <b>23%</b> of the gap. Doing all of them buys
+       you <b>three extra weeks</b>, and the line still reaches the floor.</p>
+    <p>The price is the only lever large enough. Because returns and card fees rise with the
+       price too, break-even is not ₹2,403 but <b>₹2,583</b> — a <b>40%</b> increase on the
+       ₹1,850 you charge now. That is the decision in front of you: a premium position, or
+       a product that costs materially less to make.</p>
+  </div>
+
+  <div class="actions">
+    <button class="primary" type="button">Model a ₹2,600 price</button>
+    <button type="button">Change my numbers</button>
+    <button type="button">Save as PDF</button>
+  </div>
+
+  <p class="src">
+    Benchmarks from 26,258 Olist home décor orders, 541,909 UCI Online Retail transactions
+    and NYU Stern sector margins. Break-even solves 0.75472 × revenue = ₹6,31,654, the costs
+    that do not move with price; returns, refusals and card fees take 24.5% of every rupee.
+  </p>
+
+</main>
+</body>
+</html>

@@ -3,6 +3,7 @@ import { ArrowDown, Sparkles, AlertTriangle, CheckCircle2, Wand2 } from 'lucide-
 import { fmtMoney } from '../api';
 import ConversationalIntakeChat from './ConversationalIntakeChat';
 import SimpleFindingsSummary from './SimpleFindingsSummary';
+import BusinessIdeaSummary from './BusinessIdeaSummary';
 
 export default function Screen1BusinessIdea({
   simData,
@@ -24,6 +25,7 @@ export default function Screen1BusinessIdea({
   onStartupCostChange,
   onIntakeUpdate,
   onNavigateTab,
+  onProfileChange,
 }) {
   const { twin, reality_checks } = simData;
   const isNew = twin.mode === 'new_idea';
@@ -110,6 +112,15 @@ export default function Screen1BusinessIdea({
           messages={messages}
           answers={answers}
           onNavigateTab={onNavigateTab}
+        />
+      )}
+
+      {/* What we understood, in plain language, before the technical sliders. */}
+      {(hasEnoughContext || showSliders || isForecastUnlocked) && (
+        <BusinessIdeaSummary
+          twin={twin}
+          onParamChange={onParamChange}
+          onProfileChange={onProfileChange}
         />
       )}
 

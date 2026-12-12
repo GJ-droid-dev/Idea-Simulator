@@ -9,6 +9,11 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
 
   const scenarios = [baseline, market_average, stressed];
 
+  // Until the founder overrides a parameter their plan *is* the category
+  // benchmark, so the two scenarios coincide and a "vs. market average" line
+  // would just repeat the headline figure.
+  const marketDiffers = Math.round(baseline.net_monthly_profit) !== Math.round(market_average.net_monthly_profit);
+
   return (
     <div>
       <div className="page-header">
@@ -30,18 +35,24 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
             <span className="section-label" style={{ margin: 0 }}>
               {isNew ? 'Projected Monthly Profit / Loss' : 'Monthly Profit / Loss'}
             </span>
-            <span className={`pill ${market_average.is_profitable ? 'pill-green' : 'pill-red'}`}>
-              {market_average.is_profitable ? 'Profitable' : 'Cash Burn'}
+            <span className={`pill ${baseline.is_profitable ? 'pill-green' : 'pill-red'}`}>
+              {baseline.is_profitable ? 'Profitable' : 'Cash Burn'}
             </span>
           </div>
           <div
-            className={`tnum ${market_average.net_monthly_profit >= 0 ? 'text-green' : 'text-red'}`}
+            className={`tnum ${baseline.net_monthly_profit >= 0 ? 'text-green' : 'text-red'}`}
             style={{ fontSize: 28, fontWeight: 700, margin: '8px 0 4px 0' }}
           >
-            {fmtMoney(market_average.net_monthly_profit, curr)} <span style={{ fontSize: 13, fontWeight: 500 }}>/ mo</span>
+            {fmtMoney(baseline.net_monthly_profit, curr)} <span style={{ fontSize: 13, fontWeight: 500 }}>/ mo</span>
           </div>
           <div className="text-muted" style={{ fontSize: 12 }}>
-            Your Plan: <strong>{fmtMoney(baseline.net_monthly_profit, curr)}/mo</strong>
+            {marketDiffers ? (
+              <>
+                vs. market average: <strong>{fmtMoney(market_average.net_monthly_profit, curr)}/mo</strong>
+              </>
+            ) : (
+              'Matches the market average for your category'
+            )}
           </div>
         </div>
 
@@ -67,10 +78,10 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
           ) : (
             <>
               <div
-                className={`tnum ${market_average.profit_per_order >= 0 ? 'text-green' : 'text-red'}`}
+                className={`tnum ${baseline.profit_per_order >= 0 ? 'text-green' : 'text-red'}`}
                 style={{ fontSize: 28, fontWeight: 700, margin: '8px 0 4px 0' }}
               >
-                {fmtMoney(market_average.profit_per_order, curr)}
+                {fmtMoney(baseline.profit_per_order, curr)}
               </div>
               <div className="text-muted" style={{ fontSize: 12 }}>
                 After ads, COGS, shipping &amp; returns
@@ -84,15 +95,15 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
             <span className="section-label" style={{ margin: 0 }}>
               {isNew ? 'Pre-Launch Cash Runway' : 'Cash Runway'}
             </span>
-            <span className={`pill ${market_average.cash_runway_months < 6 ? 'pill-red' : 'pill-green'}`}>
-              {market_average.cash_runway_months >= 999 ? 'Self-Funded' : `${market_average.cash_runway_months} mos`}
+            <span className={`pill ${baseline.cash_runway_months < 6 ? 'pill-red' : 'pill-green'}`}>
+              {baseline.cash_runway_months >= 999 ? 'Self-Funded' : `${baseline.cash_runway_months} mos`}
             </span>
           </div>
           <div className="tnum" style={{ fontSize: 28, fontWeight: 700, margin: '8px 0 4px 0' }}>
-            {market_average.cash_runway_months >= 999 ? 'Infinite' : `${market_average.cash_runway_months} Months`}
+            {baseline.cash_runway_months >= 999 ? 'Infinite' : `${baseline.cash_runway_months} Months`}
           </div>
           <div className="text-muted" style={{ fontSize: 12 }}>
-            {isNew ? 'After deducting upfront startup costs' : 'At current market average burn rate'}
+            {isNew ? 'After deducting upfront startup costs' : 'At your own burn rate'}
           </div>
         </div>
       </div>

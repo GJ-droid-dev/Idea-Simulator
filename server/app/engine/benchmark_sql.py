@@ -150,7 +150,9 @@ class BenchmarkService:
         base = dict(CATEGORY_BENCHMARKS_USD.get(norm_cat, CATEGORY_BENCHMARKS_USD["General"]))
 
         if self.con is not None and self.has_parquet:
-            row = self.con.execute(
+            # A DuckDB connection refuses concurrent calls rather than queueing,
+            # so each query gets its own cursor off the shared connection.
+            row = self.con.cursor().execute(
                 f"""
                 SELECT
                     COUNT(*) AS order_count,

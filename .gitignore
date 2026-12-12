@@ -21,3 +21,16 @@ server/static/
 .DS_Store
 Thumbs.db
 *.log
+
+# Local runtime data written by the dev server
+server/data/
+
+# Runtime user data. The chat history held real founders' business ideas in a
+# public repository; accounts, sessions and verification tokens must never be
+# committed either. The stores create these files on first run.
+server/app/data/chat_history.json
+server/app/data/chat_history.pre-auth-*.json
+server/app/data/users.json
+server/app/data/sessions.json
+server/app/data/email_verification.json
+server/app/data/*.json.tmp

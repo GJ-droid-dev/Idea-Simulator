@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VentureSim — option D, fill in the blanks</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,500;7..72,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper:  #F2F3F7;
+    --card:   #FFFFFF;
+    --ink:    #1A1C2B;
+    --muted:  #5A6075;
+    --rule:   #DCDFE9;
+    --filled: #2F2A96;   /* an answered blank */
+    --empty:  #8A6A00;   /* still to answer */
+    --good:   #1C6A4F;
+    --bad:    #A32D2D;
+    --serif: "Literata", Georgia, serif;
+    --sans: "Inter", system-ui, sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font-family:var(--sans);
+         font-size:15px; line-height:1.5; -webkit-font-smoothing:antialiased; }
+  .page { max-width:1060px; margin:0 auto; padding:34px 26px 70px; }
+
+  .top { display:flex; justify-content:space-between; align-items:baseline; gap:16px;
+         flex-wrap:wrap; padding-bottom:14px; border-bottom:1px solid var(--rule);
+         margin-bottom:34px; font-size:13.5px; color:var(--muted); }
+  .top strong { color:var(--ink); font-weight:600; font-size:15px; }
+
+  .layout { display:grid; grid-template-columns:1.55fr 1fr; gap:40px; align-items:start; }
+
+  h1 { font-family:var(--serif); font-weight:600; font-size:24px; margin:0 0 6px;
+       letter-spacing:-0.01em; }
+  .sub { margin:0 0 26px; color:var(--muted); max-width:52ch; }
+
+  /* ---------- the sentence ---------- */
+  .story { font-family:var(--serif); font-size:25px; line-height:1.85; margin:0 0 10px;
+           letter-spacing:-0.005em; }
+  .blank { display:inline-block; font-family:var(--sans); font-size:19px; font-weight:500;
+           padding:1px 10px 3px; border-radius:5px; cursor:pointer;
+           border-bottom:2.5px solid currentColor; }
+  .blank.set { color:var(--filled); background:#EAE9F8; }
+  .blank.open { color:var(--empty); background:#FBF2DC; border-bottom-style:dashed; }
+  .blank.focus { outline:3px solid var(--filled); outline-offset:2px; }
+
+  .counter { font-size:13.5px; color:var(--muted); margin:18px 0 0;
+             padding-top:14px; border-top:1px solid var(--rule); }
+  .counter b { color:var(--ink); }
+
+  /* the one open blank, expanded inline */
+  .picker { margin-top:20px; background:var(--card); border:1px solid var(--rule);
+            border-radius:10px; padding:20px 22px; }
+  .picker-q { font-family:var(--serif); font-size:18px; font-weight:500; margin:0 0 3px; }
+  .picker-why { margin:0 0 15px; font-size:13.5px; color:var(--muted); }
+  .opts { display:flex; flex-wrap:wrap; gap:8px; }
+  .opt { font:inherit; font-size:14px; padding:8px 14px; border-radius:20px;
+         border:1px solid var(--rule); background:var(--paper); color:var(--ink);
+         cursor:pointer; }
+  .opt.pick { background:var(--filled); color:#fff; border-color:var(--filled); }
+  .opt:focus-visible { outline:3px solid var(--filled); outline-offset:2px; }
+  .skip { margin:14px 0 0; font-size:13px; color:var(--muted); }
+
+  /* ---------- live side panel ---------- */
+  .side { background:var(--card); border:1px solid var(--rule); border-radius:10px;
+          padding:22px; position:sticky; top:24px; }
+  .side h2 { margin:0 0 3px; font-size:15px; font-weight:600; }
+  .side .hint { margin:0 0 18px; font-size:13px; color:var(--muted); }
+
+  .readout { font-family:var(--serif); font-size:31px; font-weight:600; color:var(--bad);
+             margin:0 0 2px; font-variant-numeric:tabular-nums; letter-spacing:-0.02em; }
+  .readout-cap { margin:0 0 18px; font-size:13.5px; color:var(--muted); }
+
+  .confbar { height:7px; border-radius:4px; background:#E8EAF1; overflow:hidden; margin-bottom:7px; }
+  .conffill { height:7px; background:var(--filled); border-radius:4px; }
+  .conflabel { font-size:12.5px; color:var(--muted); margin:0 0 20px; }
+
+  .delta { display:flex; justify-content:space-between; gap:12px; padding:9px 0;
+           border-top:1px solid var(--rule); font-size:13.5px; }
+  .delta:first-of-type { border-top:none; }
+  .delta span:last-child { font-variant-numeric:tabular-nums; font-weight:600; }
+  .delta .up { color:var(--good); } .delta .down { color:var(--bad); }
+  .side-note { margin:16px 0 0; padding:12px 14px; background:#FBF2DC; border-radius:7px;
+               font-size:13px; color:#6B5300; }
+
+  /* ---------- result strip ---------- */
+  .result { margin-top:52px; padding-top:34px; border-top:1px solid var(--rule); }
+  .result h2 { font-family:var(--serif); font-size:21px; font-weight:600; margin:0 0 5px; }
+  .result .sub2 { margin:0 0 22px; color:var(--muted); max-width:62ch; }
+  .verdict-sentence { font-family:var(--serif); font-size:23px; line-height:1.75; margin:0;
+                      max-width:46ch; }
+  .verdict-sentence .num { font-weight:600; color:var(--bad); }
+  .verdict-sentence .numg { font-weight:600; color:var(--good); }
+  .cols { display:grid; grid-template-columns:1.1fr 1fr; gap:36px; align-items:start; }
+  .fixnote { background:var(--card); border:1px solid var(--rule); border-radius:10px;
+             padding:20px 22px; font-size:14px; }
+  .fixnote h3 { margin:0 0 7px; font-size:15px; font-weight:600; }
+  .fixnote p { margin:0 0 10px; color:var(--muted); }
+  .fixnote p:last-child { margin:0; }
+  .fixnote b { color:var(--ink); }
+
+  @media (max-width:880px) {
+    .layout, .cols { grid-template-columns:1fr; gap:26px; }
+    .side { position:static; }
+    .story { font-size:21px; line-height:1.8; }
+    .blank { font-size:17px; }
+  }
+
+  /* ---------- print ---------- */
+  @page { size:A4; margin:12mm 11mm; }
+  @media print {
+    html, body { background:#fff !important; }
+    .page { max-width:none; padding:0; }
+    * { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+    .side { position:static; }
+    .picker, .side, .fixnote, .result { break-inside:avoid-page; }
+    h1, h2, h3 { break-after:avoid-page; }
+  }
+
+  /* ---- print pagination: single column, and only small units kept whole ---- */
+  @media print {
+    .layout, .cols, .split, .answer, .grid, .verdict, .towers, .shelf {
+      grid-template-columns: 1fr !important;
+      gap: 22px !important;
+    }
+    /* tall wrappers must be allowed to split, or Chrome emits blank pages */
+    section, .result, .verdict, .layout, .cols, .split, .grid, .answer,
+    .fix-block, .choices, .rows { break-inside: auto !important; }
+    /* keep only the small, self-contained units whole */
+    .fixnote, .side, .meter, .acard, .compare, .honest, .note, .shop,
+    .picker, .opts, .row, tr { break-inside: avoid-page !important; }
+    .side, .meter { margin-top: 18px !important; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <div class="top">
+    <strong>VentureSim</strong>
+    <span>Option D — the whole intake is one paragraph</span>
+  </div>
+
+  <div class="layout">
+    <div>
+      <h1>Tell me about your shop</h1>
+      <p class="sub">Tap anything underlined to change it. You can read the whole thing back
+         at any point and see what you have told me.</p>
+
+      <p class="story">
+        I sell <span class="blank set">home décor</span>
+        in <span class="blank set">cities across India</span>,
+        mostly through <span class="blank set">my own website</span>.
+        I have been <span class="blank set">selling for a while</span>.
+        A typical order is <span class="blank set">₹1,850</span>,
+        and the things in it cost me <span class="blank set">₹1,073</span> to buy or make.
+        I spend <span class="blank set">₹1,97,640</span> a month on ads
+        and <span class="blank focus open">about 14 in 100</span> orders come back to me.
+        I have <span class="blank open">₹5,00,000</span> in the bank.
+      </p>
+
+      <p class="counter">
+        <b>9 of 11 filled.</b> Two left, and neither is required — I will use the home décor
+        average for anything you skip.
+      </p>
+
+      <div class="picker">
+        <p class="picker-q">About how many orders come back to you?</p>
+        <p class="picker-why">Returned and refused parcels are the biggest hidden cost in home décor, so this one changes the answer a lot.</p>
+        <div class="opts">
+          <button class="opt" type="button">Hardly any</button>
+          <button class="opt" type="button">About 5 in 100</button>
+          <button class="opt pick" type="button">About 14 in 100</button>
+          <button class="opt" type="button">More than 20 in 100</button>
+          <button class="opt" type="button">I don't know yet</button>
+        </div>
+        <p class="skip">The home décor average is 14 in 100, from 26,258 real orders.</p>
+      </div>
+    </div>
+
+    <aside class="side">
+      <h2>As it stands</h2>
+      <p class="hint">Updates with every blank you fill.</p>
+
+      <p class="readout">−₹1,79,275</p>
+      <p class="readout-cap">a month, at 324 orders</p>
+
+      <div class="confbar"><div class="conffill" style="width:82%"></div></div>
+      <p class="conflabel">82% of this is your own figures. The rest is category average.</p>
+
+      <div class="delta"><span>Order value</span><span>₹1,850</span></div>
+      <div class="delta"><span>Cost to win a buyer</span><span class="down">₹610</span></div>
+      <div class="delta"><span>Lost to returns</span><span class="down">₹400</span></div>
+      <div class="delta"><span>Left per order</span><span class="down">−₹553</span></div>
+
+      <p class="side-note">
+        Filling the last two blanks will not change the verdict — the gap is far too wide.
+        It will change how long your cash lasts.
+      </p>
+    </aside>
+  </div>
+
+  <section class="result">
+    <h2>And the answer is a paragraph too</h2>
+    <p class="sub2">Same voice as the questions. No tabs, no chart to decode — the numbers
+       sit inside the sentences that explain them.</p>
+
+    <div class="cols">
+      <p class="verdict-sentence">
+        Your shop takes in <span class="numg">₹1,850</span> an order and spends
+        <span class="num">₹2,403</span> getting it out of the door, so every sale loses
+        <span class="num">₹553</span>. Across 324 orders last month that came to
+        <span class="num">₹1.79 lakh</span>. Your <span class="numg">₹5,00,000</span>
+        lasts about <span class="num">2.8 months</span> at this rate.
+      </p>
+
+      <div class="fixnote">
+        <h3>What I would change first</h3>
+        <p>Ads cost you <b>₹610</b> for every customer. Fresh creative usually brings that
+           to around <b>₹549</b> within a fortnight, which saves <b>₹19,764</b> a month.</p>
+        <p>I want to be straight with you: that is not enough. Doing it alongside bigger
+           baskets and fewer returns saves <b>₹42,066</b> — you would still lose
+           <b>₹1.37 lakh</b> a month.</p>
+        <p>The ₹1,850 price is what has to move. Around <b>₹2,400</b> is where this breaks even.</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>

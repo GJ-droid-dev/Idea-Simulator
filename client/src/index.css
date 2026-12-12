@@ -1,24 +1,45 @@
 :root {
-  --bg-page: #f5f7fa;
-  --bg-card: #ffffff;
-  --bg-muted: #f0f3f8;
-  --bg-dark: #1f242d;
-  --border: #dfe4ec;
-  --border-strong: #c7d0dd;
-  --text-primary: #111827;
-  --text-secondary: #4b5563;
-  --text-muted: #6b7280;
+  /* ---- Sand theme ----------------------------------------------------
+     Warm paper rather than screen. Series and ramp colours were validated
+     against the #FCFAF5 card surface, not against white. */
+  --bg-page: #f2ebdf;
+  --bg-card: #fcfaf5;
+  --bg-muted: #efe7d9;
+  --bg-dark: #1f1b14;
+  --border: #e3daca;
+  --border-strong: #cfc3ac;
+  --text-primary: #1f1b14;
+  --text-secondary: #554d3f;
+  --text-muted: #665d4d;
   --brand-blue: #0b41c5;
   --brand-blue-hover: #08339c;
-  --brand-blue-soft: #eef4ff;
-  --emerald: #0e9f6e;
-  --emerald-soft: #ecfdf5;
-  --crimson: #dc2626;
-  --crimson-soft: #fef2f2;
-  --amber: #d97706;
-  --amber-soft: #fffbeb;
-  --purple: #6d28d9;
-  --purple-soft: #f5f3ff;
+  --brand-blue-soft: #eaf0ff;
+  --emerald: #0a6b50;
+  --emerald-soft: #e8f3ee;
+  --crimson: #c0392b;
+  --crimson-soft: #f7e6df;
+  --amber: #c07615;
+  --amber-soft: #f9efdc;
+  --purple: #9b2f74;
+  --purple-soft: #f6e9f1;
+
+  /* chart series + ordinal ramp, validated on the sand card surface */
+  --s1: #0b41c5;
+  --s2: #c07615;
+  --s3: #9b2f74;
+  --c1: #8fb4ef;
+  --c2: #6c9ae6;
+  --c3: #4a80d9;
+  --c4: #2a5fd0;
+  --c5: #1e47a3;
+  --c6: #152f66;
+  --critical: #c0392b;
+  --critical-ink: #a32a1e;
+  --grid: #e8dfce;
+  --hatch-bg: #f4ede1;
+  --hatch-ln: #dcd0b9;
+  --shadow-card: 0 8px 32px rgba(70, 55, 25, 0.07);
+
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
@@ -273,9 +294,9 @@ body {
   position: absolute;
   inset: -15% -10%;
   background:
-    radial-gradient(ellipse 52% 48% at 50% 48%, rgba(56, 189, 248, 0.34), rgba(59, 130, 246, 0.14) 45%, transparent 74%),
-    radial-gradient(circle at 38% 36%, rgba(14, 165, 233, 0.22), transparent 55%),
-    radial-gradient(circle at 64% 62%, rgba(11, 65, 197, 0.14), transparent 58%);
+    radial-gradient(ellipse 52% 48% at 50% 48%, rgba(224, 168, 74, 0.30), rgba(192, 118, 21, 0.13) 45%, transparent 74%),
+    radial-gradient(circle at 38% 36%, rgba(236, 190, 106, 0.24), transparent 55%),
+    radial-gradient(circle at 64% 62%, rgba(155, 47, 116, 0.09), transparent 58%);
   filter: blur(28px);
   pointer-events: none;
   z-index: 0;
@@ -916,4 +937,378 @@ input[type='range'] {
   border: 1px dashed var(--border-strong);
   border-radius: 10px;
   padding: 14px;
+}
+
+/* ============================================================
+   Results overview (Sand)
+   Carries the start screen's language: aura wash, mono badge,
+   heavy grotesk headline, pill buttons.
+   ============================================================ */
+.ro-hero {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 40px 36px 32px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow-card);
+}
+.ro-aura {
+  position: absolute;
+  inset: -15% -10%;
+  pointer-events: none;
+  filter: blur(28px);
+  background:
+    radial-gradient(ellipse 52% 48% at 50% 48%, rgba(224, 168, 74, 0.30), rgba(192, 118, 21, 0.13) 45%, transparent 74%),
+    radial-gradient(circle at 38% 36%, rgba(236, 190, 106, 0.24), transparent 55%),
+    radial-gradient(circle at 64% 62%, rgba(155, 47, 116, 0.09), transparent 58%);
+}
+.ro-hero > *:not(.ro-aura) { position: relative; }
+
+.ro-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 14px 6px 7px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 8px rgba(70, 55, 25, 0.06);
+}
+.ro-badge-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--bg-dark);
+  color: var(--bg-card);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+.ro-badge span:last-child {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--text-primary);
+}
+
+.ro-h1 {
+  font-size: clamp(27px, 3.6vw, 40px);
+  font-weight: 800;
+  letter-spacing: -0.033em;
+  line-height: 1.08;
+  margin: 0 0 12px;
+  max-width: 20ch;
+}
+.ro-lede {
+  margin: 0 0 28px;
+  font-size: 16.5px;
+  color: var(--text-secondary);
+  max-width: 62ch;
+}
+.ro-lede b { color: var(--text-primary); font-weight: 600; }
+
+.ro-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.ro-tile {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 15px 17px;
+}
+.ro-k {
+  margin: 0 0 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+.ro-v {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.ro-v.neg { color: var(--critical-ink); }
+.ro-n { margin: 4px 0 0; font-size: 12px; color: var(--text-muted); }
+
+.ro-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 24px 26px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow-card);
+}
+.ro-h2 {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  margin: 0 0 3px;
+}
+.ro-hint { margin: 0 0 4px; font-size: 13.5px; color: var(--text-muted); max-width: 78ch; }
+
+.ro-legend { display: flex; gap: 20px; flex-wrap: wrap; margin: 15px 0 6px; font-size: 12.5px; }
+.ro-legend span { display: flex; align-items: center; gap: 7px; color: var(--text-secondary); }
+.ro-legend i { width: 15px; height: 3px; border-radius: 2px; display: inline-block; }
+
+.ro svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ro-gl { stroke: var(--grid); stroke-width: 1; }
+.ro-tk { fill: var(--text-muted); font-size: 11.5px; }
+.ro-serie { fill: none; stroke-width: 2.5; stroke-linecap: round; }
+.ro-dl { font-size: 12px; font-weight: 600; }
+.ro-bl { fill: var(--text-secondary); font-size: 13px; font-weight: 500; }
+.ro-bv { fill: var(--text-primary); font-size: 13.5px; font-weight: 700; }
+.ro-seg { fill: #ffffff; font-size: 11px; font-weight: 600; }
+.ro-loss { fill: var(--critical-ink); font-size: 13px; font-weight: 700; }
+
+.ro-table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 14px; }
+.ro-table td { padding: 10px 0; border-bottom: 1px solid var(--grid); }
+.ro-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ro-table td:last-child { text-align: right; white-space: nowrap; padding-left: 18px; }
+.ro-table td.bad { color: var(--critical-ink); font-weight: 600; }
+.ro-table td.ok { color: var(--emerald); font-weight: 600; }
+.ro-table tr.ro-win td { border-bottom: none; }
+.ro-table tr:last-child td { border-bottom: none; }
+
+.ro-note {
+  margin: 16px 0 0;
+  padding: 13px 15px;
+  background: var(--bg-muted);
+  border-radius: 11px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.ro-note b { color: var(--text-primary); }
+
+.ro-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 22px; }
+
+@media (max-width: 900px) {
+  .ro-tiles { grid-template-columns: repeat(2, 1fr); }
+  .ro-hero { padding: 30px 22px 24px; }
+  .ro-card { padding: 20px 18px; }
+}
+
+.ro-table td small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ro-table tr.ro-win td { background: var(--emerald-soft); }
+.ro-table tr.ro-win td:first-child { border-radius: 9px 0 0 9px; padding-left: 12px; }
+.ro-table tr.ro-win td:last-child { border-radius: 0 9px 9px 0; padding-right: 12px; }
+.ro-actions .btn-primary,
+.ro-actions .btn-secondary { white-space: nowrap; flex: 0 0 auto; }
+
+/* ============================================================
+   Business idea summary — what we understood, and whose numbers
+   ============================================================ */
+.bis {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 24px 26px;
+  margin-bottom: 18px;
+  box-shadow: var(--shadow-card);
+}
+.bis-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.bis-head-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.bis-title { font-size: 19px; font-weight: 700; letter-spacing: -0.022em; margin: 0 0 3px; }
+.bis-sub { margin: 0; font-size: 13.5px; color: var(--text-muted); max-width: 72ch; }
+
+.bis-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  font: inherit; font-size: 13px; font-weight: 500;
+  padding: 7px 14px; border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card); color: var(--text-primary);
+  cursor: pointer; white-space: nowrap;
+}
+.bis-btn:hover { background: var(--bg-muted); }
+.bis-btn-go {
+  background: var(--bg-dark); color: var(--bg-card); border-color: var(--bg-dark); font-weight: 600;
+}
+/* Must out-specify .bis-btn:hover, or the primary button goes cream-on-cream. */
+.bis-btn.bis-btn-go:hover { background: #0e0c08; border-color: #0e0c08; }
+.bis-btn:focus-visible { outline: 3px solid var(--brand-blue); outline-offset: 2px; }
+
+.bis-block { margin: 18px 0 4px; }
+.bis-name { font-size: 22px; font-weight: 800; letter-spacing: -0.028em; margin: 0 0 6px; }
+.bis-idea { margin: 0; font-size: 15px; color: var(--text-secondary); max-width: 74ch; line-height: 1.55; }
+.bis-empty { color: var(--text-muted); font-style: italic; }
+
+.bis-field { display: block; margin-bottom: 12px; }
+.bis-field > span {
+  display: block; margin-bottom: 5px;
+  font-size: 12px; font-weight: 600; color: var(--text-secondary);
+}
+.bis-field input, .bis-field textarea, .bis-cell input {
+  width: 100%; font: inherit; font-size: 14px;
+  padding: 9px 11px; border-radius: 9px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-card); color: var(--text-primary);
+}
+.bis-field textarea { resize: vertical; line-height: 1.5; }
+.bis-field input:focus, .bis-field textarea:focus, .bis-cell input:focus, .bis-numinput input:focus {
+  outline: 2px solid var(--brand-blue); outline-offset: 1px; border-color: var(--brand-blue);
+}
+
+.bis-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+  margin: 18px 0 4px; padding-top: 18px; border-top: 1px solid var(--grid);
+}
+.bis-cell .bis-k {
+  margin: 0 0 4px; font-family: var(--font-mono);
+  font-size: 10px; letter-spacing: 0.07em; color: var(--text-muted);
+  text-transform: uppercase;
+}
+.bis-val { margin: 0; font-size: 14.5px; font-weight: 500; }
+
+.bis-nums { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--grid); }
+.bis-numhead { margin: 0 0 12px; font-size: 15px; font-weight: 700; }
+.bis-numhead span {
+  display: block; margin-top: 3px;
+  font-size: 12.5px; font-weight: 400; color: var(--text-muted); max-width: 76ch;
+}
+.bis-numhead b { color: var(--text-primary); font-weight: 600; }
+
+.bis-num {
+  display: flex; align-items: center; gap: 10px;
+  padding: 9px 0; border-bottom: 1px solid var(--grid);
+}
+.bis-num:last-child { border-bottom: none; }
+.bis-numlabel { flex: 1 1 auto; font-size: 14px; }
+.bis-chip {
+  flex: 0 0 auto; font-size: 11px; font-weight: 600;
+  padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+}
+.bis-chip-yours { background: var(--emerald-soft); color: var(--emerald); }
+.bis-chip-guess { background: var(--amber-soft); color: #8a5410; }
+
+.bis-numinput {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: 2px;
+  border: 1px solid var(--border-strong); border-radius: 9px;
+  padding: 2px 9px; background: var(--bg-card);
+}
+.bis-numinput i { font-style: normal; font-size: 13px; color: var(--text-muted); }
+.bis-numinput input {
+  width: 86px; font: inherit; font-size: 14px; font-variant-numeric: tabular-nums;
+  text-align: right; border: none; background: none; color: var(--text-primary);
+  padding: 6px 2px;
+}
+.bis-numinput input:focus { outline: none; }
+.bis-numinput:focus-within { outline: 2px solid var(--brand-blue); outline-offset: 1px; }
+
+@media (max-width: 860px) {
+  .bis-grid { grid-template-columns: repeat(2, 1fr); }
+  .bis-num { flex-wrap: wrap; }
+  .bis-numlabel { flex: 1 1 100%; }
+}
+
+/* --- Accounts: sign in, sign up, confirm email --------------------------
+   Tokens only -- the Sand palette already carries the surfaces and inks. */
+.auth-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg-page);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 30px 28px;
+  box-shadow: var(--shadow-card);
+}
+
+.auth-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--brand-blue);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.auth-title {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin: 0 0 6px 0;
+  color: var(--text-primary);
+}
+
+.auth-sub {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+  margin: 0 0 18px 0;
+}
+
+.auth-switch {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.auth-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--brand-blue);
+  cursor: pointer;
+}
+
+.auth-link:hover:not(:disabled) {
+  color: var(--brand-blue-hover);
+  text-decoration: underline;
+}
+
+.auth-link:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.btn-primary:disabled,
+.btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Signed-in identity in the top bar */
+.account-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 190px;
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-muted);
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.account-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

@@ -1,15 +1,33 @@
-import React, { useEffect, useState } from 'react';
-import { X, History, MessageSquarePlus, Clock } from 'lucide-react';
-import { fetchChatHistory, fetchDefaultTwin, runSimulation, saveChatHistory } from './api';
+import React, { useCallback, useEffect, useState } from 'react';
+import { X, History, MessageSquarePlus, Clock, Trash2 } from 'lucide-react';
+import {
+  deleteChatSession,
+  fetchChatHistory,
+  fetchChatSession,
+  fetchCurrentUser,
+  fetchDefaultTwin,
+  logout,
+  runSimulation,
+  saveChatHistory,
+} from './api';
+import AuthScreen from './components/AuthScreen';
 import TopNav from './components/TopNav';
 import Screen1BusinessIdea from './components/Screen1BusinessIdea';
-import Screen2ProfitForecast from './components/Screen2ProfitForecast';
+import ResultsOverview from './components/ResultsOverview';
+import BusinessIdeaSummary from './components/BusinessIdeaSummary';
 import Screen3CashLeaks from './components/Screen3CashLeaks';
 import Screen4WhatToFix from './components/Screen4WhatToFix';
 import AdminQuestionEditor from './components/AdminQuestionEditor';
 
-const ACTIVE_STORAGE_KEY = 'venturesim_active_session_v1';
-const ARCHIVE_STORAGE_KEY = 'venturesim_chat_archive_v1';
+// Keys are namespaced by account id, so two people using the same browser never
+// see each other's in-progress work. The list of saved conversations is no longer
+// mirrored into localStorage at all -- the server is the only place it lives, and
+// it answers with the caller's own records only.
+const ACTIVE_STORAGE_PREFIX = 'venturesim_active_session_v2';
+
+function activeStorageKey(userId) {
+  return `${ACTIVE_STORAGE_PREFIX}:${userId}`;
+}
 
 const INITIAL_WELCOME = [
   {
@@ -20,26 +38,37 @@ const INITIAL_WELCOME = [
   },
 ];
 
-function loadSavedActive() {
+function loadSavedActive(userId) {
   try {
-    const raw = localStorage.getItem(ACTIVE_STORAGE_KEY);
+    const raw = localStorage.getItem(activeStorageKey(userId));
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
 }
 
-function loadLocalArchive() {
+/** Drop every cached workspace, whoever it belonged to. Called on sign-out. */
+function clearAllCachedWorkspaces() {
   try {
-    const raw = localStorage.getItem(ARCHIVE_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const doomed = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && (key.startsWith(ACTIVE_STORAGE_PREFIX) || key.startsWith('venturesim_chat_archive'))) {
+        doomed.push(key);
+      }
+    }
+    doomed.forEach((key) => localStorage.removeItem(key));
   } catch {
-    return [];
+    /* nothing we can do, and nothing that should break sign-out */
   }
 }
 
-export default function App() {
-  const saved = loadSavedActive();
+/**
+ * The signed-in workspace. Mounted with `key={user.id}` so switching accounts
+ * rebuilds it from scratch rather than inheriting the previous user's state.
+ */
+function Workspace({ user, onSignedOut }) {
+  const saved = loadSavedActive(user.id);
 
   const [sessionId, setSessionId] = useState(() => saved?.sessionId || `sess_${Date.now()}`);
   const [activeTab, setActiveTab] = useState(() => saved?.activeTab || 'idea');
@@ -52,8 +81,23 @@ export default function App() {
   const [hasEnoughContext, setHasEnoughContext] = useState(() => Boolean(saved?.hasEnoughContext));
   const [missingContextHints, setMissingContextHints] = useState(() => saved?.missingContextHints || []);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [chatArchive, setChatArchive] = useState(() => loadLocalArchive());
+  const [historySessions, setHistorySessions] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState(null);
   const [error, setError] = useState(null);
+
+  // A session can expire mid-visit. When the server says 401, drop back to the
+  // sign-in screen instead of silently failing every later request.
+  const handleApiError = useCallback(
+    (err) => {
+      if (err?.status === 401) {
+        onSignedOut();
+        return true;
+      }
+      return false;
+    },
+    [onSignedOut]
+  );
 
   function loadInitial() {
     setError(null);
@@ -89,9 +133,11 @@ export default function App() {
         hasEnoughContext,
         missingContextHints,
       };
-      localStorage.setItem(ACTIVE_STORAGE_KEY, JSON.stringify(stateToSave));
+      localStorage.setItem(activeStorageKey(user.id), JSON.stringify(stateToSave));
 
-      // Also keep archive updated once user has interacted (> 1 message)
+      // Persist to the account once the founder has actually said something.
+      // The server stamps the owner from the session cookie, so the record is
+      // only ever readable by this account.
       if (messages.length > 1) {
         const firstUserMsg = messages.find((m) => m.role === 'user')?.text || simData.twin.venture_name;
         const record = {
@@ -105,12 +151,7 @@ export default function App() {
           has_enough_context: hasEnoughContext,
           progress,
         };
-        setChatArchive((prev) => {
-          const next = [record, ...prev.filter((x) => x.session_id !== sessionId)].slice(0, 20);
-          localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify(next));
-          return next;
-        });
-        saveChatHistory(record).catch(() => {});
+        saveChatHistory(record).catch(handleApiError);
       }
     } catch {
       // ignore quota issues
@@ -119,17 +160,29 @@ export default function App() {
 
   function openHistoryDrawer() {
     setHistoryOpen(true);
+    setHistoryLoading(true);
+    setHistoryError(null);
     fetchChatHistory()
-      .then((remote) => {
-        if (Array.isArray(remote) && remote.length > 0) {
-          setChatArchive((prev) => {
-            const byId = new Map(prev.map((p) => [p.session_id, p]));
-            remote.forEach((r) => byId.set(r.session_id, r));
-            return Array.from(byId.values()).sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
-          });
+      .then((mine) => setHistorySessions(Array.isArray(mine) ? mine : []))
+      .catch((err) => {
+        if (!handleApiError(err)) {
+          setHistoryError("We couldn't load your saved conversations just now.");
         }
       })
-      .catch(() => {});
+      .finally(() => setHistoryLoading(false));
+  }
+
+  async function handleDeleteSession(sessionIdToDelete, event) {
+    event.stopPropagation();
+    try {
+      await deleteChatSession(sessionIdToDelete);
+      setHistorySessions((prev) => prev.filter((s) => s.session_id !== sessionIdToDelete));
+      if (sessionIdToDelete === sessionId) handleNewChat();
+    } catch (err) {
+      if (!handleApiError(err)) {
+        setHistoryError("We couldn't delete that conversation just now.");
+      }
+    }
   }
 
   function handleNewChat() {
@@ -147,7 +200,23 @@ export default function App() {
       .catch((err) => setError(err.message));
   }
 
-  function handleRestoreSession(sess) {
+  /**
+   * Reopen one of this account's saved conversations and keep building on it.
+   * The list only carries summaries, so the full transcript is fetched here --
+   * and the server will only hand it over to its owner.
+   */
+  async function handleRestoreSession(summary) {
+    setHistoryError(null);
+    let sess;
+    try {
+      sess = await fetchChatSession(summary.session_id);
+    } catch (err) {
+      if (!handleApiError(err)) {
+        setHistoryError("We couldn't reopen that conversation. Please try again.");
+      }
+      return;
+    }
+
     setSessionId(sess.session_id);
     setMessages(sess.messages?.length ? sess.messages : INITIAL_WELCOME);
     setAnswers(sess.answers || {});
@@ -158,8 +227,17 @@ export default function App() {
     setActiveTab('idea');
     setHistoryOpen(false);
     if (sess.twin) {
-      runSimulation(sess.twin).then(setSimData).catch(() => {});
+      runSimulation(sess.twin).then(setSimData).catch(handleApiError);
     }
+  }
+
+  async function handleSignOut() {
+    try {
+      await logout();
+    } catch {
+      /* the cookie is cleared server-side on any successful call; carry on */
+    }
+    onSignedOut();
   }
 
   async function refreshSim(updatedTwin) {
@@ -200,6 +278,14 @@ export default function App() {
       },
     };
     setSimData((prev) => (prev ? { ...prev, twin: updatedTwin } : prev));
+    refreshSim(updatedTwin);
+  }
+
+  function handleProfileChange(fields) {
+    if (!simData) return;
+    const updatedTwin = { ...simData.twin, ...fields };
+    setSimData((prev) => (prev ? { ...prev, twin: updatedTwin } : prev));
+    // Category and geography pick different benchmarks, so this has to re-run.
     refreshSim(updatedTwin);
   }
 
@@ -251,6 +337,8 @@ export default function App() {
         onToggleCurrency={handleToggleCurrency}
         isForecastUnlocked={isForecastUnlocked}
         onOpenAdmin={() => setActiveTab('admin')}
+        user={user}
+        onSignOut={handleSignOut}
       />
 
       <main className="page-container">
@@ -288,6 +376,7 @@ export default function App() {
             onParamChange={handleParamChange}
             onStartupCostChange={handleStartupCostChange}
             onIntakeUpdate={handleIntakeUpdate}
+            onProfileChange={handleProfileChange}
             onNavigateTab={(tab) => {
               setIsForecastUnlocked(true);
               setActiveTab(tab);
@@ -296,10 +385,10 @@ export default function App() {
         )}
 
         {activeTab === 'forecast' && (
-          <Screen2ProfitForecast
+          <ResultsOverview
             simData={simData}
             onBackToIdea={() => setActiveTab('idea')}
-            onGoToLeaks={() => setActiveTab('leaks')}
+            onSeeLeaks={() => setActiveTab('leaks')}
           />
         )}
 
@@ -330,8 +419,8 @@ export default function App() {
           <div className="admin-drawer" style={{ width: 'min(420px, 100vw)' }} onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <History size={17} color="#0b41c5" />
-                <h2 style={{ margin: 0, fontSize: 17 }}>Chat History</h2>
+                <History size={17} color="var(--brand-blue)" />
+                <h2 style={{ margin: 0, fontSize: 17 }}>Your conversations</h2>
               </div>
               <button type="button" className="btn-secondary" style={{ padding: 6 }} onClick={() => setHistoryOpen(false)}>
                 <X size={16} />
@@ -350,36 +439,102 @@ export default function App() {
                 <MessageSquarePlus size={15} /> Start New Chat Session
               </button>
 
-              {chatArchive.length === 0 ? (
+              {historyError && (
+                <div
+                  role="alert"
+                  style={{
+                    fontSize: 12.5,
+                    color: 'var(--critical-ink)',
+                    background: 'var(--crimson-soft)',
+                    border: '1px solid var(--critical-ink)',
+                    borderRadius: 6,
+                    padding: '9px 11px',
+                    marginBottom: 12,
+                  }}
+                >
+                  {historyError}
+                </div>
+              )}
+
+              {historyLoading ? (
                 <div className="text-muted" style={{ fontSize: 13, textAlign: 'center', padding: 24 }}>
-                  No saved chat sessions yet. Start chatting to save your progress automatically.
+                  Loading your conversations…
+                </div>
+              ) : historySessions.length === 0 ? (
+                <div className="text-muted" style={{ fontSize: 13, textAlign: 'center', padding: 24 }}>
+                  Nothing saved yet. Start chatting and your progress is kept to your account
+                  automatically.
                 </div>
               ) : (
                 <div style={{ display: 'grid', gap: 10 }}>
-                  {chatArchive.map((sess) => (
-                    <button
-                      key={sess.session_id}
-                      type="button"
-                      onClick={() => handleRestoreSession(sess)}
-                      className="card-muted"
-                      style={{
-                        textAlign: 'left',
-                        cursor: 'pointer',
-                        borderColor: sess.session_id === sessionId ? '#0b41c5' : '#dfe4ec',
-                        background: sess.session_id === sessionId ? '#eef4ff' : '#f8fafc',
-                      }}
-                    >
-                      <div style={{ fontWeight: 600, fontSize: 13.5, marginBottom: 4, color: '#111827' }}>
-                        {sess.title || 'Business Simulation Chat'}
+                  {historySessions.map((sess) => {
+                    const isCurrent = sess.session_id === sessionId;
+                    return (
+                      <div
+                        key={sess.session_id}
+                        className="card-muted"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: 8,
+                          borderColor: isCurrent ? 'var(--brand-blue)' : 'var(--border)',
+                          background: isCurrent ? 'var(--brand-blue-soft)' : 'var(--bg-muted)',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleRestoreSession(sess)}
+                          style={{
+                            flex: 1,
+                            textAlign: 'left',
+                            cursor: 'pointer',
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            font: 'inherit',
+                          }}
+                        >
+                          <div
+                            style={{
+                              fontWeight: 600,
+                              fontSize: 13.5,
+                              marginBottom: 4,
+                              color: 'var(--text-primary)',
+                            }}
+                          >
+                            {sess.title || 'Business Simulation Chat'}
+                          </div>
+                          <div
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              gap: 10,
+                              fontSize: 11.5,
+                              color: 'var(--text-muted)',
+                            }}
+                          >
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                              <Clock size={11} />{' '}
+                              {sess.updated_at ? new Date(sess.updated_at).toLocaleString() : 'Saved'}
+                            </span>
+                            <span>
+                              {sess.is_forecast_unlocked ? 'Unlocked ✓' : `${sess.progress || 0}%`}
+                            </span>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          style={{ padding: 5 }}
+                          title="Delete this conversation"
+                          aria-label={`Delete ${sess.title || 'this conversation'}`}
+                          onClick={(event) => handleDeleteSession(sess.session_id, event)}
+                        >
+                          <Trash2 size={13} />
+                        </button>
                       </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: '#6b7280' }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <Clock size={11} /> {sess.updated_at ? new Date(sess.updated_at).toLocaleString() : 'Saved'}
-                        </span>
-                        <span>{sess.is_forecast_unlocked ? 'Unlocked ✓' : `${sess.progress || 0}%`}</span>
-                      </div>
-                    </button>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -388,4 +543,85 @@ export default function App() {
       )}
     </div>
   );
+}
+
+/**
+ * Reads the verification token out of the URL and takes it back out of the
+ * address bar, so a single-use link is not left sitting in history or a
+ * copy-pasted URL.
+ */
+function takeVerifyTokenFromUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const token = params.get('verify');
+    if (!token) return null;
+    params.delete('verify');
+    const query = params.toString();
+    window.history.replaceState(
+      {},
+      '',
+      `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+    );
+    return token;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The auth gate. Nothing in the app renders until we know who the caller is:
+ * saved business ideas are private, so there is no anonymous mode to fall back
+ * to. An account that has not confirmed its email gets the confirm screen.
+ */
+export default function App() {
+  const [verifyToken] = useState(() => takeVerifyTokenFromUrl());
+  const [user, setUser] = useState(null);
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    fetchCurrentUser()
+      .then((me) => {
+        if (active) setUser(me);
+      })
+      .catch(() => {
+        if (active) setUser(null);
+      })
+      .finally(() => {
+        if (active) setChecking(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSignedOut = useCallback(() => {
+    clearAllCachedWorkspaces();
+    setUser(null);
+  }, []);
+
+  const handleAuthenticated = useCallback((me) => setUser(me), []);
+
+  if (checking && !verifyToken) {
+    return (
+      <div className="auth-shell">
+        <div className="auth-card">
+          <div className="auth-sub" style={{ margin: 0 }}>Waking up VentureSim…</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user || !user.email_verified) {
+    return (
+      <AuthScreen
+        verifyToken={verifyToken}
+        unverifiedUser={user && !user.email_verified ? user : null}
+        onAuthenticated={handleAuthenticated}
+        onSignedOut={handleSignedOut}
+      />
+    );
+  }
+
+  return <Workspace key={user.id} user={user} onSignedOut={handleSignedOut} />;
 }

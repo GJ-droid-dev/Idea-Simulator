@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VentureSim — option B, one order</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* Costs are not villains, so they stay in one quiet slate ramp.
+       The only saturated colour on the page is the money that was not there. */
+    --paper:  #FFFFFF;
+    --wash:   #F4F5F7;
+    --ink:    #1C1F24;
+    --muted:  #646B75;
+    --rule:   #E2E5E9;
+    --in:     #2E3A47;
+    --c1:     #3A4552;
+    --c2:     #54606E;
+    --c3:     #6E7A89;
+    --c4:     #8A95A2;
+    --c5:     #A7B0BB;
+    --c6:     #C3CAD3;
+    --gap:    #C02A52;
+    --font: "Space Grotesk", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font-family:var(--font);
+         font-size:16px; line-height:1.5; -webkit-font-smoothing:antialiased; }
+  .page { max-width:880px; margin:0 auto; padding:44px 28px 80px; }
+
+  .context { display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap;
+             font-size:14.5px; color:var(--muted); padding-bottom:14px;
+             border-bottom:1px solid var(--rule); margin-bottom:46px; }
+  .context strong { color:var(--ink); font-weight:600; }
+
+  h1 { margin:0 0 12px; font-size:clamp(30px,4.2vw,44px); font-weight:700;
+       letter-spacing:-0.025em; line-height:1.08; max-width:18ch; }
+  .lede { margin:0 0 52px; font-size:18px; color:var(--muted); max-width:56ch; }
+  .lede b { color:var(--ink); font-weight:600; }
+
+  /* ---------- the two towers ---------- */
+  .towers { display:grid; grid-template-columns:1fr 1fr; gap:48px;
+            align-items:end; margin-bottom:12px; max-width:620px; }
+  .tower-head { margin-bottom:12px; }
+  .tower-q { font-size:15px; color:var(--muted); margin:0 0 2px; }
+  .tower-amt { font-size:34px; font-weight:700; letter-spacing:-0.02em;
+               font-variant-numeric:tabular-nums; margin:0; }
+  .tower-amt.gap { color:var(--gap); }
+
+  .stack { display:flex; flex-direction:column-reverse; }
+  .block { display:flex; align-items:center; padding:0 12px; color:#fff;
+           font-size:13px; font-weight:500; white-space:nowrap; overflow:hidden; }
+  .block.light { color:var(--ink); }
+  .block b { font-weight:600; margin-left:auto; padding-left:12px;
+             font-variant-numeric:tabular-nums; }
+
+  /* Both stacks sit on the same floor, so the cost tower's extra height is the
+     shortfall. Mark the revenue level across it and hatch what rises above. */
+  .col { position:relative; }
+  .revenue-line { position:absolute; left:-12px; right:-12px; bottom:296px;
+                  border-top:2px dashed var(--gap); z-index:3; }
+  .revenue-line span { position:absolute; right:0; top:-21px; font-size:12px;
+                       font-weight:600; color:var(--gap); background:#fff; padding:0 6px; }
+  .gap-zone { position:absolute; left:0; right:0; bottom:296px; height:90px;
+              background:repeating-linear-gradient(-45deg,
+                rgba(192,42,82,.17) 0 7px, rgba(192,42,82,0) 7px 14px);
+              z-index:2; pointer-events:none; }
+  .gap-tag { margin:14px 0 0; font-size:15px; font-weight:600; color:var(--gap); }
+
+  .scale-note { margin:34px 0 0; padding:18px 20px; background:var(--wash);
+                border-radius:6px; font-size:17px; max-width:620px; }
+  .scale-note b { font-weight:700; }
+  .scale-note .big { color:var(--gap); font-size:20px; font-weight:700;
+                     font-variant-numeric:tabular-nums; }
+
+  h2 { font-size:22px; font-weight:600; letter-spacing:-0.015em; margin:58px 0 6px; }
+  .sub { margin:0 0 22px; color:var(--muted); max-width:60ch; }
+
+  table { width:100%; border-collapse:collapse; font-size:15.5px; }
+  th { text-align:left; font-weight:500; color:var(--muted); font-size:14px;
+       padding:0 0 10px; border-bottom:1px solid var(--rule); }
+  th:last-child, td:last-child { text-align:right; }
+  td { padding:12px 0; border-bottom:1px solid var(--rule);
+       font-variant-numeric:tabular-nums; }
+  td .chip { display:inline-block; width:11px; height:11px; border-radius:2px;
+             margin-right:9px; vertical-align:baseline; }
+  td .what { display:block; font-size:13.5px; color:var(--muted); margin-left:20px; }
+  tr.total td { font-weight:700; border-bottom:none; padding-top:16px; }
+  tr.total td:last-child { color:var(--gap); }
+
+  .fix { margin-top:16px; border:1px solid var(--rule); border-radius:8px; padding:26px; }
+  .fix h3 { margin:0 0 6px; font-size:18px; font-weight:600; }
+  .fix p { margin:0 0 20px; color:var(--muted); font-size:15px; }
+  .ladder { display:grid; gap:8px; margin-bottom:20px; }
+  .rung { display:grid; grid-template-columns:150px 1fr 92px; gap:14px; align-items:center;
+          font-size:14.5px; }
+  .rung-label { color:var(--muted); }
+  .rung-bar { height:26px; background:var(--wash); border-radius:3px; }
+  .rung-fill { height:26px; border-radius:3px; background:var(--gap); }
+  .rung-fill.sm { background:var(--c3); }
+  .rung-val { text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
+  .verdict-box { padding:15px 18px; background:#FCF0F3; border-left:3px solid var(--gap);
+                 border-radius:0 5px 5px 0; font-size:15px; }
+
+  .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:24px; }
+  button { font:inherit; font-size:15px; font-weight:500; padding:11px 18px;
+           border-radius:5px; border:1px solid var(--rule); background:transparent;
+           color:var(--ink); cursor:pointer; }
+  button.primary { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button:focus-visible { outline:3px solid var(--gap); outline-offset:2px; }
+
+  .source { margin:40px 0 0; font-size:13px; color:var(--muted); max-width:70ch; }
+
+  @media (max-width:640px) {
+    .page { padding:28px 18px 60px; }
+    .towers { grid-template-columns:1fr 1fr; gap:20px; }
+    .tower-amt { font-size:26px; }
+    .block { font-size:11.5px; padding:0 7px; }
+    .block b { display:none; }
+    .rung { grid-template-columns:110px 1fr 80px; gap:10px; font-size:13.5px; }
+  }
+
+  /* ---------- print ---------- */
+  @page { size: A4; margin: 12mm 11mm; }
+  @media print {
+    html, body { background: #fff !important; }
+    .page { max-width: none; padding: 0; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    button { display: none !important; }
+    .actions { display: none !important; }
+    h1, h2, h3, caption { break-after: avoid-page; }
+    section, .card, .fix, table, .towers, .flow { break-inside: avoid-page; }
+    tr { break-inside: avoid-page; }
+    a[href]::after { content: ""; }
+  }
+
+  /* ---- print pagination: single column, and only small units kept whole ---- */
+  @media print {
+    .layout, .cols, .split, .answer, .grid, .verdict, .towers, .shelf {
+      grid-template-columns: 1fr !important;
+      gap: 22px !important;
+    }
+    /* tall wrappers must be allowed to split, or Chrome emits blank pages */
+    section, .result, .verdict, .layout, .cols, .split, .grid, .answer,
+    .fix-block, .choices, .rows { break-inside: auto !important; }
+    /* keep only the small, self-contained units whole */
+    .fixnote, .side, .meter, .acard, .compare, .honest, .note, .shop,
+    .picker, .opts, .row, tr { break-inside: avoid-page !important; }
+    .side, .meter { margin-top: 18px !important; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <div class="context">
+    <span><strong>Home Store</strong> — a home decor shop selling across India</span>
+    <span>Last 30 days · 324 orders shipped</span>
+  </div>
+
+  <h1>Every order you sell costs you ₹553.</h1>
+  <p class="lede">
+    One order brings in <b>₹1,850</b>. Getting it made, advertised, packed and
+    delivered costs <b>₹2,403</b>. That difference happens on every single sale,
+    so selling more makes it worse.
+  </p>
+
+  <!-- the two towers: 1850 and 2403 to the same scale, 1px = 0.16 -->
+  <section class="towers" aria-label="What one order brings in, against what it costs">
+    <div>
+      <div class="tower-head">
+        <p class="tower-q">One order brings in</p>
+        <p class="tower-amt">₹1,850</p>
+      </div>
+      <div class="stack">
+        <div class="block" style="height:296px;background:var(--in)">
+          What the customer pays <b>₹1,850</b>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="tower-head">
+        <p class="tower-q">The same order costs</p>
+        <p class="tower-amt gap">₹2,403</p>
+      </div>
+      <div class="gap-zone" aria-hidden="true"></div>
+      <div class="revenue-line" aria-hidden="true"></div>
+      <div class="stack">
+        <div class="block" style="height:172px;background:var(--c1)">Making it <b>₹1,073</b></div>
+        <div class="block" style="height:98px;background:var(--c2)">Ads to find the buyer <b>₹610</b></div>
+        <div class="block" style="height:64px;background:var(--c3)">Returns <b>₹400</b></div>
+        <div class="block light" style="height:24px;background:var(--c5)">Bills <b>₹148</b></div>
+        <div class="block light" style="height:19px;background:var(--c6)">Post <b>₹118</b></div>
+        <div class="block light" style="height:9px;background:#D9DEE4"></div>
+      </div>
+    </div>
+  </section>
+
+  <p class="gap-tag">The hatched strip is ₹553 — spent on every order, with nothing behind it.</p>
+
+  <p class="scale-note">
+    Multiply that by the 324 orders shipped last month:
+    <span class="big">−₹1,79,275</span> <b>gone in 30 days.</b>
+    At this rate the ₹5,00,000 in the bank lasts <b>2.8 months</b>.
+  </p>
+
+  <h2>What the ₹2,403 is spent on</h2>
+  <p class="sub">Per order, and across the month. Nothing here is unusual for home decor — there is just too much of it against a ₹1,850 price.</p>
+
+  <table>
+    <thead>
+      <tr><th>Where it goes</th><th>Per order</th><th>Last month</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><span class="chip" style="background:var(--c1)"></span>Making the products
+          <span class="what">Stock, before anything is sold</span></td>
+        <td>₹1,073</td><td>₹3,47,652</td>
+      </tr>
+      <tr>
+        <td><span class="chip" style="background:var(--c2)"></span>Ads to find the buyer
+          <span class="what">₹610 of advertising wins one customer</span></td>
+        <td>₹610</td><td>₹1,97,640</td>
+      </tr>
+      <tr>
+        <td><span class="chip" style="background:var(--c3)"></span>Returns and refused deliveries
+          <span class="what">14 in 100 come back; others are refused at the door</span></td>
+        <td>₹400</td><td>₹1,29,639</td>
+      </tr>
+      <tr>
+        <td><span class="chip" style="background:var(--c5)"></span>Bills
+          <span class="what">Rent, salaries, software</span></td>
+        <td>₹148</td><td>₹48,000</td>
+      </tr>
+      <tr>
+        <td><span class="chip" style="background:var(--c6)"></span>Post
+          <span class="what">Parcels out, returns back</span></td>
+        <td>₹118</td><td>₹38,362</td>
+      </tr>
+      <tr>
+        <td><span class="chip" style="background:#D9DEE4"></span>Card and payment fees</td>
+        <td>₹54</td><td>₹17,383</td>
+      </tr>
+      <tr class="total">
+        <td>Short on every order</td><td>−₹553</td><td>−₹1,79,275</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>Can it be closed?</h2>
+  <p class="sub">Three things can be changed without redesigning the business. Here is how far each one gets you, per order.</p>
+
+  <div class="fix">
+    <h3>None of them reaches zero</h3>
+    <p>Each bar is what you would still lose per order after making that change.</p>
+
+    <div class="ladder">
+      <div class="rung">
+        <span class="rung-label">Today</span>
+        <div class="rung-bar"><div class="rung-fill" style="width:100%"></div></div>
+        <span class="rung-val">−₹553</span>
+      </div>
+      <div class="rung">
+        <span class="rung-label">Cheaper ads</span>
+        <div class="rung-bar"><div class="rung-fill" style="width:89%"></div></div>
+        <span class="rung-val">−₹492</span>
+      </div>
+      <div class="rung">
+        <span class="rung-label">Bigger baskets</span>
+        <div class="rung-bar"><div class="rung-fill" style="width:93%"></div></div>
+        <span class="rung-val">−₹517</span>
+      </div>
+      <div class="rung">
+        <span class="rung-label">Fewer returns</span>
+        <div class="rung-bar"><div class="rung-fill" style="width:94%"></div></div>
+        <span class="rung-val">−₹520</span>
+      </div>
+      <div class="rung">
+        <span class="rung-label">All three at once</span>
+        <div class="rung-bar"><div class="rung-fill sm" style="width:76%"></div></div>
+        <span class="rung-val">−₹423</span>
+      </div>
+    </div>
+
+    <p class="verdict-box">
+      Doing everything available still leaves <b>₹423 lost on every order</b>. The
+      ₹1,850 price is the problem, not the running costs. Either it has to rise to
+      about <b>₹2,400</b>, or the product has to cost materially less to make.
+    </p>
+
+    <div class="actions">
+      <button class="primary" type="button">Test a higher price</button>
+      <button type="button">Change my numbers</button>
+      <button type="button">Save as PDF</button>
+    </div>
+  </div>
+
+  <p class="source">
+    Compared against 26,258 real Olist home orders, 541,909 UCI retail transactions and
+    NYU Stern sector margins. Your figures came from the questions you answered; anything
+    left unanswered uses the category average.
+  </p>
+
+</main>
+</body>
+</html>
