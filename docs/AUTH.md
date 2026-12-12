@@ -163,19 +163,34 @@ value is weak the process will refuse to start, which is the intended behaviour.
 | --- | --- | --- | --- |
 | `VENTURESIM_ADMIN_KEY` | yes in production | — | admin question editor. Must pass the strength check |
 | `ENVIRONMENT` | no | `development` | `production` turns on `Secure` cookies and the strict admin-key check |
-| `VENTURESIM_DATA_DIR` | no | `server/app/data` | where the JSON stores live. **See the note below** |
+| `VENTURESIM_DATA_DIR` | no | `server/app/data` | where the JSON stores live. Set to `/app/data` in `fly.toml` so the volume is used |
 | `ALLOWED_ORIGINS` | no | dev: localhost:5173; prod: `PUBLIC_APP_URL` | CORS allow-list. The old `*` is gone — it is invalid with credentialed requests |
 | `PUBLIC_APP_URL` | no | the Fly URL in production | the origin verification links point at |
 | `EMAIL_PROVIDER` | no | unset (logging sender) | which outbound email sender to use |
 
-### Known issue: the Fly volume is not where the data is
+### The Fly volume now actually holds the data
 
 `fly.toml` mounts a volume at `/app/data`, but `WORKDIR` is `/app` and the stores
-default to `server/app/data`, i.e. `/app/app/data`. Nothing has been persisting
-across deploys. Setting `VENTURESIM_DATA_DIR=/app/data` as a deployment
-environment variable fixes it, and now matters a great deal more: users, sessions
-and verification tokens live there too. This was not changed here because it needs
-a deploy to verify.
+defaulted to `server/app/data`, i.e. `/app/app/data` — inside the image, discarded
+on every deploy. Nothing had been persisting. That was survivable when the only
+casualty was saved conversations; with accounts in the picture it would have
+wiped the user table on each deploy.
+
+`fly.toml` now sets `VENTURESIM_DATA_DIR = '/app/data'`, so `users.json`,
+`sessions.json`, `email_verification.json` and `chat_history.json` live on the
+volume.
+
+Two things to expect on the first deploy after this change:
+
+- **`questions.json` moves to the volume.** It will not be there yet, so the
+  questionnaire reseeds from `catalog.py` once. Admin edits were already being
+  lost on every deploy, so nothing is actually lost — but the defaults reappear.
+- **Benchmarks are unaffected.** `benchmark_sql.py` resolves its Parquet files
+  from the image, not from `VENTURESIM_DATA_DIR`, so they keep working.
+
+Verified by booting with `ENVIRONMENT=production` against an empty data directory:
+health, questionnaire, benchmarks, anonymous 401 and signup all behave, `Secure`
+is set on the session cookie, and CORS is limited to the public origin.
 
 ## Storage
 

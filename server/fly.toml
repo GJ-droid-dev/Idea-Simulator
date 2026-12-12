@@ -12,6 +12,11 @@ primary_region = 'sin'
 [env]
   ENVIRONMENT = 'production'
   PORT = '8000'
+  # The mount below lands at /app/data, but WORKDIR is /app and the JSON stores
+  # default to server/app/data -- i.e. /app/app/data, inside the image, which is
+  # thrown away on every deploy. Accounts, sessions and saved conversations live
+  # in those stores now, so point them at the volume explicitly.
+  VENTURESIM_DATA_DIR = '/app/data'
 
 [[mounts]]
   source = 'venturesim_data'
