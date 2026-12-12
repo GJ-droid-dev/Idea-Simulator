@@ -63,7 +63,7 @@ export default function SimpleFindingsSummary({ simData, messages, answers, onNa
         <div className="card-muted" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13.5, marginBottom: 6 }}>
-              <TrendingUp size={15} color="#0b41c5" /> Profit Forecast
+              <TrendingUp size={15} color="var(--brand-accent)" /> Profit Forecast
             </div>
             <p style={{ margin: 0, fontSize: 13, color: '#374151', lineHeight: 1.5 }}>
               {summary.profit_forecast_summary}

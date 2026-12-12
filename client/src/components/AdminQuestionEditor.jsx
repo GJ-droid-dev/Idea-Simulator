@@ -552,10 +552,10 @@ export default function AdminQuestionEditor({ onExit }) {
                           marginLeft: 28,
                           marginTop: 8,
                           paddingLeft: 14,
-                          borderLeft: '2px solid #0b41c5',
+                          borderLeft: '2px solid var(--brand-accent)',
                         }}
                       >
-                        <div className="card-muted" style={{ background: '#eef4ff', borderColor: '#bfdbfe' }}>
+                        <div className="card-muted" style={{ background: 'var(--brand-accent-soft)', borderColor: '#bfdbfe' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                             <div style={{ flex: 1 }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
@@ -935,7 +935,7 @@ export default function AdminQuestionEditor({ onExit }) {
                 <div className="chat-preview-card">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                     <div className="genai-avatar-sm" style={{ marginTop: 0 }}>
-                      <Sparkles size={12} color="#0b41c5" />
+                      <Sparkles size={12} color="var(--brand-accent)" />
                     </div>
                     <span style={{ fontWeight: 600, fontSize: 13 }}>
                       {form.prompt.trim() || 'Your question will appear here...'}
