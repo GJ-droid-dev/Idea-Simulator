@@ -1,6 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Mail, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
 import {
+  Lock,
+  Mail,
+  CheckCircle2,
+  AlertCircle,
+  ArrowRight,
+  Check,
+  Shield,
+  UserRound,
+} from 'lucide-react';
+import {
+  adminLogin,
   fetchPasswordPolicy,
   login,
   logout,
@@ -84,7 +94,13 @@ function Field({ label, hint, children }) {
   );
 }
 
-export default function AuthScreen({ verifyToken, unverifiedUser, onAuthenticated, onSignedOut }) {
+export default function AuthScreen({
+  verifyToken,
+  unverifiedUser,
+  onAuthenticated,
+  onSignedOut,
+  onAdminUnlocked,
+}) {
   const [mode, setMode] = useState(() => {
     if (verifyToken) return MODES.VERIFYING;
     if (unverifiedUser) return MODES.CONFIRM_PENDING;
@@ -189,17 +205,48 @@ export default function AuthScreen({ verifyToken, unverifiedUser, onAuthenticate
     }
   }
 
+  const [who, setWho] = useState('founder');
+  const [adminKey, setAdminKey] = useState('');
+  const [adminError, setAdminError] = useState(null);
+  const [adminBusy, setAdminBusy] = useState(false);
+
+  async function handleAdminUnlock(event) {
+    event.preventDefault();
+    setAdminError(null);
+    setAdminBusy(true);
+    try {
+      const key = adminKey.trim();
+      await adminLogin(key);
+      // The editor reads the key straight back out of sessionStorage, so
+      // storing it here is what signs the admin in.
+      sessionStorage.setItem('vs_admin_key', key);
+      setAdminKey('');
+      onAdminUnlocked();
+    } catch {
+      setAdminError('That passkey was not accepted.');
+    } finally {
+      setAdminBusy(false);
+    }
+  }
+
   const isSignUp = mode === MODES.SIGN_UP;
   const showForm = mode === MODES.SIGN_IN || isSignUp;
 
-  return (
-    <div className="auth-shell">
+  // The brand panel is for the first impression only; once someone is partway
+  // through confirming an email it is noise, so the card stands alone.
+  const showBrandPanel = showForm;
+
+  const card = (
       <div className="auth-card">
-        <div className="brand" style={{ marginBottom: 20, fontSize: 14 }}>
-          <span className="pill pill-dark" style={{ fontSize: 10 }}>VS</span>
-          <span>VENTURESIM</span>
-          <span className="brand-dot" />
-        </div>
+        {/* The panel beside this already carries the wordmark; repeating it
+            here just says the name twice in one eyeful. */}
+        {!showBrandPanel && (
+          <div className="brand" style={{ marginBottom: 20, fontSize: 14 }}>
+            <span className="pill pill-dark" style={{ fontSize: 10 }}>VS</span>
+            <span>VENTURESIM</span>
+            <span className="brand-dot" />
+          </div>
+        )}
 
         {mode === MODES.VERIFYING && (
           <div>
@@ -263,104 +310,217 @@ export default function AuthScreen({ verifyToken, unverifiedUser, onAuthenticate
 
         {showForm && (
           <div>
-            <div className="auth-icon">
-              <Lock size={17} color="#fff" />
-            </div>
-            <h1 className="auth-title">
-              {isSignUp ? 'Create your account' : 'Sign in to VentureSim'}
-            </h1>
-            <p className="auth-sub">
-              {isSignUp
-                ? 'Your business ideas, forecasts and saved conversations stay private to your account.'
-                : 'Pick up any of your saved business conversations where you left off.'}
-            </p>
-
-            {error && <Notice tone="bad">{error}</Notice>}
-            {notice && <Notice tone="info">{notice}</Notice>}
-
-            <form onSubmit={isSignUp ? handleSignUp : handleSignIn} noValidate>
-              <Field label="Email">
-                <input
-                  type="email"
-                  className="chat-input"
-                  style={{ width: '100%' }}
-                  value={email}
-                  autoComplete="email"
-                  autoFocus
-                  placeholder="you@company.com"
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </Field>
-
-              <Field
-                label="Password"
-                hint={isSignUp && hints.length > 0 ? hints.join(' · ') : undefined}
-              >
-                <input
-                  type="password"
-                  className="chat-input"
-                  style={{ width: '100%' }}
-                  value={password}
-                  autoComplete={isSignUp ? 'new-password' : 'current-password'}
-                  placeholder={isSignUp ? 'A phrase of a few words' : 'Your password'}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </Field>
-
+            <div className="auth-tabs" role="tablist" aria-label="Who is signing in">
               <button
-                type="submit"
-                className="btn-primary"
-                style={{ width: '100%', marginTop: 4 }}
-                disabled={busy || !email.trim() || !password}
+                type="button"
+                role="tab"
+                aria-selected={who === 'founder'}
+                className={`auth-tab ${who === 'founder' ? 'active' : ''}`}
+                onClick={() => {
+                  setWho('founder');
+                  setAdminError(null);
+                }}
               >
-                {busy ? 'Working…' : isSignUp ? 'Create account' : 'Sign in'}
-                {!busy && <ArrowRight size={14} />}
+                <UserRound size={13} /> Founder
               </button>
-            </form>
-
-            <div className="auth-switch">
-              {isSignUp ? (
-                <>
-                  Already have an account?{' '}
-                  <button
-                    type="button"
-                    className="auth-link"
-                    onClick={() => {
-                      resetMessages();
-                      setMode(MODES.SIGN_IN);
-                    }}
-                  >
-                    Sign in
-                  </button>
-                </>
-              ) : (
-                <>
-                  New here?{' '}
-                  <button
-                    type="button"
-                    className="auth-link"
-                    onClick={() => {
-                      resetMessages();
-                      setMode(MODES.SIGN_UP);
-                    }}
-                  >
-                    Create an account
-                  </button>
-                  {' · '}
-                  <button
-                    type="button"
-                    className="auth-link"
-                    disabled={!email.trim() || busy}
-                    onClick={handleResend}
-                  >
-                    Resend confirmation link
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={who === 'admin'}
+                className={`auth-tab ${who === 'admin' ? 'active' : ''}`}
+                onClick={() => {
+                  setWho('admin');
+                  resetMessages();
+                }}
+              >
+                <Shield size={13} /> Admin
+              </button>
             </div>
+            {who === 'admin' ? (
+              <div>
+                <div className="auth-icon">
+                  <Shield size={17} color="#fff" />
+                </div>
+                <h1 className="auth-title">Admin sign-in</h1>
+                <p className="auth-sub">
+                  The question flow editor. This is the deployment passkey, not an
+                  account -- no VentureSim account is needed.
+                </p>
+
+                {adminError && <Notice tone="bad">{adminError}</Notice>}
+
+                <form onSubmit={handleAdminUnlock} noValidate>
+                  <Field label="Admin passkey">
+                    <input
+                      type="password"
+                      className="chat-input"
+                      style={{ width: '100%' }}
+                      value={adminKey}
+                      autoComplete="off"
+                      placeholder="Paste the passkey"
+                      onChange={(e) => setAdminKey(e.target.value)}
+                    />
+                  </Field>
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    style={{ width: '100%', marginTop: 4 }}
+                    disabled={adminBusy || !adminKey.trim()}
+                  >
+                    {adminBusy ? 'Checking…' : 'Open the editor'}
+                    {!adminBusy && <ArrowRight size={14} />}
+                  </button>
+                </form>
+              </div>
+            ) : (
+              <div>
+              <div className="auth-icon">
+                <Lock size={17} color="#fff" />
+              </div>
+              <h1 className="auth-title">
+                {isSignUp ? 'Create your account' : 'Sign in to VentureSim'}
+              </h1>
+              <p className="auth-sub">
+                {isSignUp
+                  ? 'Your business ideas, forecasts and saved conversations stay private to your account.'
+                  : 'Pick up any of your saved business conversations where you left off.'}
+              </p>
+
+              {error && <Notice tone="bad">{error}</Notice>}
+              {notice && <Notice tone="info">{notice}</Notice>}
+
+              <form onSubmit={isSignUp ? handleSignUp : handleSignIn} noValidate>
+                <Field label="Email">
+                  <input
+                    type="email"
+                    className="chat-input"
+                    style={{ width: '100%' }}
+                    value={email}
+                    autoComplete="email"
+                    autoFocus
+                    placeholder="you@company.com"
+                    onChange={(e) => setEmail(e.target.value)}
+                  />
+                </Field>
+
+                <Field
+                  label="Password"
+                  hint={isSignUp && hints.length > 0 ? hints.join(' · ') : undefined}
+                >
+                  <input
+                    type="password"
+                    className="chat-input"
+                    style={{ width: '100%' }}
+                    value={password}
+                    autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                    placeholder={isSignUp ? 'A phrase of a few words' : 'Your password'}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
+                </Field>
+
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  style={{ width: '100%', marginTop: 4 }}
+                  disabled={busy || !email.trim() || !password}
+                >
+                  {busy ? 'Working…' : isSignUp ? 'Create account' : 'Sign in'}
+                  {!busy && <ArrowRight size={14} />}
+                </button>
+              </form>
+
+              <div className="auth-switch">
+                {isSignUp ? (
+                  <>
+                    Already have an account?{' '}
+                    <button
+                      type="button"
+                      className="auth-link"
+                      onClick={() => {
+                        resetMessages();
+                        setMode(MODES.SIGN_IN);
+                      }}
+                    >
+                      Sign in
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    New here?{' '}
+                    <button
+                      type="button"
+                      className="auth-link"
+                      onClick={() => {
+                        resetMessages();
+                        setMode(MODES.SIGN_UP);
+                      }}
+                    >
+                      Create an account
+                    </button>
+                    {' · '}
+                    <button
+                      type="button"
+                      className="auth-link"
+                      disabled={!email.trim() || busy}
+                      onClick={handleResend}
+                    >
+                      Resend confirmation link
+                    </button>
+                  </>
+                )}
+              </div>
+              </div>
+            )}
           </div>
         )}
       </div>
+  );
+
+  return (
+    <div className="auth-split">
+      {showBrandPanel ? (
+        <aside className="auth-brand">
+          <div className="auth-brand-mark">
+            <span className="auth-brand-chip">VS</span>
+            <span>VENTURESIM</span>
+          </div>
+
+          <h2 className="auth-brand-headline">
+            Find out if the numbers work before you spend the money
+          </h2>
+
+          <p className="auth-brand-sub">
+            Describe your store or your idea. VentureSim builds a model of it,
+            benchmarks the unit economics against real marketplace data, and
+            tells you what to change first.
+          </p>
+
+          <ul className="auth-brand-list">
+            <li>
+              <Check size={15} className="auth-brand-tick" strokeWidth={2.6} />
+              <span>See what each order really earns, after returns and ads</span>
+            </li>
+            <li>
+              <Check size={15} className="auth-brand-tick" strokeWidth={2.6} />
+              <span>Watch your runway against the fixes that could save it</span>
+            </li>
+            <li>
+              <Check size={15} className="auth-brand-tick" strokeWidth={2.6} />
+              <span>Find the leak that costs the most, not the loudest one</span>
+            </li>
+            <li>
+              <Check size={15} className="auth-brand-tick" strokeWidth={2.6} />
+              <span>Keep every conversation, and build on it later</span>
+            </li>
+          </ul>
+
+          <p className="auth-brand-foot">
+            Benchmarks come from real order data, not invented averages.
+          </p>
+        </aside>
+      ) : null}
+
+      <div className="auth-form-side">{card}</div>
     </div>
   );
 }
