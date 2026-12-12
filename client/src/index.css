@@ -1469,7 +1469,6 @@ input[type='range'] {
     var(--bg-page) 46%,
     var(--bg-muted) 100%
   );
-  border-right: 1px solid var(--border);
 }
 
 /* The same three-radial glow the landing hero uses, so the two screens
@@ -1483,6 +1482,18 @@ input[type='range'] {
     radial-gradient(circle at 74% 66%, rgba(192, 118, 21, 0.14), transparent 60%),
     radial-gradient(circle at 52% 90%, rgba(236, 190, 106, 0.22), transparent 64%);
   filter: blur(34px);
+  pointer-events: none;
+}
+
+.auth-brand::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0) 52%,
+    var(--bg-page) 100%
+  );
   pointer-events: none;
 }
 
@@ -1617,10 +1628,17 @@ input[type='range'] {
     min-height: 100vh;
   }
   .auth-brand {
-    border-right: none;
-    border-bottom: 1px solid var(--border);
     padding: 36px 24px 30px;
     gap: 18px;
+  }
+  /* Stacked, the wash has to dissolve downward instead of to the right --
+     same seam, rotated. */
+  .auth-brand::after {
+    background: linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0) 55%,
+      var(--bg-page) 100%
+    );
   }
   /* On a phone the checklist pushes the form below the fold, and the form is
      what the visit is for. */
