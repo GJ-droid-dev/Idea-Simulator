@@ -1234,10 +1234,13 @@ input[type='range'] {
 }
 
 .auth-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: var(--brand-blue);
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  /* The warm near-black, not the brand blue: a saturated cool block was the
+     one cold thing on a screen of warm paper. Matches the wordmark chip
+     beside it and the Start button on the landing hero. */
+  background: var(--bg-dark);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1423,4 +1426,205 @@ input[type='range'] {
   display: flex;
   justify-content: flex-end;
   gap: 9px;
+}
+
+/* ---- Split sign-in: value on the left, the form on the right ---- */
+.auth-split {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  background: var(--bg-page);
+}
+
+.auth-brand {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 26px;
+  padding: 56px clamp(36px, 5vw, 76px);
+  /* Built from the Sand tokens themselves rather than hand-mixed hex, so the
+     panel cannot drift away from the rest of the theme. The diagonal wash is
+     the borrowed idea; the palette is the house. */
+  background: linear-gradient(
+    135deg,
+    var(--bg-card) 0%,
+    var(--bg-page) 46%,
+    var(--bg-muted) 100%
+  );
+  border-right: 1px solid var(--border);
+}
+
+/* The same three-radial glow the landing hero uses, so the two screens
+   read as one product rather than two. */
+.auth-brand::before {
+  content: '';
+  position: absolute;
+  inset: -12%;
+  background:
+    radial-gradient(ellipse 50% 46% at 30% 28%, rgba(224, 168, 74, 0.3), transparent 70%),
+    radial-gradient(circle at 74% 66%, rgba(192, 118, 21, 0.14), transparent 60%),
+    radial-gradient(circle at 52% 90%, rgba(236, 190, 106, 0.22), transparent 64%);
+  filter: blur(34px);
+  pointer-events: none;
+}
+
+.auth-brand > * {
+  position: relative;
+  z-index: 1;
+}
+
+.auth-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 13px;
+  font-family: var(--font-mono);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.13em;
+  color: var(--text-primary);
+}
+
+.auth-brand-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--bg-dark);
+  color: var(--bg-card);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.auth-brand-headline {
+  font-size: clamp(26px, 2.9vw, 37px);
+  line-height: 1.14;
+  font-weight: 680;
+  letter-spacing: -0.022em;
+  color: var(--text-primary);
+  margin: 0;
+  max-width: 15ch;
+}
+
+.auth-brand-sub {
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  margin: 0;
+  max-width: 46ch;
+}
+
+.auth-brand-list {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.auth-brand-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-primary);
+}
+
+.auth-brand-tick {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--emerald);
+}
+
+.auth-brand-foot {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  margin: 6px 0 0;
+  max-width: 42ch;
+}
+
+.auth-form-side {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px;
+}
+
+/* ---- Who is signing in ---- */
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 20px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+
+.auth-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.auth-tab:hover:not(.active) {
+  color: var(--text-primary);
+}
+
+.auth-tab.active {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px rgba(70, 55, 25, 0.1);
+}
+
+@media (max-width: 900px) {
+  .auth-split {
+    grid-template-columns: 1fr;
+    min-height: 100vh;
+  }
+  .auth-brand {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    padding: 36px 24px 30px;
+    gap: 18px;
+  }
+  /* On a phone the checklist pushes the form below the fold, and the form is
+     what the visit is for. */
+  .auth-brand-list,
+  .auth-brand-foot {
+    display: none;
+  }
+  .auth-brand-headline {
+    font-size: 24px;
+    max-width: none;
+  }
+}
+
+/* The primary button on the sign-in screen follows the landing hero's Start
+   button -- warm near-black -- rather than the brand blue. Scoped to the auth
+   screen on purpose: .btn-primary is used all over the app and changing it
+   globally is a bigger call than this screen. */
+.auth-split .btn-primary {
+  background: var(--bg-dark);
+}
+.auth-split .btn-primary:hover:not(:disabled) {
+  background: #0e0c08;
 }

@@ -595,6 +595,7 @@ export default function App() {
   const [verifyToken] = useState(readVerifyTokenFromUrl);
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
+  const [adminOnly, setAdminOnly] = useState(false);
 
   // The token is held in state above; the address bar is cleaned up here so
   // the read stays pure.
@@ -636,6 +637,12 @@ export default function App() {
     );
   }
 
+  // An admin reaching the question editor is not a VentureSim user and should
+  // not need an account: the deployment passkey is the whole credential.
+  if (adminOnly && !user) {
+    return <AdminQuestionEditor onExit={() => setAdminOnly(false)} />;
+  }
+
   if (!user || !user.email_verified) {
     return (
       <AuthScreen
@@ -643,6 +650,7 @@ export default function App() {
         unverifiedUser={user && !user.email_verified ? user : null}
         onAuthenticated={handleAuthenticated}
         onSignedOut={handleSignedOut}
+        onAdminUnlocked={() => setAdminOnly(true)}
       />
     );
   }
