@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VentureSim — option E, one question, live consequence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper:  #FFFFFF;
+    --wash:   #F2F4F8;
+    --ink:    #0C1220;
+    --muted:  #58637A;
+    --rule:   #D6DCE6;
+    --blue:   #1140FF;   /* the single signal colour */
+    --blue-w: #E6EBFF;
+    --down:   #A82A1E;
+    --up:     #11674B;
+    --font: "Public Sans", system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font-family:var(--font);
+         font-size:15px; line-height:1.5; -webkit-font-smoothing:antialiased; }
+  .page { max-width:1080px; margin:0 auto; padding:0 26px 70px; }
+
+  /* ---------- progress rail ---------- */
+  .rail { position:sticky; top:0; background:var(--paper); padding:22px 0 16px;
+          border-bottom:1px solid var(--rule); margin-bottom:38px; z-index:5; }
+  .rail-top { display:flex; justify-content:space-between; align-items:baseline;
+              gap:16px; flex-wrap:wrap; margin-bottom:12px; }
+  .rail-top strong { font-size:15px; font-weight:700; letter-spacing:-0.01em; }
+  .rail-top span { font-size:13.5px; color:var(--muted); }
+  .dots { display:flex; gap:4px; align-items:center; }
+  .dot { height:6px; border-radius:3px; background:var(--rule); flex:1; }
+  .dot.done { background:var(--blue); }
+  .dot.now  { background:var(--blue); height:10px; border-radius:5px; }
+  .dot.skip { background:repeating-linear-gradient(90deg,
+                var(--rule) 0 3px, transparent 3px 6px); }
+  .legend { display:flex; gap:18px; flex-wrap:wrap; margin-top:10px;
+            font-size:12.5px; color:var(--muted); }
+  .legend i { display:inline-block; width:16px; height:5px; border-radius:3px;
+              margin-right:6px; vertical-align:middle; font-style:normal; }
+
+  /* ---------- the split ---------- */
+  .split { display:grid; grid-template-columns:1.25fr 1fr; gap:46px; align-items:start; }
+
+  .step-of { font-size:13.5px; color:var(--muted); margin:0 0 9px; }
+  h1 { font-size:clamp(25px,3.2vw,33px); font-weight:700; letter-spacing:-0.025em;
+       line-height:1.2; margin:0 0 10px; max-width:19ch; }
+  .plain { margin:0 0 26px; font-size:16px; color:var(--muted); max-width:46ch; }
+
+  .choices { display:grid; gap:9px; max-width:470px; }
+  .choice { display:flex; justify-content:space-between; align-items:center; gap:14px;
+            text-align:left; font:inherit; font-size:15px; padding:14px 17px;
+            border-radius:8px; border:1.5px solid var(--rule); background:var(--paper);
+            color:var(--ink); cursor:pointer; }
+  .choice:hover { border-color:var(--blue); }
+  .choice.on { border-color:var(--blue); background:var(--blue-w); font-weight:600; }
+  .choice:focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+  .choice em { font-style:normal; font-size:13px; color:var(--muted); font-weight:400;
+               white-space:nowrap; }
+  .choice.on em { color:var(--blue); font-weight:600; }
+
+  .dunno { margin:16px 0 0; font-size:13.5px; color:var(--muted); }
+  .dunno b { color:var(--ink); font-weight:600; }
+
+  /* ---------- the live meter ---------- */
+  .meter { background:var(--wash); border-radius:12px; padding:24px; position:sticky; top:142px; }
+  .meter h2 { margin:0 0 2px; font-size:14px; font-weight:600; }
+  .meter .hint { margin:0 0 20px; font-size:12.5px; color:var(--muted); }
+
+  .big { font-size:34px; font-weight:800; letter-spacing:-0.03em; color:var(--down);
+         margin:0; font-variant-numeric:tabular-nums; }
+  .big-cap { margin:2px 0 4px; font-size:13px; color:var(--muted); }
+  .moved { display:inline-flex; align-items:center; gap:6px; font-size:13px;
+           font-weight:600; color:var(--down); background:#FBE9E7; padding:3px 9px;
+           border-radius:12px; margin-bottom:20px; }
+
+  .track { position:relative; height:34px; background:#E2E7F0; border-radius:6px;
+           overflow:hidden; margin-bottom:6px; }
+  .track-in { position:absolute; left:0; top:0; bottom:0; width:77%; background:#1C3C78; }
+  .track-out { position:absolute; left:0; top:0; bottom:0; width:100%;
+               background:repeating-linear-gradient(-45deg,
+                 rgba(168,42,30,.22) 0 6px, rgba(168,42,30,0) 6px 12px); }
+  .track-mark { position:absolute; top:-3px; bottom:-3px; left:77%; width:2px; background:var(--ink); }
+  .track-key { display:flex; justify-content:space-between; font-size:12px;
+               color:var(--muted); margin-bottom:22px; }
+
+  .line { display:flex; justify-content:space-between; gap:12px; padding:8px 0;
+          border-top:1px solid #DFE4EC; font-size:13.5px; }
+  .line:first-of-type { border-top:none; }
+  .line b { font-variant-numeric:tabular-nums; font-weight:600; }
+  .line.live b { color:var(--blue); }
+  .line.live span:first-child::after { content:" ← just now"; color:var(--blue);
+                                        font-size:11.5px; font-weight:600; }
+
+  .guess { margin:18px 0 0; padding:12px 14px; background:var(--paper);
+           border:1px dashed var(--rule); border-radius:8px; font-size:12.5px;
+           color:var(--muted); }
+  .guess b { color:var(--ink); }
+
+  /* ---------- result ---------- */
+  .result { margin-top:56px; padding-top:36px; border-top:1px solid var(--rule); }
+  .result h2 { font-size:22px; font-weight:700; letter-spacing:-0.02em; margin:0 0 5px; }
+  .result .s { margin:0 0 24px; color:var(--muted); max-width:62ch; }
+  .answer { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+  .acard { border:1.5px solid var(--rule); border-radius:10px; padding:22px; }
+  .acard.lead { border-color:var(--ink); }
+  .acard h3 { margin:0 0 8px; font-size:16px; font-weight:700; }
+  .acard p { margin:0 0 12px; color:var(--muted); font-size:14px; }
+  .acard p:last-child { margin:0; }
+  .acard b { color:var(--ink); }
+  .acard .huge { font-size:30px; font-weight:800; color:var(--down); letter-spacing:-0.025em;
+                 margin:0 0 2px; font-variant-numeric:tabular-nums; }
+
+  @media (max-width:880px) {
+    .split, .answer { grid-template-columns:1fr; gap:28px; }
+    .meter { position:static; }
+    .rail { position:static; }
+  }
+
+  /* ---------- print ---------- */
+  @page { size:A4; margin:12mm 11mm; }
+  @media print {
+    html, body { background:#fff !important; }
+    .page { max-width:none; padding:0; }
+    * { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+    .rail, .meter { position:static; }
+    .meter, .acard, .choices, .result { break-inside:avoid-page; }
+    h1, h2, h3 { break-after:avoid-page; }
+  }
+
+  /* ---- print pagination: single column, and only small units kept whole ---- */
+  @media print {
+    .layout, .cols, .split, .answer, .grid, .verdict, .towers, .shelf {
+      grid-template-columns: 1fr !important;
+      gap: 22px !important;
+    }
+    /* tall wrappers must be allowed to split, or Chrome emits blank pages */
+    section, .result, .verdict, .layout, .cols, .split, .grid, .answer,
+    .fix-block, .choices, .rows { break-inside: auto !important; }
+    /* keep only the small, self-contained units whole */
+    .fixnote, .side, .meter, .acard, .compare, .honest, .note, .shop,
+    .picker, .opts, .row, tr { break-inside: avoid-page !important; }
+    .side, .meter { margin-top: 18px !important; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <div class="rail">
+    <div class="rail-top">
+      <strong>VentureSim</strong>
+      <span>Option E — every answer moves the number, and you can see it move</span>
+    </div>
+    <div class="dots" role="img" aria-label="Question 11 of 17. Nine answered, three skipped as not relevant, four remaining.">
+      <span class="dot done"></span><span class="dot done"></span><span class="dot done"></span>
+      <span class="dot done"></span><span class="dot done"></span><span class="dot skip"></span>
+      <span class="dot skip"></span><span class="dot done"></span><span class="dot done"></span>
+      <span class="dot done"></span><span class="dot now"></span><span class="dot"></span>
+      <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+      <span class="dot skip"></span><span class="dot"></span>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--blue)"></i>answered</span>
+      <span><i style="background:repeating-linear-gradient(90deg,var(--rule) 0 3px,transparent 3px 6px)"></i>not relevant to you — skipped</span>
+      <span><i style="background:var(--rule)"></i>still to come</span>
+    </div>
+  </div>
+
+  <div class="split">
+    <div>
+      <p class="step-of">Question 11 of 17 · about 2 minutes left</p>
+      <h1>How many orders come back to you?</h1>
+      <p class="plain">Parcels a customer sends back, plus the ones refused at the door and
+         shipped home again. Both cost you the same.</p>
+
+      <div class="choices">
+        <button class="choice" type="button"><span>Hardly any</span><em>under 3 in 100</em></button>
+        <button class="choice" type="button"><span>A few</span><em>about 5 in 100</em></button>
+        <button class="choice on" type="button"><span>Quite a lot</span><em>about 14 in 100</em></button>
+        <button class="choice" type="button"><span>It is a real problem</span><em>over 20 in 100</em></button>
+      </div>
+
+      <p class="dunno"><b>Not sure?</b> Skip it and I will use 14 in 100 — the home décor
+         average from 26,258 real orders. You can change it later.</p>
+    </div>
+
+    <aside class="meter">
+      <h2>Your shop, right now</h2>
+      <p class="hint">Recalculated after each answer.</p>
+
+      <p class="big">−₹1,79,275</p>
+      <p class="big-cap">a month</p>
+      <p class="moved">↓ ₹41,066 worse after that answer</p>
+
+      <div class="track" role="img" aria-label="Money out exceeds money in by 30 percent of revenue.">
+        <div class="track-out"></div>
+        <div class="track-in"></div>
+        <div class="track-mark"></div>
+      </div>
+      <div class="track-key"><span>money in</span><span>money out</span></div>
+
+      <div class="line"><span>Order value</span><b>₹1,850</b></div>
+      <div class="line"><span>Cost to win a buyer</span><b>₹610</b></div>
+      <div class="line live"><span>Lost to returns</span><b>₹400</b></div>
+      <div class="line"><span>Left per order</span><b style="color:var(--down)">−₹553</b></div>
+
+      <p class="guess">4 of these are still the category average, not your figures.
+         Answering the rest moves the number by roughly <b>±₹20,000</b>.</p>
+    </aside>
+  </div>
+
+  <section class="result">
+    <h2>At the end, the meter just gets bigger</h2>
+    <p class="s">Nothing new to learn. The panel they watched for two minutes becomes the
+       answer, so the result is already familiar before they read a word of it.</p>
+
+    <div class="answer">
+      <div class="acard lead">
+        <p class="huge">−₹1,79,275</p>
+        <p style="margin-bottom:14px">a month · 2.8 months of cash left</p>
+        <h3>Every order loses ₹553</h3>
+        <p>₹1,850 comes in, ₹2,403 goes out. Because the gap is on every sale, selling
+           more makes the loss bigger, not smaller.</p>
+      </div>
+      <div class="acard">
+        <h3>The one worth doing first</h3>
+        <p>Bring the cost of winning a customer from <b>₹610</b> to <b>₹549</b> with new ad
+           creative. Two weeks, about ₹5,000 to test, saves <b>₹19,764</b> a month.</p>
+        <p><b>But it does not fix this.</b> All three available changes together save
+           ₹42,066 — the shop would still lose <b>₹1.37 lakh</b> a month. The price has to
+           reach about <b>₹2,400</b>, or the product has to cost less to make.</p>
+      </div>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>

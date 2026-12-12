@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="midnight">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VentureSim — results</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* ============================================================
+     Tokens come from the app's own index.css. The three themes
+     change only the surface, ink and aura; the chart palette is
+     re-stepped per theme and each step was run through the
+     colourblind validator against that theme's own surface.
+     ============================================================ */
+  :root, [data-theme="daylight"] {
+    color-scheme: light;
+    --page:#F5F7FA; --card:#FFFFFF; --muted-bg:#F0F3F8;
+    --ink:#111827; --secondary:#4B5563; --muted:#6B7280;
+    --border:#DFE4EC; --border-strong:#C7D0DD; --grid:#E7EBF1;
+    --brand:#0B41C5; --brand-soft:#EEF4FF;
+    --s1:#0B41C5; --s2:#C07615; --s3:#9B2F74;
+    --c1:#8FB4EF; --c2:#6C9AE6; --c3:#4A80D9; --c4:#2A5FD0; --c5:#1E47A3; --c6:#152F66;
+    --crit:#DC3C3D; --crit-ink:#B02A2B; --good-ink:#0A6B50;
+    --hatch-bg:#F2F4F7; --hatch-ln:#D8DEE6;
+    --void-bg:#FBEAEA; --void-ln:#DC3C3D;
+    --btn:#111827; --btn-ink:#FFFFFF;
+    --shadow:0 8px 32px rgba(15,23,42,.05);
+    --aura:
+      radial-gradient(ellipse 52% 48% at 50% 48%, rgba(56,189,248,.34), rgba(59,130,246,.14) 45%, transparent 74%),
+      radial-gradient(circle at 38% 36%, rgba(14,165,233,.22), transparent 55%),
+      radial-gradient(circle at 64% 62%, rgba(11,65,197,.14), transparent 58%);
+  }
+  [data-theme="midnight"] {
+    color-scheme: dark;
+    --page:#0A1020; --card:#121A2B; --muted-bg:#19233A;
+    --ink:#E9EDF4; --secondary:#AEB9CC; --muted:#94A1B6;
+    --border:#243049; --border-strong:#32415E; --grid:#1E2A42;
+    --brand:#5B8FF0; --brand-soft:#17233C;
+    --s1:#5B8FF0; --s2:#D18E2E; --s3:#D064A0;
+    --c1:#B9D2F8; --c2:#9BBCF3; --c3:#7CA6EE; --c4:#5B8FF0; --c5:#3F72D6; --c6:#2E58AC;
+    --crit:#F2605F; --crit-ink:#FF8A88; --good-ink:#49C79B;
+    --hatch-bg:#162034; --hatch-ln:#2C3A56;
+    --void-bg:#2A1620; --void-ln:#F2605F;
+    --btn:#5B8FF0; --btn-ink:#08101F;
+    --shadow:0 10px 40px rgba(0,0,0,.42);
+    --aura:
+      radial-gradient(ellipse 54% 50% at 50% 46%, rgba(56,189,248,.30), rgba(59,130,246,.15) 46%, transparent 76%),
+      radial-gradient(circle at 36% 34%, rgba(91,143,240,.26), transparent 56%),
+      radial-gradient(circle at 66% 64%, rgba(208,100,160,.14), transparent 58%);
+  }
+  [data-theme="sand"] {
+    color-scheme: light;
+    --page:#F2EBDF; --card:#FCFAF5; --muted-bg:#EFE7D9;
+    --ink:#1F1B14; --secondary:#554D3F; --muted:#665D4D;
+    --border:#E3DACA; --border-strong:#CFC3AC; --grid:#E8DFCE;
+    --brand:#0B41C5; --brand-soft:#EAF0FF;
+    --s1:#0B41C5; --s2:#C07615; --s3:#9B2F74;
+    --c1:#8FB4EF; --c2:#6C9AE6; --c3:#4A80D9; --c4:#2A5FD0; --c5:#1E47A3; --c6:#152F66;
+    --crit:#C0392B; --crit-ink:#A32A1E; --good-ink:#0A6B50;
+    --hatch-bg:#F4EDE1; --hatch-ln:#DCD0B9;
+    --void-bg:#F7E6DF; --void-ln:#C0392B;
+    --btn:#1F1B14; --btn-ink:#FCFAF5;
+    --shadow:0 8px 32px rgba(70,55,25,.07);
+    --aura:
+      radial-gradient(ellipse 52% 48% at 50% 48%, rgba(224,168,74,.30), rgba(192,118,21,.13) 45%, transparent 74%),
+      radial-gradient(circle at 38% 36%, rgba(236,190,106,.24), transparent 55%),
+      radial-gradient(circle at 64% 62%, rgba(155,47,116,.09), transparent 58%);
+  }
+
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--page); color:var(--ink);
+         font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+         font-size:14.5px; line-height:1.5; -webkit-font-smoothing:antialiased; }
+  .page { max-width:1140px; margin:0 auto; padding:26px 24px 70px; }
+
+  /* ---------- top bar ---------- */
+  .top { display:flex; justify-content:space-between; align-items:center; gap:16px;
+         flex-wrap:wrap; margin-bottom:20px; }
+  .wordmark { font-weight:700; font-size:16px; letter-spacing:-0.02em; }
+  .themes { display:flex; gap:6px; align-items:center; }
+  .themes .lbl { font-family:'JetBrains Mono',monospace; font-size:10.5px;
+                 letter-spacing:.09em; color:var(--muted); margin-right:4px; }
+  .sw { font:inherit; font-size:12.5px; padding:6px 12px; border-radius:999px;
+        border:1px solid var(--border); background:var(--card); color:var(--secondary);
+        cursor:pointer; }
+  .sw[aria-pressed="true"] { background:var(--btn); color:var(--btn-ink);
+                             border-color:var(--btn); font-weight:600; }
+  .sw:focus-visible { outline:3px solid var(--brand); outline-offset:2px; }
+
+  /* ---------- hero, same aura as the start screen ---------- */
+  .hero { position:relative; overflow:hidden; background:var(--card);
+          border:1px solid var(--border); border-radius:20px;
+          padding:40px 36px 32px; margin-bottom:20px; box-shadow:var(--shadow); }
+  .hero-aura { position:absolute; inset:-15% -10%; background:var(--aura);
+               filter:blur(28px); pointer-events:none; }
+  .hero > *:not(.hero-aura) { position:relative; }
+  .badge { display:inline-flex; align-items:center; gap:9px; background:var(--card);
+           border:1px solid var(--border); border-radius:999px; padding:6px 14px 6px 7px;
+           box-shadow:0 2px 8px rgba(15,23,42,.05); margin-bottom:20px; }
+  .badge .ico { width:22px; height:22px; border-radius:6px; background:var(--btn);
+                color:var(--btn-ink); display:flex; align-items:center;
+                justify-content:center; font-size:12px; }
+  .badge span { font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:500;
+                letter-spacing:.1em; color:var(--ink); }
+
+  h1 { font-size:clamp(28px,3.8vw,42px); font-weight:800; letter-spacing:-0.033em;
+       line-height:1.08; margin:0 0 12px; max-width:20ch; }
+  .lede { margin:0 0 28px; font-size:16.5px; color:var(--secondary); max-width:60ch; }
+  .lede b { color:var(--ink); font-weight:600; }
+
+  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+  .tile { background:var(--card); border:1px solid var(--border); border-radius:13px;
+          padding:15px 17px; }
+  .tile .k { margin:0 0 5px; font-family:'JetBrains Mono',monospace; font-size:10px;
+             letter-spacing:.08em; color:var(--muted); }
+  .tile .v { margin:0; font-size:25px; font-weight:800; letter-spacing:-0.03em;
+             font-variant-numeric:tabular-nums; line-height:1.1; }
+  .tile .v.neg { color:var(--crit-ink); }
+  .tile .n { margin:4px 0 0; font-size:12px; color:var(--muted); }
+
+  /* ---------- cards ---------- */
+  .card { background:var(--card); border:1px solid var(--border); border-radius:18px;
+          padding:24px 26px; margin-bottom:20px; box-shadow:var(--shadow); }
+  .card h2 { font-size:19px; font-weight:700; letter-spacing:-0.022em; margin:0 0 3px; }
+  .card .hint { margin:0 0 4px; font-size:13.5px; color:var(--muted); max-width:78ch; }
+
+  .legend { display:flex; gap:20px; flex-wrap:wrap; margin:15px 0 6px; font-size:12.5px; }
+  .legend span { display:flex; align-items:center; gap:7px; color:var(--secondary); }
+  .legend i { width:15px; height:3px; border-radius:2px; display:inline-block; }
+  .legend i.blk { height:11px; border-radius:2px; }
+  .legend i.vt { width:3px; height:14px; border-radius:1px; }
+
+  svg { display:block; width:100%; height:auto; overflow:visible; }
+  .gl { stroke:var(--grid); stroke-width:1; }
+  .tk { fill:var(--muted); font-size:11.5px; font-family:'Inter',sans-serif; }
+  .serie { fill:none; stroke-width:2.5; stroke-linecap:round; }
+  .dl { font-size:12px; font-weight:600; font-family:'Inter',sans-serif; }
+
+  .duo { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:20px; }
+
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  caption { text-align:left; font-size:12.5px; color:var(--muted); margin-bottom:10px; }
+  th { text-align:right; font-weight:600; font-size:11.5px; color:var(--muted);
+       padding:0 0 9px; border-bottom:1px solid var(--border); vertical-align:bottom; }
+  th:first-child { text-align:left; }
+  td { text-align:right; padding:9px 0; border-bottom:1px solid var(--grid);
+       font-variant-numeric:tabular-nums; }
+  td:first-child { text-align:left; }
+  td small { display:block; font-size:11.5px; color:var(--muted); }
+  td .chip { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:8px; }
+  td.bad { color:var(--crit-ink); font-weight:600; }
+  td.ok  { color:var(--good-ink); font-weight:600; }
+  tr.tot td { font-weight:700; border-bottom:none; }
+
+  .warn { margin-top:14px; padding:13px 15px; background:var(--muted-bg);
+          border-radius:11px; font-size:12.5px; color:var(--secondary); }
+  .warn b { color:var(--ink); }
+
+  .verdict { background:var(--card); border:1px solid var(--border);
+             border-left:3px solid var(--brand); border-radius:0 18px 18px 0;
+             padding:21px 25px; box-shadow:var(--shadow); }
+  .verdict h3 { font-size:17px; font-weight:700; letter-spacing:-0.02em; margin:0 0 8px; }
+  .verdict p { margin:0 0 11px; font-size:14.5px; color:var(--secondary); max-width:80ch; }
+  .verdict p:last-child { margin:0; }
+  .verdict b { color:var(--ink); font-weight:600; }
+
+  .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:22px; }
+  button.go { font:inherit; font-size:15px; font-weight:600; padding:12px 22px;
+              border-radius:999px; border:1px solid var(--btn); background:var(--btn);
+              color:var(--btn-ink); cursor:pointer; }
+  button.alt { font:inherit; font-size:15px; font-weight:500; padding:12px 22px;
+               border-radius:999px; border:1px solid var(--border);
+               background:var(--card); color:var(--ink); cursor:pointer; }
+  button:focus-visible { outline:3px solid var(--brand); outline-offset:2px; }
+  .src { margin:22px 0 0; font-size:12px; color:var(--muted); max-width:86ch; }
+
+  @media (max-width:900px) {
+    .tiles { grid-template-columns:repeat(2,1fr); }
+    .duo { grid-template-columns:1fr; }
+  }
+  @page { size:340mm 730mm; margin:14mm; }
+  @media print {
+    .page { max-width:none; padding:0; }
+    * { -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
+    .themes, .actions { display:none !important; }
+    .card, .hero, .verdict, table { break-inside:avoid-page; }
+    .duo { grid-template-columns:1fr 1fr !important; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <div class="top">
+    <span class="wordmark">VentureSim</span>
+    <div class="themes">
+      <span class="lbl">THEME</span>
+      <button class="sw" type="button" aria-pressed="false">Daylight</button>
+      <button class="sw" type="button" aria-pressed="true">Midnight</button>
+      <button class="sw" type="button" aria-pressed="false">Sand</button>
+    </div>
+  </div>
+
+  <section class="hero">
+    <div class="hero-aura"></div>
+    <div class="badge"><span class="ico">✦</span><span>HOME STORE · 324 ORDERS</span></div>
+    <h1>Your money runs out in eleven weeks.</h1>
+    <p class="lede">
+      You have <b>₹5,00,000</b> and lose <b>₹1,79,275</b> a month. Your price is perfectly
+      normal for home décor — <b>that is exactly the problem.</b>
+    </p>
+    <div class="tiles">
+      <div class="tile"><p class="k">CASH TODAY</p><p class="v">₹5,00,000</p><p class="n">as you entered it</p></div>
+      <div class="tile"><p class="k">BURN A MONTH</p><p class="v neg">−₹1,79,275</p><p class="n">₹553 every order</p></div>
+      <div class="tile"><p class="k">RUNS OUT</p><p class="v neg">2.8 months</p><p class="n">about 11 weeks</p></div>
+      <div class="tile"><p class="k">BREAK-EVEN PRICE</p><p class="v">₹2,583</p><p class="n">you charge ₹1,850</p></div>
+    </div>
+  </section>
+
+  <div class="card">
+    <h2>What happens to your cash</h2>
+    <p class="hint">Three futures from today. Two hit the floor; only the price rise survives.</p>
+    <div class="legend">
+      <span><i style="background:var(--s1)"></i>Carry on as you are</span>
+      <span><i style="background:var(--s2)"></i>Do all three available fixes</span>
+      <span><i style="background:var(--s3)"></i>Raise the price to ₹2,600</span>
+    </div>
+    <svg viewBox="0 0 800 310" role="img"
+         aria-label="Cash over six months. Carrying on reaches zero at 2.8 months. All three fixes reaches zero at 3.6 months. Raising the price to 2,600 stays flat at about 5 lakh.">
+      <g>
+        <line class="gl" x1="70" y1="43.6"  x2="740" y2="43.6"/>
+        <line class="gl" x1="70" y1="90.9"  x2="740" y2="90.9"/>
+        <line class="gl" x1="70" y1="138.2" x2="740" y2="138.2"/>
+        <line class="gl" x1="70" y1="185.5" x2="740" y2="185.5"/>
+        <line class="gl" x1="70" y1="232.7" x2="740" y2="232.7"/>
+      </g>
+      <g class="tk" text-anchor="end">
+        <text x="58" y="47.6">₹5L</text><text x="58" y="94.9">₹4L</text>
+        <text x="58" y="142.2">₹3L</text><text x="58" y="189.5">₹2L</text>
+        <text x="58" y="236.7">₹1L</text><text x="58" y="284">0</text>
+      </g>
+      <line x1="70" y1="280" x2="740" y2="280" stroke="var(--border-strong)" stroke-width="1.5"/>
+      <g class="tk" text-anchor="middle">
+        <text x="70" y="298">today</text><text x="181.7" y="298">1 mo</text>
+        <text x="293.3" y="298">2</text><text x="405" y="298">3</text>
+        <text x="516.7" y="298">4</text><text x="628.3" y="298">5</text>
+        <text x="740" y="298">6</text>
+      </g>
+      <path class="serie" stroke="var(--s3)" d="M70,43.6 L740,31.9"/>
+      <path class="serie" stroke="var(--s2)" d="M70,43.6 L476.5,280"/>
+      <path class="serie" stroke="var(--s1)" d="M70,43.6 L381.6,280"/>
+      <circle cx="381.6" cy="280" r="4.5" fill="var(--s1)" stroke="var(--card)" stroke-width="2"/>
+      <circle cx="476.5" cy="280" r="4.5" fill="var(--s2)" stroke="var(--card)" stroke-width="2"/>
+      <text class="dl" x="377" y="268" text-anchor="end" fill="var(--s1)">2.8 mo</text>
+      <text class="dl" x="481" y="268" fill="var(--s2)">3.6 mo</text>
+      <text class="dl" x="748" y="35" fill="var(--s3)">₹2,600 price</text>
+      <text class="dl" x="148" y="113" text-anchor="end" fill="var(--s1)">as you are</text>
+      <text class="dl" x="382" y="223" fill="var(--s2)">all three fixes</text>
+    </svg>
+  </div>
+
+  <div class="card">
+    <h2>Why: your price sits in the middle of the category</h2>
+    <p class="hint">Every bar is a ₹300 slice of 26,164 real Olist home décor orders,
+       queried from the Parquet. An average price cannot carry your cost of winning a buyer.</p>
+    <div class="legend">
+      <span><i class="blk" style="background:var(--c2)"></i>Orders below your break-even</span>
+      <span><i class="blk" style="background:var(--c4)"></i>At or above it — 34.6% of the category</span>
+      <span><i class="vt" style="background:var(--crit)"></i>You, ₹1,850 · 48th</span>
+      <span><i class="vt" style="background:var(--s3)"></i>Break-even, ₹2,583 · 65th</span>
+    </div>
+    <svg viewBox="0 0 800 300" role="img"
+         aria-label="Histogram of 26,164 real Olist home décor orders in 300-rupee slices, peaking between 900 and 1,200 rupees. Your price of 1,850 is at the 48th percentile. Break-even at 2,583 is the 65th; 34.6 percent of orders already sit above it.">
+      <g>
+        <rect x="60.0" y="235.2" width="32.3" height="14.8" rx="2" fill="var(--c2)"/>
+        <rect x="94.3" y="142.1" width="32.3" height="107.9" rx="2" fill="var(--c2)"/>
+        <rect x="128.6" y="127.1" width="32.3" height="122.9" rx="2" fill="var(--c2)"/>
+        <rect x="162.9" y="30.0" width="32.3" height="220.0" rx="2" fill="var(--c2)"/>
+        <rect x="197.1" y="79.7" width="32.3" height="170.3" rx="2" fill="var(--c2)"/>
+        <rect x="231.4" y="110.4" width="32.3" height="139.6" rx="2" fill="var(--c2)"/>
+        <rect x="265.7" y="144.9" width="32.3" height="105.1" rx="2" fill="var(--c2)"/>
+        <rect x="300.0" y="75.4" width="32.3" height="174.6" rx="2" fill="var(--c2)"/>
+        <rect x="334.3" y="192.8" width="32.3" height="57.2" rx="2" fill="var(--c4)"/>
+        <rect x="368.6" y="165.2" width="32.3" height="84.8" rx="2" fill="var(--c4)"/>
+        <rect x="402.9" y="191.9" width="32.3" height="58.1" rx="2" fill="var(--c4)"/>
+        <rect x="437.1" y="186.1" width="32.3" height="63.9" rx="2" fill="var(--c4)"/>
+        <rect x="471.4" y="211.2" width="32.3" height="38.8" rx="2" fill="var(--c4)"/>
+        <rect x="505.7" y="218.9" width="32.3" height="31.1" rx="2" fill="var(--c4)"/>
+        <rect x="540.0" y="209.2" width="32.3" height="40.8" rx="2" fill="var(--c4)"/>
+        <rect x="574.3" y="210.4" width="32.3" height="39.6" rx="2" fill="var(--c4)"/>
+        <rect x="608.6" y="232.0" width="32.3" height="18.0" rx="2" fill="var(--c4)"/>
+        <rect x="642.9" y="231.6" width="32.3" height="18.4" rx="2" fill="var(--c4)"/>
+        <rect x="677.1" y="232.1" width="32.3" height="17.9" rx="2" fill="var(--c4)"/>
+        <rect x="711.4" y="236.1" width="32.3" height="13.9" rx="2" fill="var(--c4)"/>
+        <rect x="745.7" y="134.6" width="32.3" height="115.4" rx="2" fill="var(--c4)"/>
+      </g>
+      <line x1="60" y1="250" x2="780" y2="250" stroke="var(--border-strong)" stroke-width="1.5"/>
+      <line x1="271.4" y1="18" x2="271.4" y2="250" stroke="var(--crit)" stroke-width="2.5"/>
+      <text class="dl" x="266" y="14" text-anchor="end" fill="var(--crit-ink)">you · ₹1,850 · 48th</text>
+      <line x1="355.2" y1="18" x2="355.2" y2="250" stroke="var(--s3)" stroke-width="2.5" stroke-dasharray="5 4"/>
+      <text class="dl" x="361" y="14" fill="var(--s3)">break-even · ₹2,583 · 65th</text>
+      <path d="M271.4,266 L355.2,266" stroke="var(--s3)" stroke-width="1.5"/>
+      <path d="M271.4,262 L271.4,270 M355.2,262 L355.2,270" stroke="var(--s3)" stroke-width="1.5"/>
+      <text class="dl" x="313" y="282" text-anchor="middle" fill="var(--s3)">a 40% rise</text>
+      <g class="tk" text-anchor="middle">
+        <text x="60" y="266">₹0</text><text x="197.1" y="266">₹1,200</text>
+        <text x="434" y="266">₹3,600</text><text x="608.6" y="266">₹4,800</text>
+        <text x="761.9" y="266">₹6,000+</text>
+      </g>
+      <text class="tk" x="60" y="296">Real orders per ₹300 slice · tallest bar = 3,482 orders</text>
+    </svg>
+  </div>
+
+  <div class="duo">
+    <div class="card">
+      <h2>Your four numbers, checked against the data</h2>
+      <table>
+        <caption>What the datasets actually contain for each one.</caption>
+        <thead><tr><th>Your figure</th><th>You</th><th>Category</th><th>Verdict</th></tr></thead>
+        <tbody>
+          <tr><td>Order value<small>26,164 real orders</small></td><td>₹1,850</td><td>₹1,897 median</td><td class="ok">48th — typical</td></tr>
+          <tr><td>Returns<small>one UCI constant, not a spread</small></td><td>14.0%</td><td>14.81%</td><td>the benchmark itself</td></tr>
+          <tr><td>Product margin<small>one Damodaran constant</small></td><td>42%</td><td>42%</td><td>the benchmark itself</td></tr>
+          <tr><td>Cost per buyer<small>no category data exists</small></td><td class="bad">₹610</td><td>—</td><td class="bad">cannot be ranked</td></tr>
+        </tbody>
+      </table>
+      <p class="warn"><b>Worth knowing:</b> only order value has a real distribution behind
+         it. Returns and margin are single constants given to every user in the category, so
+         "you match the benchmark" on those lines is true by construction, not a finding.</p>
+    </div>
+
+    <div class="card">
+      <h2>What closes the ₹1,79,275 gap</h2>
+      <p class="hint">Each bar is how much of the monthly gap that change recovers.</p>
+      <svg viewBox="0 0 400 196" role="img"
+           aria-label="Against a monthly gap of 1,79,275 rupees: cheaper ads recover 19,764, bigger baskets 11,688, fewer returns 10,614, all three together 42,066 or 23 percent, and a price of 2,600 recovers the whole gap.">
+        <defs>
+          <pattern id="gp" width="7" height="7" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
+            <rect width="7" height="7" fill="var(--hatch-bg)"/>
+            <line x1="0" y1="0" x2="0" y2="7" stroke="var(--hatch-ln)" stroke-width="2.5"/>
+          </pattern>
+        </defs>
+        <g><rect x="140" y="8" width="236" height="22" rx="5" fill="url(#gp)"/>
+           <rect x="140" y="8" width="26" height="22" rx="5" fill="var(--s2)"/>
+           <text class="tk" x="132" y="23" text-anchor="end">Cheaper ads</text>
+           <text class="tk" x="382" y="23">₹19,764</text></g>
+        <g><rect x="140" y="42" width="236" height="22" rx="5" fill="url(#gp)"/>
+           <rect x="140" y="42" width="15.4" height="22" rx="5" fill="var(--s2)"/>
+           <text class="tk" x="132" y="57" text-anchor="end">Bigger baskets</text>
+           <text class="tk" x="382" y="57">₹11,688</text></g>
+        <g><rect x="140" y="76" width="236" height="22" rx="5" fill="url(#gp)"/>
+           <rect x="140" y="76" width="14" height="22" rx="5" fill="var(--s2)"/>
+           <text class="tk" x="132" y="91" text-anchor="end">Fewer returns</text>
+           <text class="tk" x="382" y="91">₹10,614</text></g>
+        <g><rect x="140" y="110" width="236" height="22" rx="5" fill="url(#gp)"/>
+           <rect x="140" y="110" width="55.4" height="22" rx="5" fill="var(--s2)"/>
+           <text class="tk" x="132" y="125" text-anchor="end" font-weight="600">All three at once</text>
+           <text class="tk" x="382" y="125" font-weight="600">₹42,066</text></g>
+        <g><rect x="140" y="146" width="236" height="22" rx="5" fill="url(#gp)"/>
+           <rect x="140" y="146" width="236" height="22" rx="5" fill="var(--s3)"/>
+           <text class="tk" x="132" y="161" text-anchor="end" font-weight="600">Price at ₹2,600</text>
+           <text class="tk" x="382" y="161" font-weight="600">₹1,83,398</text></g>
+        <line x1="140" y1="180" x2="376" y2="180" stroke="var(--border-strong)" stroke-width="1"/>
+        <text class="tk" x="140" y="194">no help</text>
+        <text class="tk" x="376" y="194" text-anchor="end">gap closed</text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="verdict">
+    <h3>What to do</h3>
+    <p>Your price is the <b>48th percentile</b> for home décor — dead average. The trouble is
+       that an average price cannot carry <i>your</i> costs: ₹610 to win each buyer is far
+       more than an average shop bears at ₹1,850 an order.</p>
+    <p>Two honest routes, both on the histogram. Move right to <b>₹2,583</b>, the 65th
+       percentile, where <b>9,042 of these 26,164 orders already sit</b>. Or cut what it
+       costs to win a buyer so an average price works. The three available fixes recover
+       <b>₹42,066</b> — 23% of the gap, and not enough on their own.</p>
+  </div>
+
+  <div class="actions">
+    <button class="go" type="button">Model a ₹2,600 price</button>
+    <button class="alt" type="button">Change my answers</button>
+    <button class="alt" type="button">Save as PDF</button>
+  </div>
+
+  <p class="src">
+    Histogram, median and percentiles computed from <i>olist_orders.parquet</i> (26,164
+    non-cancelled Home orders) at ₹83 to the dollar. Returns and margin from
+    <i>empirical_margins_and_uci.parquet</i> — both single category constants. Break-even
+    solves 0.75472 × revenue = ₹6,31,654, the costs that do not move with price.
+  </p>
+
+</main>
+</body>
+</html>

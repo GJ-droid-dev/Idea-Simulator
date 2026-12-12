@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VentureSim — redesigned results page (mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper:   #F1F4F7;
+    --surface: #FFFFFF;
+    --ink:     #14202C;
+    --ink-soft:#4A5A6A;
+    --rule:    #D7DFE7;
+    --keep:    #1B4D7A;
+    --leak:    #B1541C;
+    --leak-2:  #C9793F;
+    --leak-3:  #DFA06B;
+    --act:     #0A6B50;
+
+    --display: "Fraunces", Georgia, "Times New Roman", serif;
+    --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 16px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page { max-width: 1060px; margin: 0 auto; padding: 40px 28px 80px; }
+
+  /* ---------- context line ---------- */
+  .context {
+    display: flex; justify-content: space-between; align-items: baseline;
+    gap: 16px; flex-wrap: wrap;
+    padding-bottom: 14px; border-bottom: 1px solid var(--rule); margin-bottom: 40px;
+  }
+  .context p { margin: 0; color: var(--ink-soft); font-size: 15px; }
+  .context strong { color: var(--ink); font-weight: 600; }
+  .context .where { font-size: 14px; color: var(--ink-soft); }
+
+  /* ---------- verdict ---------- */
+  .verdict { max-width: 23ch; margin: 0 0 10px; font-family: var(--display);
+             font-weight: 600; font-size: clamp(36px, 5.4vw, 60px); line-height: 1.05;
+             letter-spacing: -0.015em; }
+  .verdict-sub { max-width: 62ch; margin: 0 0 46px; font-size: 18px; color: var(--ink-soft); }
+  .verdict-sub b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- hero: money in vs money out ---------- */
+  /* Both bars share one coordinate space so the second visibly runs past the
+     end of the first. That overhang is the whole argument of the page. */
+  .flow { position: relative; margin-bottom: 14px; padding-bottom: 34px; }
+  .flow-row { margin-bottom: 28px; }
+  .flow-head { display: flex; justify-content: space-between; align-items: baseline;
+               margin-bottom: 8px; gap: 12px; }
+  .flow-name { font-size: 17px; font-weight: 600; }
+  .flow-total { font-family: var(--display); font-size: 25px; font-weight: 600;
+                font-variant-numeric: tabular-nums; }
+  .flow-total.in  { color: var(--keep); }
+  .flow-total.out { color: var(--leak); }
+
+  .track { position: relative; height: 54px; }
+  .bar { display: flex; height: 54px; border-radius: 3px; overflow: hidden; }
+  .seg { position: relative; display: flex; align-items: center; justify-content: center;
+         color: #fff; font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  .seg span { padding: 0 6px; opacity: 0; }         /* label shown only when it fits */
+  .seg.wide span { opacity: 1; }
+  /* White type does not carry on the two paler segments (3.3:1 and 2.2:1);
+     ink on the same fills measures 5.0:1 and 7.3:1. */
+  .seg.on-light { color: var(--ink); }
+
+  /* the vertical line where incoming money is exhausted, drawn through both bars */
+  .cutoff { position: absolute; left: 76.98%; top: 24px; bottom: 34px;
+            width: 0; border-left: 2px dashed var(--ink); z-index: 3; }
+
+  /* everything to the right of that line is spending with nothing behind it */
+  .overhang { position: absolute; left: 76.98%; right: 0; top: 24px; bottom: 34px;
+              background: repeating-linear-gradient(
+                -45deg, rgba(177,84,28,.13) 0 6px, rgba(177,84,28,0) 6px 12px);
+              z-index: 2; pointer-events: none; }
+  .overhang-label {
+    position: absolute; left: 76.98%; right: 0; bottom: 0;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    font-size: 13px; font-weight: 600; color: var(--leak); z-index: 4;
+  }
+  .overhang-label::before {
+    content: ""; flex: 1; height: 1px; background: var(--leak); opacity: .45;
+  }
+  .overhang-label::after {
+    content: ""; flex: 1; height: 1px; background: var(--leak); opacity: .45;
+  }
+
+  .shortfall-note { margin: 10px 0 0; font-size: 15px; color: var(--ink-soft); max-width: 60ch; }
+  .shortfall-note b { color: var(--leak); font-weight: 600; }
+
+  /* ---------- breakdown ---------- */
+  h2 { font-family: var(--display); font-weight: 600; font-size: 25px;
+       margin: 56px 0 6px; letter-spacing: -0.01em; }
+  .section-intro { margin: 0 0 22px; color: var(--ink-soft); max-width: 64ch; }
+
+  .costs { list-style: none; margin: 0; padding: 0; }
+  .costs li { display: grid; grid-template-columns: 14px 1fr auto;
+              gap: 14px; align-items: baseline;
+              padding: 13px 0; border-bottom: 1px solid var(--rule); }
+  .swatch { width: 14px; height: 14px; border-radius: 3px; align-self: center; }
+  .cost-name { font-weight: 500; }
+  .cost-note { display: block; font-size: 14px; color: var(--ink-soft); font-weight: 400; }
+  .cost-val { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+
+  /* ---------- the fix ---------- */
+  .fix { background: var(--surface); border: 1px solid var(--rule);
+         border-radius: 6px; padding: 28px; margin-top: 10px; }
+  .fix h3 { margin: 0 0 4px; font-size: 19px; font-weight: 600; }
+  .fix .detail { margin: 0 0 22px; color: var(--ink-soft); font-size: 15px; }
+
+  .compare { display: grid; gap: 10px; margin-bottom: 22px; }
+  .compare-row { display: grid; grid-template-columns: 90px 1fr auto; gap: 14px;
+                 align-items: center; }
+  .compare-label { font-size: 14px; color: var(--ink-soft); }
+  .compare-track { background: #EDF1F5; border-radius: 3px; height: 30px; }
+  .compare-fill { height: 30px; border-radius: 3px; background: var(--leak); }
+  .compare-fill.better { background: var(--act); }
+  .compare-val { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 15px; }
+
+  .honest { margin: 0; padding: 16px 18px; background: #FBF2EC;
+            border-left: 3px solid var(--leak); border-radius: 0 4px 4px 0;
+            font-size: 15px; }
+  .honest b { font-weight: 600; }
+
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 26px; }
+  button { font: inherit; font-size: 15px; font-weight: 500; padding: 11px 18px;
+           border-radius: 5px; cursor: pointer; border: 1px solid transparent; }
+  .btn-act { background: var(--act); color: #fff; }
+  .btn-quiet { background: transparent; color: var(--ink); border-color: var(--rule); }
+  button:focus-visible { outline: 3px solid var(--keep); outline-offset: 2px; }
+
+  .source { margin: 40px 0 0; font-size: 13.5px; color: var(--ink-soft);
+            max-width: 72ch; line-height: 1.6; }
+
+  @media (max-width: 680px) {
+    .page { padding: 28px 18px 60px; }
+    .flow-head { flex-direction: column; gap: 2px; }
+    .costs li { grid-template-columns: 14px 1fr; }
+    .cost-val { grid-column: 2; }
+    .compare-row { grid-template-columns: 74px 1fr; }
+    .compare-val { grid-column: 2; }
+    /* The overhang is too narrow on a phone to caption in place, so the label
+       drops below the bars and the hatched zone speaks for itself. */
+    .flow { padding-bottom: 8px; }
+    .cutoff, .overhang { bottom: 8px; }
+    .overhang-label {
+      position: static; justify-content: flex-start; margin: 14px 0 0;
+      font-size: 14px;
+    }
+    .overhang-label::before, .overhang-label::after { content: none; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .bar .seg { animation: grow .5s cubic-bezier(.2,.7,.3,1) both; }
+    @keyframes grow { from { transform: scaleX(.6); opacity: .4 } to { transform: none; opacity: 1 } }
+  }
+
+  /* ---------- print ---------- */
+  @page { size: A4; margin: 12mm 11mm; }
+  @media print {
+    html, body { background: #fff !important; }
+    .page { max-width: none; padding: 0; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    button { display: none !important; }
+    .actions { display: none !important; }
+    h1, h2, h3, caption { break-after: avoid-page; }
+    section, .card, .fix, table, .towers, .flow { break-inside: avoid-page; }
+    tr { break-inside: avoid-page; }
+    a[href]::after { content: ""; }
+  }
+
+  /* ---- print pagination: single column, and only small units kept whole ---- */
+  @media print {
+    .layout, .cols, .split, .answer, .grid, .verdict, .towers, .shelf {
+      grid-template-columns: 1fr !important;
+      gap: 22px !important;
+    }
+    /* tall wrappers must be allowed to split, or Chrome emits blank pages */
+    section, .result, .verdict, .layout, .cols, .split, .grid, .answer,
+    .fix-block, .choices, .rows { break-inside: auto !important; }
+    /* keep only the small, self-contained units whole */
+    .fixnote, .side, .meter, .acard, .compare, .honest, .note, .shop,
+    .picker, .opts, .row, tr { break-inside: avoid-page !important; }
+    .side, .meter { margin-top: 18px !important; }
+  }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <div class="context">
+    <p><strong>Home Store</strong> — a home decor shop selling across India</p>
+    <p class="where">Last 30 days · 324 orders shipped</p>
+  </div>
+
+  <h1 class="verdict">This shop spends more than it earns.</h1>
+  <p class="verdict-sub">
+    Every order brings in ₹1,850 but costs ₹2,403 to fulfil, so the more it sells the
+    more it loses. Last month that came to <b>₹1.79 lakh</b> gone.
+  </p>
+
+  <!-- HERO -->
+  <section class="flow" aria-label="Money in compared with money out">
+    <div class="flow-row">
+      <div class="flow-head">
+        <span class="flow-name">Money coming in</span>
+        <span class="flow-total in">₹5,99,400</span>
+      </div>
+      <div class="track">
+        <div class="bar">
+          <div class="seg wide" style="width:76.98%;background:var(--keep)"><span>324 orders sold</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flow-row">
+      <div class="flow-head">
+        <span class="flow-name">Money going out</span>
+        <span class="flow-total out">₹7,78,675</span>
+      </div>
+      <div class="track">
+        <div class="bar">
+          <div class="seg wide" style="width:44.65%;background:var(--leak)"><span>Making the products</span></div>
+          <div class="seg wide on-light" style="width:25.38%;background:var(--leak-2)"><span>Ads</span></div>
+          <div class="seg wide on-light" style="width:16.65%;background:var(--leak-3)"><span>Returns</span></div>
+          <div class="seg" style="width:6.16%;background:#9C5F3C"><span>Bills</span></div>
+          <div class="seg" style="width:4.93%;background:#7E5340"><span>Post</span></div>
+          <div class="seg" style="width:2.23%;background:#6B4A3C"><span>Fees</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cutoff" aria-hidden="true"></div>
+    <div class="overhang" aria-hidden="true"></div>
+    <p class="overhang-label">₹1,79,275 with nothing behind it</p>
+  </section>
+
+  <p class="shortfall-note">
+    The second bar runs past the end of the first. That gap is the money the shop
+    spent but never had.
+  </p>
+
+  <h2>Where it goes</h2>
+  <p class="section-intro">
+    Out of every ₹100 that comes in, ₹130 goes back out. These are the six places it lands.
+  </p>
+
+  <ul class="costs">
+    <li>
+      <span class="swatch" style="background:var(--leak)"></span>
+      <span class="cost-name">Making the products
+        <span class="cost-note">What stock costs you before anything is sold</span></span>
+      <span class="cost-val">₹3,47,652</span>
+    </li>
+    <li>
+      <span class="swatch" style="background:var(--leak-2)"></span>
+      <span class="cost-name">Ads
+        <span class="cost-note">₹610 spent to win each customer</span></span>
+      <span class="cost-val">₹1,97,640</span>
+    </li>
+    <li>
+      <span class="swatch" style="background:var(--leak-3)"></span>
+      <span class="cost-name">Returns and refused deliveries
+        <span class="cost-note">14 in every 100 come back; others are refused at the door and shipped home</span></span>
+      <span class="cost-val">₹1,29,639</span>
+    </li>
+    <li>
+      <span class="swatch" style="background:#9C5F3C"></span>
+      <span class="cost-name">Bills
+        <span class="cost-note">Rent, salaries, software</span></span>
+      <span class="cost-val">₹48,000</span>
+    </li>
+    <li>
+      <span class="swatch" style="background:#7E5340"></span>
+      <span class="cost-name">Post
+        <span class="cost-note">Sending parcels out, and bringing returns back</span></span>
+      <span class="cost-val">₹38,362</span>
+    </li>
+    <li>
+      <span class="swatch" style="background:#6B4A3C"></span>
+      <span class="cost-name">Fees
+        <span class="cost-note">Card and payment charges</span></span>
+      <span class="cost-val">₹17,383</span>
+    </li>
+  </ul>
+
+  <h2>The one thing worth fixing first</h2>
+  <p class="section-intro">
+    Of everything that can be changed, cheaper ads move the most money for the least effort.
+  </p>
+
+  <div class="fix">
+    <h3>Bring the cost of winning a customer down from ₹610 to ₹549</h3>
+    <p class="detail">
+      A 10% cut, tested over two weeks with new ad creative. Costs ₹5,000 to try and
+      pays that back in 5 days.
+    </p>
+
+    <div class="compare">
+      <div class="compare-row">
+        <span class="compare-label">Today</span>
+        <div class="compare-track"><div class="compare-fill" style="width:100%"></div></div>
+        <span class="compare-val">−₹1,79,275</span>
+      </div>
+      <div class="compare-row">
+        <span class="compare-label">After the fix</span>
+        <div class="compare-track"><div class="compare-fill better" style="width:89%"></div></div>
+        <span class="compare-val">−₹1,59,511</span>
+      </div>
+    </div>
+
+    <p class="honest">
+      <b>It is not enough on its own.</b> Even doing all three available fixes together
+      saves ₹42,066 a month — the shop would still lose ₹1.37 lakh. To break even, the
+      price per order has to rise or the product has to cost less to make.
+    </p>
+
+    <div class="actions">
+      <button class="btn-act" type="button">Try this for two weeks</button>
+      <button class="btn-quiet" type="button">Change my numbers</button>
+      <button class="btn-quiet" type="button">Save as PDF</button>
+    </div>
+  </div>
+
+  <p class="source">
+    Compared against 26,258 real Olist home orders, 541,909 UCI retail transactions and
+    NYU Stern sector margins. Your figures came from the questions you answered; anything
+    you did not answer uses the category average.
+  </p>
+
+</main>
+</body>
+</html>

@@ -3,7 +3,8 @@ import { X, History, MessageSquarePlus, Clock } from 'lucide-react';
 import { fetchChatHistory, fetchDefaultTwin, runSimulation, saveChatHistory } from './api';
 import TopNav from './components/TopNav';
 import Screen1BusinessIdea from './components/Screen1BusinessIdea';
-import Screen2ProfitForecast from './components/Screen2ProfitForecast';
+import ResultsOverview from './components/ResultsOverview';
+import BusinessIdeaSummary from './components/BusinessIdeaSummary';
 import Screen3CashLeaks from './components/Screen3CashLeaks';
 import Screen4WhatToFix from './components/Screen4WhatToFix';
 import AdminQuestionEditor from './components/AdminQuestionEditor';
@@ -203,6 +204,14 @@ export default function App() {
     refreshSim(updatedTwin);
   }
 
+  function handleProfileChange(fields) {
+    if (!simData) return;
+    const updatedTwin = { ...simData.twin, ...fields };
+    setSimData((prev) => (prev ? { ...prev, twin: updatedTwin } : prev));
+    // Category and geography pick different benchmarks, so this has to re-run.
+    refreshSim(updatedTwin);
+  }
+
   function handleStartupCostChange(costKey, numericVal) {
     if (!simData || !Number.isFinite(numericVal) || numericVal < 0) return;
     const updatedTwin = {
@@ -288,6 +297,7 @@ export default function App() {
             onParamChange={handleParamChange}
             onStartupCostChange={handleStartupCostChange}
             onIntakeUpdate={handleIntakeUpdate}
+            onProfileChange={handleProfileChange}
             onNavigateTab={(tab) => {
               setIsForecastUnlocked(true);
               setActiveTab(tab);
@@ -296,10 +306,10 @@ export default function App() {
         )}
 
         {activeTab === 'forecast' && (
-          <Screen2ProfitForecast
+          <ResultsOverview
             simData={simData}
             onBackToIdea={() => setActiveTab('idea')}
-            onGoToLeaks={() => setActiveTab('leaks')}
+            onSeeLeaks={() => setActiveTab('leaks')}
           />
         )}
 

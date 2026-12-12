@@ -141,11 +141,14 @@ export async function adminResetQuestions(adminKey) {
 }
 
 export function fmtMoney(val, currency = 'USD') {
-  const sym = currency === 'INR' ? '₹' : '$';
+  const isINR = currency === 'INR';
+  const sym = isINR ? '₹' : '$';
+  // Rupees group the Indian way: last three digits, then pairs (5,00,000).
+  const locale = isINR ? 'en-IN' : 'en-US';
   const sign = val < 0 ? '-' : '';
   const abs = Math.abs(Number(val) || 0);
   if (abs >= 100) {
-    return `${sign}${sym}${Math.round(abs).toLocaleString()}`;
+    return `${sign}${sym}${Math.round(abs).toLocaleString(locale)}`;
   }
   return `${sign}${sym}${abs.toFixed(2)}`;
 }

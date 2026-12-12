@@ -7,6 +7,7 @@ from typing import Any, Dict, List
 
 from app.engine.benchmark_sql import benchmark_service
 from app.models.schemas import (
+    BreakevenPath,
     BusinessDigitalTwin,
     BusinessMode,
     CurrencyCode,
@@ -23,11 +24,28 @@ from app.models.schemas import (
 )
 
 
+def _group_indian(whole: str) -> str:
+    """Groups digits the Indian way: last three, then pairs. 500000 -> 5,00,000."""
+    if len(whole) <= 3:
+        return whole
+    head, tail = whole[:-3], whole[-3:]
+    parts: list[str] = []
+    while len(head) > 2:
+        parts.insert(0, head[-2:])
+        head = head[:-2]
+    if head:
+        parts.insert(0, head)
+    return ",".join(parts) + "," + tail
+
+
 def _fmt_money(amount: float, currency: CurrencyCode) -> str:
-    symbol = "₹" if currency == CurrencyCode.INR else "$"
+    is_inr = currency == CurrencyCode.INR
+    symbol = "₹" if is_inr else "$"
     sign = "-" if amount < 0 else ""
     abs_val = abs(amount)
     if abs_val >= 1000:
+        if is_inr:
+            return f"{sign}{symbol}{_group_indian(f'{abs_val:.0f}')}"
         return f"{sign}{symbol}{abs_val:,.0f}"
     return f"{sign}{symbol}{abs_val:,.2f}"
 
@@ -569,6 +587,98 @@ def build_plain_summary(
     )
 
 
+def _solve_breakeven_price(twin: BusinessDigitalTwin, **overrides) -> float | None:
+    """Smallest order value that makes net monthly profit >= 0, or None if no price does.
+
+    Product cost is a share of the order value, so raising the price also raises
+    COGS; the engine is solved directly rather than algebraically for that reason.
+    """
+    base_aov = twin.average_order_value.nominal
+    if base_aov <= 0:
+        return None
+
+    def net(price: float) -> float:
+        return simulate_scenario(twin, "be", "", aov_override=price, **overrides).net_monthly_profit
+
+    lo, hi = base_aov, base_aov * 60.0
+    if net(hi) < 0:
+        return None
+    if net(lo) >= 0:
+        return base_aov
+    for _ in range(60):
+        mid = (lo + hi) / 2.0
+        if net(mid) < 0:
+            lo = mid
+        else:
+            hi = mid
+    return round(hi, 2)
+
+
+def compute_breakeven_path(twin: BusinessDigitalTwin, baseline: ScenarioMetrics) -> BreakevenPath:
+    """Works out what would actually close the gap, instead of assuming a price rise can."""
+    base_net = baseline.net_monthly_profit
+    if base_net >= 0:
+        return BreakevenPath(is_profitable=True)
+
+    gap = abs(base_net)
+    aov = twin.average_order_value.nominal
+    cac = twin.customer_acquisition_cost.nominal
+    cogs = twin.cogs_percentage.nominal
+    ret = twin.return_rate.nominal
+    cvr = twin.site_conversion_rate.nominal
+
+    def net(**kw) -> float:
+        return simulate_scenario(twin, "x", "", **kw).net_monthly_profit
+
+    # Price on its own. A rise past ~60% is not a real option for most stores.
+    price_be = _solve_breakeven_price(twin)
+    price_pct = round((price_be / aov - 1.0) * 100.0, 1) if (price_be and aov > 0) else None
+
+    # Selling more while each order loses money makes the month worse, not better.
+    growth_delta = round(net(cvr_override=cvr * 1.30) - base_net, 2)
+
+    # Best single lever, and what it leaves behind.
+    singles = [
+        ("Cut ad cost per customer by 20%", net(cac_override=cac * 0.80)),
+        ("Halve returns", net(return_rate_override=max(0.02, ret * 0.50))),
+        ("Cut product cost by 8 points", net(cogs_pct_override=max(0.10, cogs - 0.08))),
+        ("Raise the price 20%", net(aov_override=aov * 1.20)),
+    ]
+    best_label, best_net = max(singles, key=lambda t: t[1])
+
+    # A combination, then whatever price rise is still needed on top of it.
+    combo = dict(
+        cac_override=cac * 0.80,
+        return_rate_override=max(0.02, ret * 0.50),
+        cogs_pct_override=max(0.10, cogs - 0.08),
+    )
+    combo_net = net(**combo)
+    combo_price = _solve_breakeven_price(twin, **combo)
+    combo_pct = round((combo_price / aov - 1.0) * 100.0, 1) if (combo_price and aov > 0) else None
+
+    return BreakevenPath(
+        is_profitable=False,
+        monthly_gap=round(gap, 2),
+        price_only_breakeven=price_be,
+        price_only_pct=price_pct,
+        price_only_viable=bool(price_pct is not None and price_pct <= 60.0),
+        growth_delta=growth_delta,
+        growth_is_harmful=growth_delta < 0,
+        best_single_label=best_label,
+        best_single_recovers=round(best_net - base_net, 2),
+        best_single_remaining_gap=round(abs(min(0.0, best_net)), 2),
+        combo_steps=[
+            "Cut ad cost per customer by 20%",
+            "Halve returns",
+            "Cut product cost by 8 points",
+        ],
+        combo_net=round(combo_net, 2),
+        combo_recovers=round(combo_net - base_net, 2),
+        combo_price_breakeven=combo_price,
+        combo_price_pct=combo_pct,
+    )
+
+
 def run_full_simulation(twin: BusinessDigitalTwin) -> SimulationResponse:
     """Executes all 3 scenarios, reality checks, sensitivity levers, and mode-aware experiments."""
     bench = benchmark_service.get_benchmarks(twin.category, twin.currency.value)
@@ -623,6 +733,7 @@ def run_full_simulation(twin: BusinessDigitalTwin) -> SimulationResponse:
         headline_takeaway=headline,
         impact_multiplier=mult,
         plain_summary=plain_summary,
+        breakeven_path=compute_breakeven_path(twin, baseline),
     )
 
 
