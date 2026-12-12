@@ -122,6 +122,49 @@ take the API down the way a bad admin key can.
 To add a different provider: a class with a `send` method and one `elif` in
 `get_email_sender()`. Nothing else in the app changes.
 
+### Running without email: `AUTO_VERIFY_SIGNUPS`
+
+While no provider is configured, a new account cannot be confirmed and so
+cannot sign in — signup works and then dead-ends. Setting
+`AUTO_VERIFY_SIGNUPS=true` makes a new account active the moment it is
+created, with the password the person chose.
+
+```bash
+fly secrets set AUTO_VERIFY_SIGNUPS=true --app venturesim-api
+```
+
+**This turns email confirmation off.** Nothing then proves a person controls
+the address they signed up with, so anyone can register under someone else's.
+That is the trade for being able to take signups at all. Turn it off the same
+day the Brevo secrets go in:
+
+```bash
+fly secrets unset AUTO_VERIFY_SIGNUPS --app venturesim-api
+```
+
+It is a deliberate flag rather than something inferred from `EMAIL_PROVIDER`
+being unset, so a provider that is merely misconfigured cannot silently switch
+confirmation off. It defaults to off, only `1/true/yes/on` enable it, and the
+app logs an error on every startup while it is on.
+
+Accounts created this way are indistinguishable afterwards from confirmed
+ones. If you later want them re-confirmed, that has to be done deliberately —
+nothing marks them.
+
+## Changing a password
+
+`POST /api/v1/auth/password` with `current_password` and `new_password`, as the
+signed-in user. The current password must be proved, the new one goes through
+the same policy as signup, and it must differ from the current one.
+
+Every other session is revoked and the caller gets a fresh one, so changing a
+password signs out every other device but not the tab doing it. That is half
+the point: rotating a leaked password while someone else's session stays live
+would not have fixed anything.
+
+There is no reset-by-email flow. A forgotten password still needs a working
+email provider.
+
 ## Migrating `chat_history.json`
 
 ```bash
@@ -194,6 +237,7 @@ value is weak the process will refuse to start, which is the intended behaviour.
 | `ALLOWED_ORIGINS` | no | dev: localhost:5173; prod: `PUBLIC_APP_URL` | CORS allow-list. The old `*` is gone — it is invalid with credentialed requests |
 | `PUBLIC_APP_URL` | no | the Fly URL in production | the origin verification links point at |
 | `EMAIL_PROVIDER` | no | unset (logging sender) | `brevo` to deliver mail; unset logs the link instead |
+| `AUTO_VERIFY_SIGNUPS` | no | off | **turns email confirmation off.** New accounts are usable immediately |
 | `BREVO_API_KEY` | with `EMAIL_PROVIDER=brevo` | — | Brevo API key. Missing falls back to logging, loudly |
 | `EMAIL_FROM` | with `EMAIL_PROVIDER=brevo` | — | sender, e.g. `VentureSim <a@b.com>`. Must be verified at Brevo |
 

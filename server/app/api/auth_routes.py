@@ -45,7 +45,9 @@ from app.auth.user_store import (
     user_store,
 )
 from app.auth.verification_store import verification_store
+from app.config import AUTO_VERIFY_SIGNUPS
 from app.models.schemas import (
+    ChangePasswordRequest,
     LoginRequest,
     ResendVerificationRequest,
     SignupRequest,
@@ -59,6 +61,8 @@ logger = logging.getLogger("venturesim.auth")
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
 # Deliberately identical for "created" and "already exists".
+SIGNUP_READY = "Your account is ready. You can sign in now."
+
 SIGNUP_ACCEPTED = (
     "Check your email. If that address can be registered, a confirmation link is on its way."
 )
@@ -92,7 +96,7 @@ def password_policy() -> Dict[str, object]:
 
 
 @router.post("/signup", status_code=status.HTTP_202_ACCEPTED)
-def signup(payload: SignupRequest, request: Request) -> Dict[str, str]:
+def signup(payload: SignupRequest, request: Request) -> Dict[str, object]:
     email = normalise_email(payload.email)
 
     if not signup_limiter.check(_rate_key(request, email)):
@@ -128,11 +132,26 @@ def signup(payload: SignupRequest, request: Request) -> Dict[str, str]:
                 ),
             )
         logger.info("Signup attempt for an address that is already registered.")
-        return {"message": SIGNUP_ACCEPTED}
+        # Deliberately the same answer as a real signup, so this does not become
+        # a way to ask which addresses are registered.
+        return {
+            "message": SIGNUP_READY if AUTO_VERIFY_SIGNUPS else SIGNUP_ACCEPTED,
+            "auto_verified": AUTO_VERIFY_SIGNUPS,
+        }
+
+    if AUTO_VERIFY_SIGNUPS:
+        # No provider, no link, no confirmation: the account is usable now.
+        user_store.mark_verified(user.id)
+        logger.warning(
+            "Account %s created already confirmed (AUTO_VERIFY_SIGNUPS). The address "
+            "was not proved.",
+            user.id,
+        )
+        return {"message": SIGNUP_READY, "auto_verified": True}
 
     token = verification_store.issue(user.id, user.email)
     send_verification_email(email_sender, to=user.email, token=token)
-    return {"message": SIGNUP_ACCEPTED}
+    return {"message": SIGNUP_ACCEPTED, "auto_verified": False}
 
 
 @router.post("/resend-verification", status_code=status.HTTP_202_ACCEPTED)
@@ -216,6 +235,57 @@ def me(user: Optional[User] = Depends(optional_user)) -> Dict[str, object]:
     false`` for an account that has not confirmed its address yet.
     """
     return {"user": _public(user).model_dump() if user else None}
+
+
+@router.post("/password")
+def change_password(
+    payload: ChangePasswordRequest,
+    request: Request,
+    response: Response,
+    user: User = Depends(require_user),
+) -> Dict[str, int]:
+    """Change the signed-in user's password, and sign every other device out.
+
+    Signing the others out is the point of the endpoint as much as the new
+    password is: if the old one leaked, rotating it while someone else's
+    session stays live would not have fixed anything. The caller's own session
+    is replaced rather than dropped, so changing a password does not log you
+    out of the tab you did it in.
+
+    Rate-limited on the same bucket as login, because the current-password
+    check is an oracle for guessing it.
+    """
+    if not login_limiter.check(_rate_key(request, user.email)):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=TOO_MANY_ATTEMPTS
+        )
+
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail=GENERIC_LOGIN_FAILURE
+        )
+
+    if verify_password(payload.new_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="That is already your password. Choose a different one.",
+        )
+
+    try:
+        validate_password(payload.new_password, user.email)
+    except PasswordPolicyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+        ) from exc
+
+    user_store.set_password_hash(user.id, hash_password(payload.new_password))
+    login_limiter.reset(_rate_key(request, user.email))
+
+    # Every session dies, including this one, and this device gets a fresh one.
+    revoked = session_store.revoke_all_for_user(user.id)
+    set_session_cookie(response, session_store.create(user.id))
+    logger.info("Password changed for %s", user.id)
+    return {"other_sessions_signed_out": max(0, revoked - 1)}
 
 
 @router.post("/sessions/revoke-all")

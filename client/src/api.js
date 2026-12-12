@@ -98,6 +98,13 @@ export async function logout() {
   return postJson('/auth/logout');
 }
 
+export async function changePassword(currentPassword, newPassword) {
+  return postJson('/auth/password', {
+    current_password: currentPassword,
+    new_password: newPassword,
+  });
+}
+
 export async function signOutEverywhere() {
   return postJson('/auth/sessions/revoke-all');
 }

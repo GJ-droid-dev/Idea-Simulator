@@ -145,6 +145,24 @@ EMAIL_VERIFICATION_TTL_SECONDS = 24 * 3600
 
 # Where the verification link should point. In production this must be the public
 # origin; locally it defaults to the Vite dev server.
+# --- Signup confirmation -------------------------------------------------
+# A stopgap for running without a working email provider: new accounts are
+# usable the moment they are created, with the password the person chose.
+#
+# This turns email confirmation OFF. Nothing then proves a person controls the
+# address they signed up with, so anyone can register under someone else's.
+# That is the trade for being able to take signups at all while no provider is
+# configured. It is a deliberate flag and not inferred from EMAIL_PROVIDER
+# being unset, because a provider that is merely misconfigured must not
+# silently switch confirmation off.
+AUTO_VERIFY_SIGNUPS = os.getenv("AUTO_VERIFY_SIGNUPS", "").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+    "on",
+}
+
+
 PUBLIC_APP_URL = os.getenv(
     "PUBLIC_APP_URL",
     "https://venturesim-api.fly.dev" if IS_PRODUCTION else "http://localhost:5173",

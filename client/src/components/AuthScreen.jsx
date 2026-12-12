@@ -152,7 +152,9 @@ export default function AuthScreen({ verifyToken, unverifiedUser, onAuthenticate
       const res = await signup(email.trim(), password);
       setPassword('');
       setNotice(res?.message);
-      setMode(MODES.CHECK_INBOX);
+      // With confirmation turned off the account is already usable, so
+      // sending them to "check your inbox" would be a lie they cannot act on.
+      setMode(res?.auto_verified ? MODES.SIGN_IN : MODES.CHECK_INBOX);
     } catch (err) {
       setError(err.message);
     } finally {

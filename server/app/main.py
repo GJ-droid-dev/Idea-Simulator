@@ -42,6 +42,12 @@ async def lifespan(_: FastAPI):
             logger.error(message)
         else:
             logger.warning(message)
+    if config.AUTO_VERIFY_SIGNUPS:
+        logger.error(
+            "AUTO_VERIFY_SIGNUPS is on: new accounts are active immediately and "
+            "email addresses are NOT confirmed. Turn this off once an email "
+            "provider is configured."
+        )
     yield
 
 
