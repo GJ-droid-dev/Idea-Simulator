@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import secrets
 from typing import Any, Dict, List
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
-from app.auth.dependencies import require_user
-from app.config import ADMIN_KEY
+from app.auth.dependencies import require_admin, require_user
+from app.auth.user_store import LastAdminError, user_store
 from app.engine.benchmark_sql import benchmark_service
 from app.engine.calculator import compute_observation_delta, run_full_simulation
 from app.models.schemas import (
@@ -18,6 +17,7 @@ from app.models.schemas import (
     ChatMessageInput,
     ChatSessionRecord,
     ChatSessionSummary,
+    UserPublic,
     CurrencyCode,
     InteractivePromptCard,
     ObservationInput,
@@ -42,22 +42,6 @@ class DefaultTwinRequest(BaseModel):
 class ObservationRequest(BaseModel):
     twin: BusinessDigitalTwin
     observation: ObservationInput
-
-
-class AdminLoginRequest(BaseModel):
-    admin_key: str
-
-
-def _expected_admin_key() -> str:
-    """The validated admin key. ``app.config`` refuses to boot on a weak one, so
-    there is no default to fall back to here."""
-    return ADMIN_KEY
-
-
-def require_admin(x_admin_key: str = Header(default="")) -> None:
-    expected = _expected_admin_key()
-    if not x_admin_key or not secrets.compare_digest(x_admin_key, expected):
-        raise HTTPException(status_code=401, detail="Admin access required. Invalid or missing admin key.")
 
 
 @router.get("/health")
@@ -151,13 +135,6 @@ def delete_chat_session(session_id: str, user: User = Depends(require_user)) -> 
 # --- Admin-Only Dynamic Questions Editor Endpoints ---
 
 
-@router.post("/admin/login")
-def admin_login(req: AdminLoginRequest) -> Dict[str, bool]:
-    if not secrets.compare_digest(req.admin_key, _expected_admin_key()):
-        raise HTTPException(status_code=401, detail="Invalid admin passkey.")
-    return {"authorized": True}
-
-
 @router.get("/admin/questions", dependencies=[Depends(require_admin)], response_model=List[InteractivePromptCard])
 def admin_list_questions() -> List[InteractivePromptCard]:
     return question_store.list_all()
@@ -230,4 +207,53 @@ def admin_assign_orphaned_history(session_id: str, user_id: str) -> ChatSessionS
         is_forecast_unlocked=claimed.is_forecast_unlocked,
         progress=claimed.progress,
         message_count=len(claimed.messages or []),
+    )
+
+
+class AdminFlagRequest(BaseModel):
+    is_admin: bool
+
+
+@router.get("/admin/users", dependencies=[Depends(require_admin)], response_model=List[UserPublic])
+def admin_list_users() -> List[UserPublic]:
+    """Every account, so an admin can see who else holds admin."""
+    return [
+        UserPublic(
+            id=u.id,
+            email=u.email,
+            email_verified=u.email_verified,
+            is_admin=u.is_admin,
+            created_at=u.created_at,
+        )
+        for u in sorted(user_store.list_all(), key=lambda u: u.created_at)
+    ]
+
+
+@router.post("/admin/users/{user_id}/admin", response_model=UserPublic)
+def admin_set_user_admin(
+    user_id: str,
+    payload: AdminFlagRequest,
+    caller=Depends(require_admin),
+) -> UserPublic:
+    """Grant or withdraw admin.
+
+    An admin may stand down, but not if they are the last one: an app with no
+    admin cannot appoint one without a redeploy, and that is a worse place to
+    be than one admin too many.
+    """
+    try:
+        updated = user_store.set_admin(user_id, payload.is_admin)
+    except LastAdminError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This is the only admin. Appoint another before withdrawing this one.",
+        )
+    if updated is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No account with that id.")
+    return UserPublic(
+        id=updated.id,
+        email=updated.email,
+        email_verified=updated.email_verified,
+        is_admin=updated.is_admin,
+        created_at=updated.created_at,
     )

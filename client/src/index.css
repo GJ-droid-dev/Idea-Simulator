@@ -141,6 +141,19 @@ body {
   background: var(--bg-muted);
 }
 
+/* The admin area has no top bar of its own: this strip holds the way out and
+   the two sections, so leaving is never further than one click. */
+.admin-console-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 16px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
 .nav-tab {
   display: inline-flex;
   align-items: center;

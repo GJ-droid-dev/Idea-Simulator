@@ -3,15 +3,16 @@
 Everything here is read from the environment so that nothing secret ever lives in
 the repository. Two rules are enforced hard, at import time:
 
-* the admin key must be strong (see ``validate_admin_key``) -- the app refuses to
-  boot rather than quietly accepting the old weak default, and
-* session cookies are marked ``Secure`` whenever we are running in production.
+* session cookies are marked ``Secure`` whenever we are running in production, and
+* the list of admin addresses is normalised once, here, so every later
+  comparison is against the same casefolded form.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+import unicodedata
 import secrets
 from pathlib import Path
 from typing import List, Optional
@@ -38,96 +39,38 @@ def data_file(name: str) -> Path:
     return DATA_DIR / name
 
 
-# --- Admin key -----------------------------------------------------------
-
-# Values that have been published, committed, or shipped as defaults at some
-# point. Treat every one of them as compromised forever.
-KNOWN_COMPROMISED_ADMIN_KEYS = {
-    "venturesim-admin",
-    "venturesim_admin",
-    "venturesim",
-    "admin",
-    "administrator",
-    "admin123",
-    "password",
-    "changeme",
-    "change-me",
-    "secret",
-    "letmein",
-    "test",
-    "dev",
-    "venturesim-admin-key",
-}
-
-MIN_ADMIN_KEY_LENGTH = 24
-MIN_ADMIN_KEY_DISTINCT_CHARS = 10
+# --- Admin ---------------------------------------------------------------
 
 
 class ConfigurationError(RuntimeError):
     """Raised when the process is configured in a way that is not safe to serve."""
 
 
-def validate_admin_key(candidate: Optional[str]) -> str:
-    """Return ``candidate`` if it is a credible admin key, else raise.
+def parse_admin_emails(raw: Optional[str]) -> frozenset:
+    """Normalise a comma-separated list of admin addresses.
 
-    Pure function so the boot check is testable without touching the environment.
+    Admin used to be a shared passkey: anyone holding it was an admin, nobody
+    was an admin in particular, and the key leaked between accounts in a tab.
+    It is a flag on the account now, checked against the session. This list
+    only answers the bootstrap question -- who is an admin before any admin
+    exists to appoint one -- and it is reconciled on every boot, so adding an
+    address here promotes that account on the next restart.
     """
-    if candidate is None or not candidate.strip():
-        raise ConfigurationError(
-            "VENTURESIM_ADMIN_KEY is not set. Generate one with "
-            "`python -c \"import secrets; print(secrets.token_urlsafe(32))\"` and set it as a "
-            "deployment secret. The app will not serve the admin question editor without it."
-        )
-
-    key = candidate.strip()
-
-    if key.lower() in KNOWN_COMPROMISED_ADMIN_KEYS:
-        raise ConfigurationError(
-            "VENTURESIM_ADMIN_KEY is a known default/compromised value. "
-            "Set a fresh random value as a deployment secret."
-        )
-
-    if len(key) < MIN_ADMIN_KEY_LENGTH:
-        raise ConfigurationError(
-            f"VENTURESIM_ADMIN_KEY must be at least {MIN_ADMIN_KEY_LENGTH} characters "
-            f"(got {len(key)}). Use a random value, not a phrase."
-        )
-
-    if len(set(key)) < MIN_ADMIN_KEY_DISTINCT_CHARS:
-        raise ConfigurationError(
-            "VENTURESIM_ADMIN_KEY has too little variety to be random "
-            f"(fewer than {MIN_ADMIN_KEY_DISTINCT_CHARS} distinct characters). "
-            "Generate a random value instead."
-        )
-
-    return key
+    if not raw:
+        return frozenset()
+    parts = (p.strip() for p in raw.split(","))
+    return frozenset(
+        unicodedata.normalize("NFKC", p).casefold() for p in parts if p
+    )
 
 
-def _resolve_admin_key() -> str:
-    """Read, validate and return the admin key, or fail the boot.
+ADMIN_EMAILS = parse_admin_emails(os.getenv("VENTURESIM_ADMIN_EMAILS"))
 
-    ``VENTURESIM_ADMIN_KEY`` is the supported name; ``ADMIN_KEY`` is still read for
-    one release so an existing deployment does not break the moment this lands.
-
-    Outside production a missing key is replaced by a random per-process value
-    (logged once) so local development keeps working. A key that is *present but
-    weak* is rejected in every environment -- that is the whole point of the check.
-    """
-    raw = os.getenv("VENTURESIM_ADMIN_KEY") or os.getenv("ADMIN_KEY")
-
-    if (raw is None or not raw.strip()) and not IS_PRODUCTION:
-        ephemeral = secrets.token_urlsafe(32)
-        logger.warning(
-            "VENTURESIM_ADMIN_KEY is unset; generated a random key for this process only. "
-            "Admin editor passkey for this run: %s",
-            ephemeral,
-        )
-        return ephemeral
-
-    return validate_admin_key(raw)
-
-
-ADMIN_KEY = _resolve_admin_key()
+if IS_PRODUCTION and not ADMIN_EMAILS:
+    logger.warning(
+        "VENTURESIM_ADMIN_EMAILS is unset, so no account can reach the question "
+        "editor. Set it to the address that should own admin."
+    )
 
 
 # --- Session cookie ------------------------------------------------------

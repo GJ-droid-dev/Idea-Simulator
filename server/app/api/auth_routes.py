@@ -77,6 +77,7 @@ def _public(user: User) -> UserPublic:
         id=user.id,
         email=user.email,
         email_verified=user.email_verified,
+        is_admin=user.is_admin,
         created_at=user.created_at,
     )
 

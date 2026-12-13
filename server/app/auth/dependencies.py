@@ -1,7 +1,9 @@
 """FastAPI dependencies for authenticated requests.
 
-``require_user`` is the counterpart to ``require_admin`` in ``api/routes.py``:
-drop it on any route that must only ever serve the caller their own data.
+``require_user`` guards anything that must only ever serve the caller their own
+data. ``require_admin`` builds on it: admin is a property of the signed-in
+account, not a header anyone can present, so the two checks share one path and
+an admin route is always also an authenticated route.
 """
 
 from __future__ import annotations
@@ -28,6 +30,13 @@ UNAUTHENTICATED = HTTPException(
 UNVERIFIED = HTTPException(
     status_code=status.HTTP_403_FORBIDDEN,
     detail="Confirm your email address to continue. Check your inbox for the link.",
+)
+
+# 403 and not 404: the caller is known, and hiding the route's existence from a
+# signed-in founder buys nothing when the client is open source.
+NOT_ADMIN = HTTPException(
+    status_code=status.HTTP_403_FORBIDDEN,
+    detail="This area is for VentureSim administrators.",
 )
 
 
@@ -71,4 +80,15 @@ def require_user(user: Optional[User] = Depends(optional_user)) -> User:
         raise UNAUTHENTICATED
     if not user.email_verified:
         raise UNVERIFIED
+    return user
+
+
+def require_admin(user: User = Depends(require_user)) -> User:
+    """The signed-in, verified user, who must also be an admin.
+
+    Anonymous callers get 401 from ``require_user`` and a signed-in founder
+    gets 403 here, so "who are you" and "may you" stay separate answers.
+    """
+    if not user.is_admin:
+        raise NOT_ADMIN
     return user

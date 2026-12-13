@@ -18,7 +18,7 @@ from app import config
 from app.api import auth_routes
 from app.auth.rate_limit import login_limiter, resend_limiter, signup_limiter
 from app.auth.user_store import user_store
-from app.config import ConfigurationError, validate_admin_key
+from app.config import parse_admin_emails
 from app.main import app
 from app.questionnaire.history_store import chat_history_store
 
@@ -85,6 +85,18 @@ def register_and_verify(
     assert body["email"] == email
     assert body["email_verified"] is True
     assert "password_hash" not in body
+    return client, body
+
+
+def make_admin(
+    client: TestClient, mail: RecordingEmailSender, email: str
+) -> Tuple[TestClient, Dict[str, object]]:
+    """A signed-in admin. Admin is a flag on the account now, so a test grants
+    it on the stored record rather than presenting a key."""
+    client, body = register_and_verify(client, mail, email)
+    user = user_store.get_by_email(email)
+    assert user is not None
+    user_store.set_admin(user.id, True)
     return client, body
 
 
@@ -183,12 +195,25 @@ def test_legacy_records_without_an_owner_are_served_to_nobody(mail):
     assert not hasattr(orphans[0], "answers")
 
 
-def test_admin_orphan_listing_requires_the_admin_key():
+def test_admin_orphan_listing_is_closed_to_everyone_but_an_admin(mail):
+    """401 for a stranger, 403 for a founder, 200 for an admin -- the three
+    answers have to stay distinct, or 'who are you' and 'may you' blur."""
     anon = make_client()
     assert anon.get("/api/v1/admin/history/orphaned").status_code == 401
 
-    ok = anon.get("/api/v1/admin/history/orphaned", headers={"X-Admin-Key": config.ADMIN_KEY})
-    assert ok.status_code == 200
+    founder, _ = register_and_verify(make_client(), mail, "orphan-founder@example.com")
+    assert founder.get("/api/v1/admin/history/orphaned").status_code == 403
+
+    admin, _ = make_admin(make_client(), mail, "orphan-admin@example.com")
+    assert admin.get("/api/v1/admin/history/orphaned").status_code == 200
+
+
+def test_a_presented_header_cannot_make_anyone_an_admin(mail):
+    """The whole point of the change: admin is not something you can hand the
+    server, it is something your account is."""
+    founder, _ = register_and_verify(make_client(), mail, "header-founder@example.com")
+    for header in ({"X-Admin-Key": "anything"}, {"X-Admin-Key": ""}):
+        assert founder.get("/api/v1/admin/questions", headers=header).status_code == 403
 
 
 # --- Signup, verification, login, logout ----------------------------------
@@ -390,33 +415,128 @@ def test_login_is_rate_limited():
 # --- Admin key boot check -------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "candidate",
-    [
-        None,
-        "",
-        "   ",
-        "venturesim-admin",  # the exposed default
-        "VentureSim-Admin",  # same value, different case
-        "admin",
-        "changeme",
-        "short-key-123",  # under the length floor
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaa",  # long but no variety
-    ],
-)
-def test_app_refuses_a_weak_admin_key(candidate):
-    with pytest.raises(ConfigurationError):
-        validate_admin_key(candidate)
+def test_admin_emails_are_normalised_once():
+    parsed = parse_admin_emails("  Owner@Example.COM , second@example.com ,, ")
+    assert parsed == {"owner@example.com", "second@example.com"}
 
 
-def test_a_strong_admin_key_is_accepted():
-    import secrets
+def test_no_admin_emails_means_no_admins():
+    assert parse_admin_emails(None) == frozenset()
+    assert parse_admin_emails("") == frozenset()
+    assert parse_admin_emails("   ") == frozenset()
 
-    strong = secrets.token_urlsafe(32)
-    assert validate_admin_key(strong) == strong
+
+def test_accounts_are_not_admins_by_default(mail):
+    _, body = register_and_verify(make_client(), mail, "ordinary@example.com")
+    assert body["is_admin"] is False
 
 
-def test_the_running_app_has_a_strong_admin_key():
-    """Whatever the suite booted with, it must satisfy the same check."""
-    assert validate_admin_key(config.ADMIN_KEY) == config.ADMIN_KEY
-    assert config.ADMIN_KEY.lower() not in config.KNOWN_COMPROMISED_ADMIN_KEYS
+def test_an_admin_can_appoint_another(mail):
+    admin, _ = make_admin(make_client(), mail, "chief@example.com")
+    _, other = register_and_verify(make_client(), mail, "deputy@example.com")
+    assert other["is_admin"] is False
+
+    promoted = admin.post(f"/api/v1/admin/users/{other['id']}/admin", json={"is_admin": True})
+    assert promoted.status_code == 200
+    assert promoted.json()["is_admin"] is True
+    assert user_store.get(other["id"]).is_admin is True
+
+
+def test_the_last_admin_cannot_stand_down(tmp_path):
+    """On its own store: the shared one carries admins from other tests, and
+    'the last admin' is only meaningful when you know the whole table."""
+    from app.auth.user_store import LastAdminError, UserStore
+
+    store = UserStore(path=tmp_path / "users.json")
+    first = store.create("solo@example.com", "hash")
+    store.set_admin(first.id, True)
+
+    with pytest.raises(LastAdminError):
+        store.set_admin(first.id, False)
+    assert store.get(first.id).is_admin is True
+
+    second = store.create("second@example.com", "hash")
+    store.set_admin(second.id, True)
+
+    # with a second admin in place, standing down is allowed
+    assert store.set_admin(first.id, False).is_admin is False
+
+
+def test_an_existing_account_is_promoted_when_its_address_is_listed(tmp_path, monkeypatch):
+    """The bootstrap has to reach accounts that already exist, or the first
+    admin could only ever be someone who signed up after the list was set."""
+    import app.auth.user_store as us
+
+    store = us.UserStore(path=tmp_path / "users.json")
+    existing = store.create("owner@example.com", "hash")
+    assert existing.is_admin is False
+
+    monkeypatch.setattr(us, "ADMIN_EMAILS", frozenset({"owner@example.com"}))
+    reloaded = us.UserStore(path=tmp_path / "users.json")
+    assert reloaded.get(existing.id).is_admin is True
+
+
+def test_dropping_an_address_from_the_list_does_not_demote(tmp_path, monkeypatch):
+    """Losing admin because an env var was edited is a bad surprise, so
+    withdrawal stays an explicit act."""
+    import app.auth.user_store as us
+
+    monkeypatch.setattr(us, "ADMIN_EMAILS", frozenset({"owner@example.com"}))
+    store = us.UserStore(path=tmp_path / "users.json")
+    owner = store.create("owner@example.com", "hash")
+    assert owner.is_admin is True
+
+    monkeypatch.setattr(us, "ADMIN_EMAILS", frozenset())
+    reloaded = us.UserStore(path=tmp_path / "users.json")
+    assert reloaded.get(owner.id).is_admin is True
+
+
+def test_a_founder_cannot_promote_themselves(mail):
+    founder, body = register_and_verify(make_client(), mail, "ambitious@example.com")
+    denied = founder.post(f"/api/v1/admin/users/{body['id']}/admin", json={"is_admin": True})
+    assert denied.status_code == 403
+    assert user_store.get(body["id"]).is_admin is False
+
+
+def test_only_an_admin_can_see_the_account_list(mail):
+    anon = make_client()
+    assert anon.get("/api/v1/admin/users").status_code == 401
+
+    founder, _ = register_and_verify(make_client(), mail, "nosy@example.com")
+    assert founder.get("/api/v1/admin/users").status_code == 403
+
+    admin, _ = make_admin(make_client(), mail, "roster@example.com")
+    listed = admin.get("/api/v1/admin/users")
+    assert listed.status_code == 200
+    assert any(p["email"] == "roster@example.com" for p in listed.json())
+
+
+def test_the_account_list_never_carries_a_password_hash(mail):
+    admin, _ = make_admin(make_client(), mail, "careful@example.com")
+    for person in admin.get("/api/v1/admin/users").json():
+        assert "password_hash" not in person
+
+
+def test_admin_can_grant_but_not_create_or_edit_accounts(mail):
+    """The admin area is for granting admin, not for running accounts.
+
+    Creating an account, changing an address and deleting someone are
+    deliberately not offered, so the absence of those routes is the behaviour
+    under test -- a later convenience endpoint should fail this.
+    """
+    admin, body = make_admin(make_client(), mail, "bounded@example.com")
+    user_id = body["id"]
+
+    unoffered = (
+        admin.post("/api/v1/admin/users", json={"email": "new@example.com", "password": GOOD_PASSWORD}),
+        admin.put(f"/api/v1/admin/users/{user_id}", json={"email": "renamed@example.com"}),
+        admin.patch(f"/api/v1/admin/users/{user_id}", json={"email": "renamed@example.com"}),
+        admin.delete(f"/api/v1/admin/users/{user_id}"),
+    )
+    for res in unoffered:
+        assert res.status_code in (404, 405), res.request.url
+
+    # The one change the area does offer still works.
+    assert admin.post(
+        f"/api/v1/admin/users/{user_id}/admin", json={"is_admin": True}
+    ).status_code == 200

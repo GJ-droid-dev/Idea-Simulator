@@ -18,7 +18,7 @@ import BusinessIdeaSummary from './components/BusinessIdeaSummary';
 import ChangePasswordDialog from './components/ChangePasswordDialog';
 import Screen3CashLeaks from './components/Screen3CashLeaks';
 import Screen4WhatToFix from './components/Screen4WhatToFix';
-import AdminQuestionEditor from './components/AdminQuestionEditor';
+import AdminConsole from './components/AdminConsole';
 
 // Keys are namespaced by account id, so two people using the same browser never
 // see each other's in-progress work. The list of saved conversations is no longer
@@ -83,6 +83,7 @@ function Workspace({ user, onSignedOut }) {
   const [missingContextHints, setMissingContextHints] = useState(() => saved?.missingContextHints || []);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [historySessions, setHistorySessions] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState(null);
@@ -329,6 +330,18 @@ function Workspace({ user, onSignedOut }) {
     );
   }
 
+  // Guarded on the flag as well as the state, so a stray setAdminOpen can
+  // never put a founder in front of the console. The server checks it again.
+  if (adminOpen && user?.is_admin) {
+    return (
+      <div className="app-shell">
+        <main className="page-container">
+          <AdminConsole currentUser={user} onExit={() => setAdminOpen(false)} />
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell">
       <TopNav
@@ -341,6 +354,7 @@ function Workspace({ user, onSignedOut }) {
         user={user}
         onSignOut={handleSignOut}
         onChangePassword={() => setPasswordOpen(true)}
+        onOpenAdmin={() => setAdminOpen(true)}
       />
 
       <main className="page-container">
@@ -590,7 +604,6 @@ export default function App() {
   const [verifyToken] = useState(readVerifyTokenFromUrl);
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
-  const [adminOnly, setAdminOnly] = useState(false);
 
   // The token is held in state above; the address bar is cleaned up here so
   // the read stays pure.
@@ -615,28 +628,12 @@ export default function App() {
     };
   }, []);
 
-/** sessionStorage is per tab, not per account, so the key has to be dropped
- *  explicitly whenever who is signed in changes. */
-function forgetAdminKey() {
-  try {
-    sessionStorage.removeItem('vs_admin_key');
-  } catch {
-    /* storage can be unavailable in a locked-down browser; nothing to clear */
-  }
-}
-
   const handleSignedOut = useCallback(() => {
     clearAllCachedWorkspaces();
-    forgetAdminKey();
     setUser(null);
   }, []);
 
   const handleAuthenticated = useCallback((me) => {
-    // Signing in as a founder is not an admin action. Without this the
-    // passkey cached by whoever used the admin door in this tab survived
-    // sign-out and sign-in, and the next account to sign in here opened the
-    // question editor already unlocked.
-    forgetAdminKey();
     setUser(me);
   }, []);
 
@@ -650,12 +647,6 @@ function forgetAdminKey() {
     );
   }
 
-  // An admin reaching the question editor is not a VentureSim user and should
-  // not need an account: the deployment passkey is the whole credential.
-  if (adminOnly && !user) {
-    return <AdminQuestionEditor onExit={() => setAdminOnly(false)} />;
-  }
-
   if (!user || !user.email_verified) {
     return (
       <AuthScreen
@@ -663,7 +654,6 @@ function forgetAdminKey() {
         unverifiedUser={user && !user.email_verified ? user : null}
         onAuthenticated={handleAuthenticated}
         onSignedOut={handleSignedOut}
-        onAdminUnlocked={() => setAdminOnly(true)}
       />
     );
   }

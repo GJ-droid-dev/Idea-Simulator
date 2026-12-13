@@ -1,7 +1,7 @@
 """FastAPI application entry point for VentureSim.
 
 Importing ``app.config`` is what enforces the admin-key check: a weak or default
-``VENTURESIM_ADMIN_KEY`` raises ``ConfigurationError`` here, before the server
+a misconfiguration raises ``ConfigurationError`` here, before the server
 binds a port, rather than being quietly accepted.
 """
 
@@ -66,7 +66,7 @@ app.add_middleware(
     allow_origins=config.ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "X-Admin-Key"],
+    allow_headers=["Content-Type"],
 )
 
 app.include_router(auth_router)
