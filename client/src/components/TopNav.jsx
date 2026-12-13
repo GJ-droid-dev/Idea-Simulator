@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, Shield, LogOut, KeyRound, ChevronDown } from 'lucide-react';
+import { Lock, LogOut, KeyRound, ChevronDown } from 'lucide-react';
 
 const TABS = [
   { id: 'idea', label: 'Business Idea' },
@@ -15,7 +15,7 @@ const TABS = [
  * reached often enough to deserve a place in the chrome, and it is none of
  * these.
  */
-function AccountMenu({ user, onChangePassword, onOpenAdmin, onSignOut }) {
+function AccountMenu({ user, onChangePassword, onSignOut }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
   const buttonRef = useRef(null);
@@ -73,10 +73,6 @@ function AccountMenu({ user, onChangePassword, onOpenAdmin, onSignOut }) {
             <KeyRound size={14} aria-hidden="true" /> Change password
           </button>
 
-          <button type="button" role="menuitem" className="account-menu-item" onClick={() => run(onOpenAdmin)}>
-            <Shield size={14} aria-hidden="true" /> Question editor
-          </button>
-
           <div className="account-menu-rule" role="none" />
 
           <button type="button" role="menuitem" className="account-menu-item danger" onClick={() => run(onSignOut)}>
@@ -95,7 +91,6 @@ export default function TopNav({
   currency,
   onToggleCurrency,
   isForecastUnlocked,
-  onOpenAdmin,
   user,
   onSignOut,
   onChangePassword,
@@ -139,17 +134,12 @@ export default function TopNav({
             <span className="currency-code">{currency === 'INR' ? 'INR' : 'USD'}</span>
           </button>
 
-          {user ? (
+          {user && (
             <AccountMenu
               user={user}
               onChangePassword={onChangePassword}
-              onOpenAdmin={onOpenAdmin}
               onSignOut={onSignOut}
             />
-          ) : (
-            <button type="button" className="btn-secondary" onClick={onOpenAdmin}>
-              <Shield size={12} aria-hidden="true" /> Admin
-            </button>
           )}
         </div>
       </div>
