@@ -63,8 +63,9 @@ export default function AdminPeople({ currentUser }) {
         <div>
           <h1 className="page-title">People</h1>
           <p className="page-subtitle">
-            Everyone with a VentureSim account. Admin can be granted or withdrawn here; accounts
-            themselves are not edited from this screen.
+            Everyone with a VentureSim account. Granting admin lets someone edit the question
+            hierarchy — it does not let them grant admin to anyone else. Accounts themselves are
+            not created or edited from this screen.
           </p>
         </div>
         <button type="button" className="btn-secondary" onClick={load} disabled={loading}>
@@ -104,11 +105,19 @@ export default function AdminPeople({ currentUser }) {
             {!loading &&
               people.map((p) => {
                 const isMe = p.id === currentUser?.id;
+                // The admin account's own admin cannot be withdrawn: it is the
+                // only account that can grant admin at all.
                 const lastAdmin = p.is_admin && adminCount <= 1;
+                const locked = p.is_owner;
                 return (
                   <tr key={p.id}>
                     <td>
                       <span style={{ fontWeight: 600 }}>{p.email}</span>
+                      {p.is_owner && (
+                        <span className="pill pill-purple" style={{ marginLeft: 8 }}>
+                          Admin account
+                        </span>
+                      )}
                       {isMe && (
                         <span className="pill pill-dark" style={{ marginLeft: 8 }}>
                           You
@@ -127,11 +136,13 @@ export default function AdminPeople({ currentUser }) {
                       <button
                         type="button"
                         className={p.is_admin ? 'btn-secondary' : 'btn-primary'}
-                        disabled={busyId === p.id || lastAdmin}
+                        disabled={busyId === p.id || locked || lastAdmin}
                         title={
-                          lastAdmin
-                            ? 'This is the only admin. Appoint another before withdrawing this one.'
-                            : undefined
+                          locked
+                            ? 'This is the admin account. Only it can grant admin, so its own admin cannot be withdrawn.'
+                            : lastAdmin
+                              ? 'This is the only admin. Appoint another before withdrawing this one.'
+                              : undefined
                         }
                         onClick={() => toggleAdmin(p)}
                       >

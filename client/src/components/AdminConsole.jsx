@@ -3,20 +3,21 @@ import { ArrowLeft, ListTree, Users } from 'lucide-react';
 import AdminQuestionEditor from './AdminQuestionEditor';
 import AdminPeople from './AdminPeople';
 
-const VIEWS = [
-  { id: 'questions', label: 'Question hierarchy', icon: ListTree },
-  { id: 'people', label: 'People', icon: Users },
-];
-
 /**
  * The admin area, reached from an admin's own account menu.
  *
- * Two jobs live here: the questionnaire founders answer, and who else holds
- * admin. Both are checked server-side against the session on every call, so
- * this component decides what to show, never what is allowed.
+ * Two tiers meet here. Anyone holding admin edits the questionnaire. Only the
+ * admin account -- the one the deployment owner controls -- decides who holds
+ * admin, so People is hidden from a granted admin and refused to them by the
+ * server besides. This component chooses what to show, never what is allowed.
  */
 export default function AdminConsole({ currentUser, onExit }) {
   const [view, setView] = useState('questions');
+
+  const views = [
+    { id: 'questions', label: 'Question hierarchy', icon: ListTree },
+    ...(currentUser?.is_owner ? [{ id: 'people', label: 'People', icon: Users }] : []),
+  ];
 
   return (
     <div>
@@ -26,7 +27,7 @@ export default function AdminConsole({ currentUser, onExit }) {
         </button>
 
         <nav className="nav-tabs" aria-label="Admin sections">
-          {VIEWS.map((v) => {
+          {views.map((v) => {
             const Icon = v.icon;
             return (
               <button
@@ -43,10 +44,10 @@ export default function AdminConsole({ currentUser, onExit }) {
         </nav>
       </div>
 
-      {view === 'questions' ? (
-        <AdminQuestionEditor onExit={onExit} />
-      ) : (
+      {view === 'people' && currentUser?.is_owner ? (
         <AdminPeople currentUser={currentUser} />
+      ) : (
+        <AdminQuestionEditor onExit={onExit} />
       )}
     </div>
   );

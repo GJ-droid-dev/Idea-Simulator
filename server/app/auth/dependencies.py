@@ -17,6 +17,7 @@ from app.config import (
     SESSION_COOKIE_NAME,
     SESSION_COOKIE_SAMESITE,
     SESSION_COOKIE_SECURE,
+    is_owner_email,
 )
 from app.auth.session_store import session_store
 from app.auth.user_store import user_store
@@ -37,6 +38,11 @@ UNVERIFIED = HTTPException(
 NOT_ADMIN = HTTPException(
     status_code=status.HTTP_403_FORBIDDEN,
     detail="This area is for VentureSim administrators.",
+)
+
+NOT_OWNER = HTTPException(
+    status_code=status.HTTP_403_FORBIDDEN,
+    detail="Only the VentureSim admin account can manage who holds admin.",
 )
 
 
@@ -91,4 +97,20 @@ def require_admin(user: User = Depends(require_user)) -> User:
     """
     if not user.is_admin:
         raise NOT_ADMIN
+    return user
+
+
+def require_owner(user: User = Depends(require_admin)) -> User:
+    """The admin account itself, not merely an account holding admin.
+
+    Editing the questionnaire and deciding who may edit it are different
+    powers. An admin granted by someone else gets the first and not the
+    second, so admin cannot spread sideways: every grant traces back to the
+    one account the deployment owner controls.
+
+    Ownership is read from configuration, so there is no request that can
+    confer it -- nothing changes an account's address.
+    """
+    if not is_owner_email(user.email):
+        raise NOT_OWNER
     return user

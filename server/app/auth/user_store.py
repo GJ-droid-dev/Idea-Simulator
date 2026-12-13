@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from app.config import ADMIN_EMAILS, data_file
+from app.config import ADMIN_EMAILS, data_file, is_owner_email
 from app.models.schemas import User
 
 USERS_FILE = data_file("users.json")
@@ -68,6 +68,14 @@ class InvalidEmail(ValueError):
 
 class LastAdminError(Exception):
     """Raised when withdrawing admin would leave the app with none."""
+
+
+class OwnerDemotionError(Exception):
+    """Raised when withdrawing admin from the admin account itself.
+
+    Only that account can grant admin, so demoting it would leave an app full
+    of admins and no way to appoint or remove one.
+    """
 
 
 class UserStore:
@@ -209,6 +217,8 @@ class UserStore:
                 return None
             if user.is_admin == is_admin:
                 return user
+            if not is_admin and is_owner_email(user.email):
+                raise OwnerDemotionError(user.email)
             if not is_admin and sum(1 for u in self._users.values() if u.is_admin) <= 1:
                 raise LastAdminError(user.email)
             updated = user.model_copy(update={"is_admin": is_admin, "updated_at": _now()})

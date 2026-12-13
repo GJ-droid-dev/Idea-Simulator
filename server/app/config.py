@@ -73,6 +73,20 @@ ADMIN_EMAILS = parse_admin_emails(os.getenv("VENTURESIM_ADMIN_EMAILS")) or froze
     {DEFAULT_ADMIN_EMAIL}
 )
 
+def is_owner_email(email: Optional[str]) -> bool:
+    """Whether this address owns admin, as opposed to merely holding it.
+
+    Ownership is *derived from configuration*, never stored and never granted
+    through the API. That is the whole point: a granted admin can edit the
+    questionnaire, but cannot hand admin to anyone else, and there is no
+    request they can make that would change this answer -- no endpoint changes
+    an account's address.
+    """
+    if not email:
+        return False
+    return unicodedata.normalize("NFKC", email).casefold() in ADMIN_EMAILS
+
+
 # The password the admin account is *created* with, read once at first boot and
 # never used to authorise a request. This is the old ``VENTURESIM_ADMIN_KEY``:
 # the deployment already holds a strong random value under that name, so the

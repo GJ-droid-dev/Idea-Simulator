@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 from app import config
 from app.api import auth_routes
 from app.auth.rate_limit import login_limiter, resend_limiter, signup_limiter
-from app.auth.user_store import user_store
+from app.auth.user_store import normalise_email, user_store
 from app.config import parse_admin_emails
 from app.main import app
 from app.questionnaire.history_store import chat_history_store
@@ -91,13 +91,43 @@ def register_and_verify(
 def make_admin(
     client: TestClient, mail: RecordingEmailSender, email: str
 ) -> Tuple[TestClient, Dict[str, object]]:
-    """A signed-in admin. Admin is a flag on the account now, so a test grants
-    it on the stored record rather than presenting a key."""
+    """A signed-in *granted* admin: may edit the questionnaire, may not grant
+    admin. Use ``make_owner`` for the admin account itself."""
     client, body = register_and_verify(client, mail, email)
     user = user_store.get_by_email(email)
     assert user is not None
     user_store.set_admin(user.id, True)
     return client, body
+
+
+def make_owner(
+    client: TestClient, mail: RecordingEmailSender, monkeypatch
+) -> Tuple[TestClient, Dict[str, object]]:
+    """A signed-in admin *account* -- the owner tier.
+
+    Ownership is derived from config, so a test becomes the owner by being the
+    configured address, exactly as the deployment does it. There is no way to
+    acquire it through the API, which is the property under test.
+    """
+    import app.auth.dependencies as deps
+    import app.api.routes as routes_mod
+    import app.auth.user_store as us
+    from app.auth.passwords import hash_password
+
+    email = "admin@venturesim.app"
+    # The store is global and survives between tests, so this is idempotent:
+    # create the account the way the deployment does, then just sign in.
+    existing = user_store.get_by_email(email)
+    if existing is None:
+        existing = user_store.ensure_admin_account(email, hash_password(GOOD_PASSWORD))
+    user_store.set_admin(existing.id, True)
+
+    for module in (deps, routes_mod, us):
+        monkeypatch.setattr(module, "is_owner_email", lambda e: normalise_email(e or "") == email)
+
+    res = client.post("/api/v1/auth/login", json={"email": email, "password": GOOD_PASSWORD})
+    assert res.status_code == 200, res.text
+    return client, res.json()
 
 
 def a_record(session_id: str, title: str) -> Dict[str, object]:
@@ -431,8 +461,8 @@ def test_accounts_are_not_admins_by_default(mail):
     assert body["is_admin"] is False
 
 
-def test_an_admin_can_appoint_another(mail):
-    admin, _ = make_admin(make_client(), mail, "chief@example.com")
+def test_an_admin_can_appoint_another(mail, monkeypatch):
+    admin, _ = make_owner(make_client(), mail, monkeypatch)
     _, other = register_and_verify(make_client(), mail, "deputy@example.com")
     assert other["is_admin"] is False
 
@@ -498,34 +528,35 @@ def test_a_founder_cannot_promote_themselves(mail):
     assert user_store.get(body["id"]).is_admin is False
 
 
-def test_only_an_admin_can_see_the_account_list(mail):
+def test_only_the_admin_account_can_see_the_account_list(mail, monkeypatch):
     anon = make_client()
     assert anon.get("/api/v1/admin/users").status_code == 401
 
     founder, _ = register_and_verify(make_client(), mail, "nosy@example.com")
     assert founder.get("/api/v1/admin/users").status_code == 403
 
-    admin, _ = make_admin(make_client(), mail, "roster@example.com")
-    listed = admin.get("/api/v1/admin/users")
+    owner, _ = make_owner(make_client(), mail, monkeypatch)
+    listed = owner.get("/api/v1/admin/users")
     assert listed.status_code == 200
-    assert any(p["email"] == "roster@example.com" for p in listed.json())
+    assert any(p["email"] == "nosy@example.com" for p in listed.json())
 
 
-def test_the_account_list_never_carries_a_password_hash(mail):
-    admin, _ = make_admin(make_client(), mail, "careful@example.com")
-    for person in admin.get("/api/v1/admin/users").json():
+def test_the_account_list_never_carries_a_password_hash(mail, monkeypatch):
+    owner, _ = make_owner(make_client(), mail, monkeypatch)
+    for person in owner.get("/api/v1/admin/users").json():
         assert "password_hash" not in person
 
 
-def test_admin_can_grant_but_not_create_or_edit_accounts(mail):
+def test_admin_can_grant_but_not_create_or_edit_accounts(mail, monkeypatch):
     """The admin area is for granting admin, not for running accounts.
 
     Creating an account, changing an address and deleting someone are
     deliberately not offered, so the absence of those routes is the behaviour
     under test -- a later convenience endpoint should fail this.
     """
-    admin, body = make_admin(make_client(), mail, "bounded@example.com")
-    user_id = body["id"]
+    admin, body = make_owner(make_client(), mail, monkeypatch)
+    _, subject = register_and_verify(make_client(), mail, "bounded@example.com")
+    user_id = subject["id"]
 
     unoffered = (
         admin.post("/api/v1/admin/users", json={"email": "new@example.com", "password": GOOD_PASSWORD}),
@@ -600,3 +631,91 @@ def test_the_default_admin_address_is_a_role_account():
     assert DEFAULT_ADMIN_EMAIL == "admin@venturesim.app"
     # an explicit list still wins
     assert parse_admin_emails("someone@example.com") == {"someone@example.com"}
+
+
+# --- The two tiers: holding admin vs. deciding who holds it ---------------
+
+
+def test_a_granted_admin_cannot_grant_admin_to_anyone(mail, monkeypatch):
+    """The property this tier exists for: admin must not spread sideways.
+
+    An account given admin can edit the questionnaire. It cannot pass that on,
+    so every admin traces back to the one account the deployment controls.
+    """
+    granted, _ = make_admin(make_client(), mail, "granted@example.com")
+    _, bystander = register_and_verify(make_client(), mail, "bystander@example.com")
+    import app.auth.dependencies as deps
+    import app.api.routes as routes_mod
+    for module in (deps, routes_mod):
+        monkeypatch.setattr(module, "is_owner_email", lambda e: False)
+
+    # it may still do the job it was given
+    assert granted.get("/api/v1/admin/questions").status_code == 200
+
+    # but not this one
+    assert granted.get("/api/v1/admin/users").status_code == 403
+    refused = granted.post(
+        f"/api/v1/admin/users/{bystander['id']}/admin", json={"is_admin": True}
+    )
+    assert refused.status_code == 403
+    assert user_store.get(bystander["id"]).is_admin is False
+
+
+def test_a_granted_admin_cannot_withdraw_anyone_elses_admin(mail, monkeypatch):
+    granted, _ = make_admin(make_client(), mail, "granted2@example.com")
+    _, other = register_and_verify(make_client(), mail, "other-admin@example.com")
+    victim = user_store.get_by_email("other-admin@example.com")
+    user_store.set_admin(victim.id, True)
+
+    import app.auth.dependencies as deps
+    import app.api.routes as routes_mod
+    for module in (deps, routes_mod):
+        monkeypatch.setattr(module, "is_owner_email", lambda e: False)
+
+    refused = granted.post(f"/api/v1/admin/users/{victim.id}/admin", json={"is_admin": False})
+    assert refused.status_code == 403
+    assert user_store.get(victim.id).is_admin is True
+
+
+def test_the_admin_account_can_grant_and_withdraw(mail, monkeypatch):
+    owner, _ = make_owner(make_client(), mail, monkeypatch)
+    _, person = register_and_verify(make_client(), mail, "promotable@example.com")
+
+    assert owner.get("/api/v1/admin/users").status_code == 200
+
+    promoted = owner.post(f"/api/v1/admin/users/{person['id']}/admin", json={"is_admin": True})
+    assert promoted.status_code == 200
+    assert promoted.json()["is_admin"] is True
+    assert promoted.json()["is_owner"] is False
+
+    withdrawn = owner.post(f"/api/v1/admin/users/{person['id']}/admin", json={"is_admin": False})
+    assert withdrawn.status_code == 200
+    assert user_store.get(person["id"]).is_admin is False
+
+
+def test_the_admin_account_cannot_have_its_own_admin_withdrawn(mail, monkeypatch):
+    owner, body = make_owner(make_client(), mail, monkeypatch)
+    # even with other admins around, so this is not the last-admin rule
+    _, spare = register_and_verify(make_client(), mail, "spare-admin@example.com")
+    owner.post(f"/api/v1/admin/users/{spare['id']}/admin", json={"is_admin": True})
+
+    refused = owner.post(f"/api/v1/admin/users/{body['id']}/admin", json={"is_admin": False})
+    assert refused.status_code == 409
+    assert user_store.get(body["id"]).is_admin is True
+
+
+def test_ownership_is_reported_but_never_settable(mail, monkeypatch):
+    """There is no request that confers ownership -- it is read from config."""
+    owner, body = make_owner(make_client(), mail, monkeypatch)
+    me = owner.get("/api/v1/auth/me").json()["user"]
+    assert me["is_owner"] is True
+
+    # the grant endpoint takes only is_admin; is_owner in the body is ignored
+    _, person = register_and_verify(make_client(), mail, "hopeful@example.com")
+    owner.post(
+        f"/api/v1/admin/users/{person['id']}/admin",
+        json={"is_admin": True, "is_owner": True},
+    )
+    listed = {p["email"]: p for p in owner.get("/api/v1/admin/users").json()}
+    assert listed["hopeful@example.com"]["is_admin"] is True
+    assert listed["hopeful@example.com"]["is_owner"] is False

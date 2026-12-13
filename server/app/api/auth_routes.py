@@ -45,7 +45,7 @@ from app.auth.user_store import (
     user_store,
 )
 from app.auth.verification_store import verification_store
-from app.config import AUTO_VERIFY_SIGNUPS
+from app.config import AUTO_VERIFY_SIGNUPS, is_owner_email
 from app.models.schemas import (
     ChangePasswordRequest,
     LoginRequest,
@@ -78,6 +78,7 @@ def _public(user: User) -> UserPublic:
         email=user.email,
         email_verified=user.email_verified,
         is_admin=user.is_admin,
+        is_owner=is_owner_email(user.email),
         created_at=user.created_at,
     )
 

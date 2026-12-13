@@ -339,6 +339,9 @@ class UserPublic(BaseModel):
     email: str
     email_verified: bool
     is_admin: bool = False
+    # Derived from configuration on every response, never stored: an owner may
+    # grant admin, a granted admin may only edit the questionnaire.
+    is_owner: bool = False
     created_at: str
 
 
