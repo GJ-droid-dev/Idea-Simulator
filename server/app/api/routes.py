@@ -6,8 +6,9 @@ from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
-from app.auth.dependencies import require_admin, require_user
-from app.auth.user_store import LastAdminError, user_store
+from app.auth.dependencies import require_admin, require_owner, require_user
+from app.auth.user_store import LastAdminError, OwnerDemotionError, user_store
+from app.config import is_owner_email
 from app.engine.benchmark_sql import benchmark_service
 from app.engine.calculator import compute_observation_delta, run_full_simulation
 from app.models.schemas import (
@@ -214,35 +215,46 @@ class AdminFlagRequest(BaseModel):
     is_admin: bool
 
 
-@router.get("/admin/users", dependencies=[Depends(require_admin)], response_model=List[UserPublic])
+def _public_user(u) -> UserPublic:
+    return UserPublic(
+        id=u.id,
+        email=u.email,
+        email_verified=u.email_verified,
+        is_admin=u.is_admin,
+        is_owner=is_owner_email(u.email),
+        created_at=u.created_at,
+    )
+
+
+@router.get("/admin/users", dependencies=[Depends(require_owner)], response_model=List[UserPublic])
 def admin_list_users() -> List[UserPublic]:
-    """Every account, so an admin can see who else holds admin."""
-    return [
-        UserPublic(
-            id=u.id,
-            email=u.email,
-            email_verified=u.email_verified,
-            is_admin=u.is_admin,
-            created_at=u.created_at,
-        )
-        for u in sorted(user_store.list_all(), key=lambda u: u.created_at)
-    ]
+    """Every account, for the admin account alone.
+
+    A granted admin does not see this: they were given the questionnaire, not
+    everyone's email address.
+    """
+    return [_public_user(u) for u in sorted(user_store.list_all(), key=lambda u: u.created_at)]
 
 
 @router.post("/admin/users/{user_id}/admin", response_model=UserPublic)
 def admin_set_user_admin(
     user_id: str,
     payload: AdminFlagRequest,
-    caller=Depends(require_admin),
+    caller=Depends(require_owner),
 ) -> UserPublic:
-    """Grant or withdraw admin.
+    """Grant or withdraw admin. The admin account only.
 
-    An admin may stand down, but not if they are the last one: an app with no
-    admin cannot appoint one without a redeploy, and that is a worse place to
-    be than one admin too many.
+    Admin must not spread sideways: an account granted admin can edit the
+    questionnaire but cannot pass that on, so every admin traces back to the
+    one account the deployment owner controls.
     """
     try:
         updated = user_store.set_admin(user_id, payload.is_admin)
+    except OwnerDemotionError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The admin account cannot have its own admin withdrawn.",
+        )
     except LastAdminError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -250,10 +262,4 @@ def admin_set_user_admin(
         )
     if updated is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No account with that id.")
-    return UserPublic(
-        id=updated.id,
-        email=updated.email,
-        email_verified=updated.email_verified,
-        is_admin=updated.is_admin,
-        created_at=updated.created_at,
-    )
+    return _public_user(updated)

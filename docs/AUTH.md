@@ -204,16 +204,42 @@ wrong shape for the job:
   and not to the account, so it outlived both sign-out and sign-in. A founder
   signing in to a tab where an admin had worked got the editor already open.
 
-### The three answers
+### Two tiers
 
-| Caller | Response |
-| --- | --- |
-| not signed in | `401` |
-| signed in, not an admin | `403` |
-| signed in, an admin | `200` |
+Editing the questionnaire and deciding who may edit it are different powers,
+so they are held by different accounts.
 
-`require_user` gives the 401 and `require_admin` the 403, so "who are you" and
-"may you" stay separate questions.
+| | questionnaire | grant/withdraw admin |
+| --- | --- | --- |
+| founder | no | no |
+| **granted admin** (`is_admin`) | yes | **no** |
+| **the admin account** (`is_owner`) | yes | yes |
+
+Admin therefore cannot spread sideways: an account given admin cannot pass it
+on, so **every admin traces back to the one account the deployment owner
+controls**.
+
+Ownership is *derived from configuration* (`is_owner_email`), never stored and
+never granted through the API. No request can confer it, because no endpoint
+changes an account's address. `is_owner` appears on `UserPublic` so the client
+can hide what it must not offer; the server refuses it regardless.
+
+### The answers a caller gets
+
+| Caller | questionnaire | People |
+| --- | --- | --- |
+| not signed in | `401` | `401` |
+| signed in, founder | `403` | `403` |
+| granted admin | `200` | `403` |
+| the admin account | `200` | `200` |
+
+`require_user` gives the 401, `require_admin` the first 403 and `require_owner`
+the second, so "who are you", "may you administer" and "may you appoint" stay
+three separate questions.
+
+The admin account's own admin cannot be withdrawn (`409`) — it is the only
+account that can grant admin, so demoting it would leave an app full of admins
+and no way to appoint or remove one.
 
 ### The admin account
 
@@ -248,7 +274,8 @@ app logs a warning saying so.
 
 ### Granting and withdrawing afterwards
 
-An admin manages admin from **Admin console → People**:
+The admin account manages admin from **Admin console → People**. A granted
+admin does not see that tab at all, and is refused these routes:
 
 - `GET /api/v1/admin/users` — every account: address, whether the email is
   confirmed, when it was created, and whether it holds admin. No password hashes.
@@ -258,8 +285,8 @@ That area grants and withdraws admin and does nothing else. It cannot create an
 account, change an address or reset a password; those routes do not exist, and a
 test asserts they stay that way.
 
-Withdrawing the **last** admin is refused with `409`, because an app with no
-admin cannot appoint one without a redeploy.
+Withdrawing the **last** admin is refused with `409`, as is withdrawing the
+admin account's own.
 
 ## Environment variables
 
