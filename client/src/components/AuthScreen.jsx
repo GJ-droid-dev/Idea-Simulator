@@ -6,11 +6,8 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
-  Shield,
-  UserRound,
 } from 'lucide-react';
 import {
-  adminLogin,
   fetchPasswordPolicy,
   login,
   logout,
@@ -99,7 +96,6 @@ export default function AuthScreen({
   unverifiedUser,
   onAuthenticated,
   onSignedOut,
-  onAdminUnlocked,
 }) {
   const [mode, setMode] = useState(() => {
     if (verifyToken) return MODES.VERIFYING;
@@ -205,30 +201,8 @@ export default function AuthScreen({
     }
   }
 
-  const [who, setWho] = useState('founder');
-  const [adminKey, setAdminKey] = useState('');
-  const [adminError, setAdminError] = useState(null);
-  const [adminBusy, setAdminBusy] = useState(false);
-
-  async function handleAdminUnlock(event) {
-    event.preventDefault();
-    setAdminError(null);
-    setAdminBusy(true);
-    try {
-      const key = adminKey.trim();
-      await adminLogin(key);
-      // The editor reads the key straight back out of sessionStorage, so
-      // storing it here is what signs the admin in.
-      sessionStorage.setItem('vs_admin_key', key);
-      setAdminKey('');
-      onAdminUnlocked();
-    } catch {
-      setAdminError('That passkey was not accepted.');
-    } finally {
-      setAdminBusy(false);
-    }
-  }
-
+  // There is no second door. Admin is a flag on an account, so an admin signs
+  // in here like anyone else and the editor appears in their own menu.
   const isSignUp = mode === MODES.SIGN_UP;
   const showForm = mode === MODES.SIGN_IN || isSignUp;
 
@@ -314,72 +288,6 @@ export default function AuthScreen({
 
         {showForm && (
           <div>
-            <div className="auth-tabs" role="tablist" aria-label="Who is signing in">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={who === 'founder'}
-                className={`auth-tab ${who === 'founder' ? 'active' : ''}`}
-                onClick={() => {
-                  setWho('founder');
-                  setAdminError(null);
-                }}
-              >
-                <UserRound size={13} /> Founder
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={who === 'admin'}
-                className={`auth-tab ${who === 'admin' ? 'active' : ''}`}
-                onClick={() => {
-                  setWho('admin');
-                  resetMessages();
-                }}
-              >
-                <Shield size={13} /> Admin
-              </button>
-            </div>
-            {who === 'admin' ? (
-              <div>
-                <div className="auth-head">
-                  <span className="auth-icon">
-                    <Shield size={16} color="#fff" />
-                  </span>
-                  <h1 className="auth-title">Admin sign-in</h1>
-                </div>
-                <p className="auth-sub">
-                  The question flow editor. This is the deployment passkey, not an
-                  account -- no VentureSim account is needed.
-                </p>
-
-                {adminError && <Notice tone="bad">{adminError}</Notice>}
-
-                <form onSubmit={handleAdminUnlock} noValidate>
-                  <Field label="Admin passkey">
-                    <input
-                      type="password"
-                      className="chat-input"
-                      style={{ width: '100%' }}
-                      value={adminKey}
-                      autoComplete="off"
-                      placeholder="Paste the passkey"
-                      onChange={(e) => setAdminKey(e.target.value)}
-                    />
-                  </Field>
-                  <button
-                    type="submit"
-                    className="btn-primary"
-                    style={{ width: '100%', marginTop: 4 }}
-                    disabled={adminBusy || !adminKey.trim()}
-                  >
-                    {adminBusy ? 'Checking…' : 'Open the editor'}
-                    {!adminBusy && <ArrowRight size={14} />}
-                  </button>
-                </form>
-              </div>
-            ) : (
-              <div>
               <div className="auth-head">
                 <span className="auth-icon">
                   <Lock size={16} color="#fff" />
@@ -477,8 +385,6 @@ export default function AuthScreen({
                   </>
                 )}
               </div>
-              </div>
-            )}
           </div>
         )}
       </div>

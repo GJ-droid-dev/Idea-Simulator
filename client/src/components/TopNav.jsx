@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, LogOut, KeyRound, ChevronDown } from 'lucide-react';
+import { Lock, LogOut, KeyRound, ChevronDown, Shield } from 'lucide-react';
 
 const TABS = [
   { id: 'idea', label: 'Business Idea' },
@@ -15,7 +15,7 @@ const TABS = [
  * reached often enough to deserve a place in the chrome, and it is none of
  * these.
  */
-function AccountMenu({ user, onChangePassword, onSignOut }) {
+function AccountMenu({ user, onChangePassword, onOpenAdmin, onSignOut }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
   const buttonRef = useRef(null);
@@ -73,6 +73,14 @@ function AccountMenu({ user, onChangePassword, onSignOut }) {
             <KeyRound size={14} aria-hidden="true" /> Change password
           </button>
 
+          {/* Only an admin's own menu offers this, and the server checks the
+              same flag on every call the editor makes. */}
+          {user.is_admin && (
+            <button type="button" role="menuitem" className="account-menu-item" onClick={() => run(onOpenAdmin)}>
+              <Shield size={14} aria-hidden="true" /> Admin console
+            </button>
+          )}
+
           <div className="account-menu-rule" role="none" />
 
           <button type="button" role="menuitem" className="account-menu-item danger" onClick={() => run(onSignOut)}>
@@ -94,6 +102,7 @@ export default function TopNav({
   user,
   onSignOut,
   onChangePassword,
+  onOpenAdmin,
 }) {
   return (
     <header className="top-nav">
@@ -138,6 +147,7 @@ export default function TopNav({
             <AccountMenu
               user={user}
               onChangePassword={onChangePassword}
+              onOpenAdmin={onOpenAdmin}
               onSignOut={onSignOut}
             />
           )}

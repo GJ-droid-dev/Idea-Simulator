@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from app.config import data_file
+from app.config import ADMIN_EMAILS, data_file
 from app.models.schemas import User
 
 USERS_FILE = data_file("users.json")
@@ -66,6 +66,10 @@ class InvalidEmail(ValueError):
     pass
 
 
+class LastAdminError(Exception):
+    """Raised when withdrawing admin would leave the app with none."""
+
+
 class UserStore:
     def __init__(self, path: Path = USERS_FILE):
         self.path = path
@@ -91,10 +95,21 @@ class UserStore:
                     f"{self.path} could not be parsed. Refusing to start with an empty "
                     "user table; fix or move the file."
                 )
+            promoted = False
             for item in raw:
                 user = User(**item)
+                # Reconcile the bootstrap list on every boot, so adding an
+                # address to VENTURESIM_ADMIN_EMAILS promotes an account that
+                # already exists. Withdrawal is deliberately not automatic:
+                # removing an address here does not demote anyone, because
+                # losing admin by editing an env var is a bad surprise.
+                if not user.is_admin and normalise_email(user.email) in ADMIN_EMAILS:
+                    user = user.model_copy(update={"is_admin": True, "updated_at": _now()})
+                    promoted = True
                 self._users[user.id] = user
                 self._by_email[normalise_email(user.email)] = user.id
+            if promoted:
+                self._save()
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -134,6 +149,7 @@ class UserStore:
                 email=normalised,
                 password_hash=password_hash,
                 email_verified=False,
+                is_admin=normalised in ADMIN_EMAILS,
                 created_at=now,
                 updated_at=now,
             )
@@ -150,6 +166,52 @@ class UserStore:
             if user.email_verified:
                 return user
             updated = user.model_copy(update={"email_verified": True, "updated_at": _now()})
+            self._users[user_id] = updated
+            self._save()
+            return updated
+
+    def ensure_admin_account(self, email: str, password_hash: str) -> Optional[User]:
+        """Create the admin account if it is missing, verified and with admin.
+
+        Returns the account it created, or None if one already existed -- an
+        existing account is never given a new password here, so a restart can
+        not reset an admin's credentials behind their back.
+
+        It is created already verified because nobody can click a confirmation
+        link sent to a role address, and because an unverified admin account
+        would be a signup slot standing open under a privileged name.
+        """
+        normalised = normalise_email(email)
+        with self._lock:
+            if normalised in self._by_email:
+                return None
+            now = _now()
+            user = User(
+                id=f"usr_{secrets.token_urlsafe(16)}",
+                email=normalised,
+                password_hash=password_hash,
+                email_verified=True,
+                is_admin=True,
+                created_at=now,
+                updated_at=now,
+            )
+            self._users[user.id] = user
+            self._by_email[normalised] = user.id
+            self._save()
+            return user
+
+    def set_admin(self, user_id: str, is_admin: bool) -> Optional[User]:
+        """Grant or withdraw admin. Refuses to remove the last admin, because
+        an app with no admin cannot appoint one without a redeploy."""
+        with self._lock:
+            user = self._users.get(user_id)
+            if not user:
+                return None
+            if user.is_admin == is_admin:
+                return user
+            if not is_admin and sum(1 for u in self._users.values() if u.is_admin) <= 1:
+                raise LastAdminError(user.email)
+            updated = user.model_copy(update={"is_admin": is_admin, "updated_at": _now()})
             self._users[user_id] = updated
             self._save()
             return updated

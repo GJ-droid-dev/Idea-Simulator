@@ -325,6 +325,9 @@ class User(BaseModel):
     email: str
     password_hash: str
     email_verified: bool = False
+    # Admin is a property of the account, checked against the session. It
+    # defaults false, so a record written before this existed stays a founder.
+    is_admin: bool = False
     created_at: str
     updated_at: str
 
@@ -335,6 +338,7 @@ class UserPublic(BaseModel):
     id: str
     email: str
     email_verified: bool
+    is_admin: bool = False
     created_at: str
 
 

@@ -164,68 +164,62 @@ export async function deleteChatSession(sessionId) {
 }
 
 // --- Admin Question Flow Editor API ---
+//
+// No key is passed. Admin is a flag on the signed-in account, so these ride
+// the ordinary session cookie like every other authenticated call; the server
+// answers 401 to a stranger and 403 to a founder.
 
-export async function adminLogin(adminKey) {
+export async function adminGetQuestions() {
+  return fetchWithRetry(`${API_BASE}/admin/questions`, {}, 0);
+}
+
+export async function adminCreateQuestion(question) {
   return fetchWithRetry(
-    `${API_BASE}/admin/login`,
+    `${API_BASE}/admin/questions`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ admin_key: adminKey }),
-    },
-    0
-  );
-}
-
-export async function adminGetQuestions(adminKey) {
-  return fetchWithRetry(
-    `${API_BASE}/admin/questions`,
-    { headers: { 'X-Admin-Key': adminKey } },
-    0
-  );
-}
-
-export async function adminCreateQuestion(adminKey, question) {
-  return fetchWithRetry(
-    `${API_BASE}/admin/questions`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
       body: JSON.stringify(question),
     },
     0
   );
 }
 
-export async function adminUpdateQuestion(adminKey, questionId, question) {
+export async function adminUpdateQuestion(questionId, question) {
   return fetchWithRetry(
     `${API_BASE}/admin/questions/${encodeURIComponent(questionId)}`,
     {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-Admin-Key': adminKey },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(question),
     },
     0
   );
 }
 
-export async function adminDeleteQuestion(adminKey, questionId) {
+export async function adminDeleteQuestion(questionId) {
   return fetchWithRetry(
     `${API_BASE}/admin/questions/${encodeURIComponent(questionId)}`,
-    {
-      method: 'DELETE',
-      headers: { 'X-Admin-Key': adminKey },
-    },
+    { method: 'DELETE' },
     0
   );
 }
 
-export async function adminResetQuestions(adminKey) {
+export async function adminResetQuestions() {
+  return fetchWithRetry(`${API_BASE}/admin/questions/reset`, { method: 'POST' }, 0);
+}
+
+export async function adminListUsers() {
+  return fetchWithRetry(`${API_BASE}/admin/users`, {}, 0);
+}
+
+export async function adminSetUserAdmin(userId, isAdmin) {
   return fetchWithRetry(
-    `${API_BASE}/admin/questions/reset`,
+    `${API_BASE}/admin/users/${encodeURIComponent(userId)}/admin`,
     {
       method: 'POST',
-      headers: { 'X-Admin-Key': adminKey },
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_admin: isAdmin }),
     },
     0
   );

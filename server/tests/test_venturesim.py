@@ -18,6 +18,32 @@ from app.engine.calculator import compute_observation_delta, run_full_simulation
 
 client = TestClient(app)
 
+ADMIN_EMAIL = "question-editor@example.com"
+ADMIN_PASSWORD = "lantern harbour nine spoons"
+
+
+def signed_in_admin() -> TestClient:
+    """A client whose cookie belongs to an admin account.
+
+    Admin used to be a header any caller could present. It is a flag on the
+    account now, so a test has to actually be someone.
+    """
+    from app.auth.passwords import hash_password
+    from app.auth.user_store import user_store
+
+    existing = user_store.get_by_email(ADMIN_EMAIL)
+    if existing is None:
+        existing = user_store.create(ADMIN_EMAIL, hash_password(ADMIN_PASSWORD))
+        user_store.mark_verified(existing.id)
+    user_store.set_admin(existing.id, True)
+
+    session = TestClient(app)
+    res = session.post(
+        "/api/v1/auth/login", json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}
+    )
+    assert res.status_code == 200, res.text
+    return session
+
 
 def signed_in_client(email: str) -> TestClient:
     """A TestClient with a verified account's session cookie.
@@ -153,22 +179,14 @@ def test_api_observations_blocked_in_new_idea_mode():
 
 
 def test_admin_endpoints_require_auth_and_support_crud_and_chat_sync():
-    # Unauthorized without key
+    # An anonymous caller is not told anything beyond "sign in".
     assert client.get("/api/v1/admin/questions").status_code == 401
-    assert client.post("/api/v1/admin/login", json={"admin_key": "wrong-key"}).status_code == 401
 
-    # The old hard-coded default ("venturesim-admin") is now refused outright --
-    # app.config will not let the app boot with it. The key comes from the
-    # environment, and tests/conftest.py sets a random strong one per run.
-    from app.config import ADMIN_KEY
-
-    assert client.post("/api/v1/admin/login", json={"admin_key": "venturesim-admin"}).status_code == 401
-
-    headers = {"X-Admin-Key": ADMIN_KEY}
-    assert client.post("/api/v1/admin/login", json={"admin_key": ADMIN_KEY}).status_code == 200
+    admin = signed_in_admin()
+    headers: dict = {}
 
     # List initial hierarchy
-    list_res = client.get("/api/v1/admin/questions", headers=headers)
+    list_res = admin.get("/api/v1/admin/questions", headers=headers)
     assert list_res.status_code == 200
     assert len(list_res.json()) >= 10
 
@@ -186,7 +204,7 @@ def test_admin_endpoints_require_auth_and_support_crud_and_chat_sync():
         "is_follow_up": False,
         "order": 1,
     }
-    create_res = client.post("/api/v1/admin/questions", headers=headers, json=custom_q)
+    create_res = admin.post("/api/v1/admin/questions", headers=headers, json=custom_q)
     assert create_res.status_code == 200
 
     # Chat should pick up order=1 custom question
@@ -196,14 +214,14 @@ def test_admin_endpoints_require_auth_and_support_crud_and_chat_sync():
 
     # Update prompt
     custom_q["prompt"] = "Updated supplier prompt?"
-    upd_res = client.put("/api/v1/admin/questions/test_custom_q", headers=headers, json=custom_q)
+    upd_res = admin.put("/api/v1/admin/questions/test_custom_q", headers=headers, json=custom_q)
     assert upd_res.status_code == 200
     assert upd_res.json()["prompt"] == "Updated supplier prompt?"
 
     # Delete and reset defaults
-    del_res = client.delete("/api/v1/admin/questions/test_custom_q", headers=headers)
+    del_res = admin.delete("/api/v1/admin/questions/test_custom_q", headers=headers)
     assert del_res.status_code == 200
-    reset_res = client.post("/api/v1/admin/questions/reset", headers=headers)
+    reset_res = admin.post("/api/v1/admin/questions/reset", headers=headers)
     assert reset_res.status_code == 200
 
 

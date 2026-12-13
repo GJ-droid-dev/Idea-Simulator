@@ -17,7 +17,6 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import {
-  adminLogin,
   adminGetQuestions,
   adminCreateQuestion,
   adminUpdateQuestion,
@@ -102,10 +101,9 @@ const EMPTY_FORM = {
 };
 
 export default function AdminQuestionEditor({ onExit }) {
-  const [adminKey, setAdminKey] = useState(() => sessionStorage.getItem('vs_admin_key') || '');
-  const [passInput, setPassInput] = useState('');
-  const [authorized, setAuthorized] = useState(false);
-  const [authError, setAuthError] = useState('');
+  // No passkey state. Reaching this component already means the signed-in
+  // account is an admin; the server checks the same thing on every call.
+  const [loadFailed, setLoadFailed] = useState(false);
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [editorError, setEditorError] = useState('');
@@ -117,47 +115,26 @@ export default function AdminQuestionEditor({ onExit }) {
   const [bulkText, setBulkText] = useState('');
   const [saving, setSaving] = useState(false);
 
-  async function loadQuestions(keyToUse) {
+  async function loadQuestions() {
     setLoading(true);
     setEditorError('');
     try {
-      const list = await adminGetQuestions(keyToUse);
-      setQuestions(list);
-      setAuthorized(true);
-    } catch {
-      setAuthorized(false);
-      sessionStorage.removeItem('vs_admin_key');
-      setAuthError('Invalid or expired admin key.');
+      setQuestions(await adminGetQuestions());
+      setLoadFailed(false);
+    } catch (err) {
+      setLoadFailed(true);
+      setEditorError(
+        err?.message || 'The question list could not be loaded. Your session may have expired.'
+      );
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    if (adminKey) {
-      loadQuestions(adminKey);
-    }
-  }, [adminKey]);
-
-  async function handleLogin(e) {
-    e.preventDefault();
-    setAuthError('');
-    try {
-      await adminLogin(passInput.trim());
-      const k = passInput.trim();
-      sessionStorage.setItem('vs_admin_key', k);
-      setAdminKey(k);
-    } catch {
-      setAuthError('Incorrect admin passkey.');
-    }
-  }
-
-  function handleLogout() {
-    sessionStorage.removeItem('vs_admin_key');
-    setAdminKey('');
-    setAuthorized(false);
-    setPassInput('');
-  }
+    loadQuestions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function openNewQuestion(stage = 1, parentQ = null) {
     const stageOrders = questions
@@ -262,12 +239,12 @@ export default function AdminQuestionEditor({ onExit }) {
     setSaving(true);
     try {
       if (editingId === '__new__') {
-        await adminCreateQuestion(adminKey, payload);
+        await adminCreateQuestion(payload);
       } else {
-        await adminUpdateQuestion(adminKey, editingId, payload);
+        await adminUpdateQuestion(editingId, payload);
       }
       setEditingId(null);
-      await loadQuestions(adminKey);
+      await loadQuestions();
     } catch (err) {
       setEditorError(err.message);
     } finally {
@@ -285,9 +262,9 @@ export default function AdminQuestionEditor({ onExit }) {
     const newOrderSwap = current.order === swapWith.order ? current.order + direction : current.order;
 
     try {
-      await adminUpdateQuestion(adminKey, current.question_id, { ...current, order: newOrderCurrent });
-      await adminUpdateQuestion(adminKey, swapWith.question_id, { ...swapWith, order: newOrderSwap });
-      await loadQuestions(adminKey);
+      await adminUpdateQuestion(current.question_id, { ...current, order: newOrderCurrent });
+      await adminUpdateQuestion(swapWith.question_id, { ...swapWith, order: newOrderSwap });
+      await loadQuestions();
     } catch (err) {
       setEditorError(err.message);
     }
@@ -296,8 +273,8 @@ export default function AdminQuestionEditor({ onExit }) {
   async function handleDelete(q) {
     if (!window.confirm(`Delete "${q.prompt}" and any linked follow-ups?`)) return;
     try {
-      await adminDeleteQuestion(adminKey, q.question_id);
-      await loadQuestions(adminKey);
+      await adminDeleteQuestion(q.question_id);
+      await loadQuestions();
     } catch (err) {
       setEditorError(err.message);
     }
@@ -306,7 +283,7 @@ export default function AdminQuestionEditor({ onExit }) {
   async function handleResetDefaults() {
     if (!window.confirm('Restore all dynamic questions back to factory defaults? Custom edits will be lost.')) return;
     try {
-      const resetList = await adminResetQuestions(adminKey);
+      const resetList = await adminResetQuestions();
       setQuestions(resetList);
     } catch (err) {
       setEditorError(err.message);
@@ -339,7 +316,7 @@ export default function AdminQuestionEditor({ onExit }) {
     (q) => q.stage === Number(form.stage) && q.question_id !== editingId
   );
 
-  if (!authorized) {
+  if (loadFailed) {
     return (
       <div style={{ maxWidth: 420, margin: '48px auto' }}>
         <div className="card" style={{ padding: 28 }}>
@@ -348,38 +325,20 @@ export default function AdminQuestionEditor({ onExit }) {
               <Lock size={16} color="#fff" />
             </div>
             <div>
-              <h2 style={{ margin: 0, fontSize: 18 }}>Admin Question Flow Editor</h2>
-              <div className="text-muted" style={{ fontSize: 12 }}>Restricted access · Admin passkey required</div>
+              <h2 style={{ margin: 0, fontSize: 18 }}>The editor could not load</h2>
+              <div className="text-muted" style={{ fontSize: 12 }}>
+                Your session may have expired. Sign in again and reopen the editor.
+              </div>
             </div>
           </div>
-
-          <form onSubmit={handleLogin} style={{ marginTop: 18 }}>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
-              Admin Passkey
-              <input
-                type="password"
-                className="chat-input"
-                style={{ width: '100%', marginTop: 6 }}
-                placeholder="Enter admin passkey..."
-                value={passInput}
-                onChange={(e) => setPassInput(e.target.value)}
-                autoFocus
-              />
-            </label>
-            {authError && (
-              <div className="text-red" style={{ fontSize: 12.5, marginBottom: 10 }}>
-                {authError}
-              </div>
-            )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 14 }}>
-              <button type="button" className="btn-secondary" onClick={onExit}>
-                <ArrowLeft size={14} /> Back to App
-              </button>
-              <button type="submit" className="btn-primary">
-                Unlock Editor
-              </button>
-            </div>
-          </form>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 18 }}>
+            <button type="button" className="btn-secondary" onClick={onExit}>
+              <ArrowLeft size={14} /> Back to App
+            </button>
+            <button type="button" className="btn-primary" onClick={loadQuestions}>
+              Try again
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -398,17 +357,12 @@ export default function AdminQuestionEditor({ onExit }) {
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button type="button" className="btn-secondary" onClick={onExit}>
-            <ArrowLeft size={14} /> Back to Chat
-          </button>
+          {/* No "back" button here: the console bar above carries it. */}
           <button type="button" className="btn-secondary" onClick={handleResetDefaults}>
             <RotateCcw size={14} /> Reset Defaults
           </button>
           <button type="button" className="btn-primary" onClick={() => openNewQuestion(1, null)}>
             <Plus size={14} /> Add Question
-          </button>
-          <button type="button" className="btn-secondary" onClick={handleLogout} title="Lock Admin">
-            <LogOut size={14} />
           </button>
         </div>
       </div>

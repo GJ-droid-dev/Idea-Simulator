@@ -117,7 +117,7 @@ signup into a 500. Failures are logged and the user recovers with "resend
 confirmation". For the same reason a missing `BREVO_API_KEY`, or an
 `EMAIL_FROM` with no address in it, falls back to the logging sender with a
 loud error rather than refusing to boot: a bad email secret must not be able to
-take the API down the way a bad admin key can.
+take the API down.
 
 To add a different provider: a class with a `send` method and one `elif` in
 `get_email_sender()`. Nothing else in the app changes.
@@ -187,52 +187,87 @@ only, never `answers` or `twin` — and
 `POST /api/v1/admin/history/orphaned/{session_id}/assign?user_id=…` hands one over
 once its owner is actually known.
 
-## Admin key
+## Admin
 
-**Treat the previous value as compromised.** `ADMIN_KEY` defaulted to
-`venturesim-admin` in code, so that string was public and still worked against the
-live deployment.
+Admin is a **flag on an account** (`User.is_admin`), checked against the session
+on every admin request. There is no admin passkey and no separate admin login:
+an admin signs in at the ordinary sign-in screen and finds an **Admin console**
+item in their own account menu.
 
-The app now refuses to boot on a weak key. `server/app/config.py` rejects:
+The shared passkey is gone as a *credential* — the secret it lived in is now
+the seeded account's first password, and nothing else (see below). It was the
+wrong shape for the job:
 
-- a missing key in production;
-- any known default or published value (`venturesim-admin`, `admin`, `changeme`, …),
-  case-insensitively;
-- anything shorter than 24 characters;
-- anything with fewer than 10 distinct characters.
+- it said *someone with the key* was calling, never *who*;
+- it was presented in a header, so any caller could try it;
+- the client cached it in `sessionStorage`, which is scoped to the browser tab
+  and not to the account, so it outlived both sign-out and sign-in. A founder
+  signing in to a tab where an admin had worked got the editor already open.
 
-Outside production a *missing* key is replaced by a random per-process value,
-logged once at startup, so local development keeps working. A key that is present
-but weak is rejected in **every** environment.
+### The three answers
 
-`VENTURESIM_ADMIN_KEY` is the supported name. `ADMIN_KEY` is still read as a
-fallback for one release so an existing deployment does not break the moment this
-lands.
+| Caller | Response |
+| --- | --- |
+| not signed in | `401` |
+| signed in, not an admin | `403` |
+| signed in, an admin | `200` |
 
-### Rotating it
+`require_user` gives the 401 and `require_admin` the 403, so "who are you" and
+"may you" stay separate questions.
 
-Generate a value:
+### The admin account
 
-```bash
-python -c "import secrets; print(secrets.token_urlsafe(32))"
-```
+Admin starts at one account, `admin@venturesim.app`. It is a **role account,
+not a person's mailbox**: admin is not tied to whoever happened to set the app
+up, and the address needs to receive no mail.
 
-Set it as a deployment secret — never in code, a test, a commit message or
-`fly.toml`:
+The deployment **creates it at boot**, verified and with admin, using
+`VENTURESIM_ADMIN_KEY` as its initial password. That is the same secret the old
+passkey lived in, which is the point: the passkey stops being a floating value
+anyone could present and becomes the password of one account that can be named,
+audited and revoked.
 
-```bash
-fly secrets set VENTURESIM_ADMIN_KEY=<the-generated-value> --app venturesim-api
-```
+Creating it is not only convenient. Email confirmation is currently off
+(`AUTO_VERIFY_SIGNUPS`), so if the admin address had no account behind it, **the
+first stranger to sign up under that address would be an admin.** Seeding it at
+boot closes that door before anyone can walk through it.
 
-This needs Fly deploy rights. Setting the secret triggers a restart; if the new
-value is weak the process will refuse to start, which is the intended behaviour.
+Three properties worth keeping:
+
+- An **existing** account is never re-seeded. A restart cannot reset an admin's
+  password behind their back.
+- A signup attempt on the address is refused at the store, in any casing. The
+  API still answers `202` so it does not leak which addresses are registered,
+  and sends the real owner a "someone tried to sign up" notice.
+- `VENTURESIM_ADMIN_EMAILS` overrides the default if you want a different
+  address, or several.
+
+**After the first sign-in: change the password, then remove
+`VENTURESIM_ADMIN_KEY` from the deployment.** It has done its one job, and the
+app logs a warning saying so.
+
+### Granting and withdrawing afterwards
+
+An admin manages admin from **Admin console → People**:
+
+- `GET /api/v1/admin/users` — every account: address, whether the email is
+  confirmed, when it was created, and whether it holds admin. No password hashes.
+- `POST /api/v1/admin/users/{user_id}/admin` with `{"is_admin": true|false}`.
+
+That area grants and withdraws admin and does nothing else. It cannot create an
+account, change an address or reset a password; those routes do not exist, and a
+test asserts they stay that way.
+
+Withdrawing the **last** admin is refused with `409`, because an app with no
+admin cannot appoint one without a redeploy.
 
 ## Environment variables
 
 | Name | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `VENTURESIM_ADMIN_KEY` | yes in production | — | admin question editor. Must pass the strength check |
-| `ENVIRONMENT` | no | `development` | `production` turns on `Secure` cookies and the strict admin-key check |
+| `VENTURESIM_ADMIN_KEY` | yes at first boot | — | initial password for the seeded admin account. Remove it once the password has been changed |
+| `VENTURESIM_ADMIN_EMAILS` | no | `admin@venturesim.app` | comma-separated addresses that hold admin and are seeded at boot |
+| `ENVIRONMENT` | no | `development` | `production` turns on `Secure` cookies and warns when no bootstrap secret is set |
 | `VENTURESIM_DATA_DIR` | no | `server/app/data` | where the JSON stores live. Set to `/app/data` in `fly.toml` so the volume is used |
 | `ALLOWED_ORIGINS` | no | dev: localhost:5173; prod: `PUBLIC_APP_URL` | CORS allow-list. The old `*` is gone — it is invalid with credentialed requests |
 | `PUBLIC_APP_URL` | no | the Fly URL in production | the origin verification links point at |
@@ -290,7 +325,8 @@ per signup hurts.
 Also covered: owner taken from the session not the payload, orphaned legacy
 records served to nobody, single-use verification tokens, logout and
 revoke-all, HTTP-only cookie flags, non-enumerating signup/login/resend
-responses, the password policy, rate limiting, and the admin-key boot check.
+responses, the password policy, rate limiting, and the admin role.
 
-`server/tests/conftest.py` points the stores at a throwaway directory and sets a
-random strong admin key per run, so the suite never touches real data.
+`server/tests/conftest.py` points the stores at a throwaway directory, so the
+suite never touches real data. It deliberately sets no admin address: a test
+that needs an admin grants the flag explicitly.
