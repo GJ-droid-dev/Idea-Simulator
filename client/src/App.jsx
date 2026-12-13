@@ -338,7 +338,6 @@ function Workspace({ user, onSignedOut }) {
         currency={simData.twin.currency}
         onToggleCurrency={handleToggleCurrency}
         isForecastUnlocked={isForecastUnlocked}
-        onOpenAdmin={() => setActiveTab('admin')}
         user={user}
         onSignOut={handleSignOut}
         onChangePassword={() => setPasswordOpen(true)}
@@ -409,10 +408,6 @@ function Workspace({ user, onSignedOut }) {
             onSwitchToRunningMode={() => handleModeChange('running_business')}
             onObservationApplied={(updatedSim) => setSimData(updatedSim)}
           />
-        )}
-
-        {activeTab === 'admin' && (
-          <AdminQuestionEditor onExit={() => setActiveTab('idea')} />
         )}
       </main>
 
@@ -620,12 +615,30 @@ export default function App() {
     };
   }, []);
 
+/** sessionStorage is per tab, not per account, so the key has to be dropped
+ *  explicitly whenever who is signed in changes. */
+function forgetAdminKey() {
+  try {
+    sessionStorage.removeItem('vs_admin_key');
+  } catch {
+    /* storage can be unavailable in a locked-down browser; nothing to clear */
+  }
+}
+
   const handleSignedOut = useCallback(() => {
     clearAllCachedWorkspaces();
+    forgetAdminKey();
     setUser(null);
   }, []);
 
-  const handleAuthenticated = useCallback((me) => setUser(me), []);
+  const handleAuthenticated = useCallback((me) => {
+    // Signing in as a founder is not an admin action. Without this the
+    // passkey cached by whoever used the admin door in this tab survived
+    // sign-out and sign-in, and the next account to sign in here opened the
+    // question editor already unlocked.
+    forgetAdminKey();
+    setUser(me);
+  }, []);
 
   if (checking && !verifyToken) {
     return (
