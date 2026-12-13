@@ -114,15 +114,15 @@ export function exportPrintableReport({ simData, messages }) {
   <meta charset="utf-8" />
   <title>VentureSim Report — ${esc(twin.venture_name)}</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #111827; max-width: 920px; margin: 32px auto; padding: 0 20px; line-height: 1.5; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #1f1b14; background: #fcfaf5; max-width: 920px; margin: 32px auto; padding: 0 20px; line-height: 1.5; }
     h1 { margin: 0 0 4px 0; font-size: 24px; }
-    h2 { margin: 24px 0 10px 0; font-size: 16px; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
-    .muted { color: #6b7280; font-size: 13px; }
+    h2 { margin: 24px 0 10px 0; font-size: 16px; border-bottom: 1px solid #e3daca; padding-bottom: 6px; }
+    .muted { color: #665d4d; font-size: 13px; }
     .pill { display: inline-block; padding: 3px 10px; border-radius: 99px; background: #f6ebdb; color: #7a3e0c; font-size: 12px; font-weight: 600; }
-    .box { background: #f8fafc; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
+    .box { background: #f2ebdf; border: 1px solid #e3daca; border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
-    th, td { border: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; }
-    th { background: #f3f4f6; }
+    th, td { border: 1px solid #e3daca; padding: 8px 10px; text-align: left; }
+    th { background: #efe7d9; }
     ul, ol { margin: 6px 0; padding-left: 20px; }
     @media print { body { margin: 12px; } }
   </style>
