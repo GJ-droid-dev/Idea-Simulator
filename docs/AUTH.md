@@ -194,7 +194,9 @@ on every admin request. There is no admin passkey and no separate admin login:
 an admin signs in at the ordinary sign-in screen and finds an **Admin console**
 item in their own account menu.
 
-The shared `VENTURESIM_ADMIN_KEY` is gone. It was the wrong shape for the job:
+The shared passkey is gone as a *credential* — the secret it lived in is now
+the seeded account's first password, and nothing else (see below). It was the
+wrong shape for the job:
 
 - it said *someone with the key* was calling, never *who*;
 - it was presented in a header, so any caller could try it;
@@ -213,19 +215,36 @@ The shared `VENTURESIM_ADMIN_KEY` is gone. It was the wrong shape for the job:
 `require_user` gives the 401 and `require_admin` the 403, so "who are you" and
 "may you" stay separate questions.
 
-### Bootstrapping the first admin
+### The admin account
 
-Nobody can appoint an admin until one exists, so the first one comes from
-configuration. `VENTURESIM_ADMIN_EMAILS` is a comma-separated list of addresses:
+Admin starts at one account, `admin@venturesim.app`. It is a **role account,
+not a person's mailbox**: admin is not tied to whoever happened to set the app
+up, and the address needs to receive no mail.
 
-```bash
-fly secrets set VENTURESIM_ADMIN_EMAILS=someone@example.com --app venturesim-api
-```
+The deployment **creates it at boot**, verified and with admin, using
+`VENTURESIM_ADMIN_KEY` as its initial password. That is the same secret the old
+passkey lived in, which is the point: the passkey stops being a floating value
+anyone could present and becomes the password of one account that can be named,
+audited and revoked.
 
-The list is reconciled on every boot, so an address added here promotes that
-account on the next restart whether or not it already existed. **Removing an
-address does not demote anyone** — losing admin because an environment variable
-was edited is a bad surprise, so withdrawal is an explicit act.
+Creating it is not only convenient. Email confirmation is currently off
+(`AUTO_VERIFY_SIGNUPS`), so if the admin address had no account behind it, **the
+first stranger to sign up under that address would be an admin.** Seeding it at
+boot closes that door before anyone can walk through it.
+
+Three properties worth keeping:
+
+- An **existing** account is never re-seeded. A restart cannot reset an admin's
+  password behind their back.
+- A signup attempt on the address is refused at the store, in any casing. The
+  API still answers `202` so it does not leak which addresses are registered,
+  and sends the real owner a "someone tried to sign up" notice.
+- `VENTURESIM_ADMIN_EMAILS` overrides the default if you want a different
+  address, or several.
+
+**After the first sign-in: change the password, then remove
+`VENTURESIM_ADMIN_KEY` from the deployment.** It has done its one job, and the
+app logs a warning saying so.
 
 ### Granting and withdrawing afterwards
 
@@ -246,8 +265,9 @@ admin cannot appoint one without a redeploy.
 
 | Name | Required | Default | Purpose |
 | --- | --- | --- | --- |
-| `VENTURESIM_ADMIN_EMAILS` | effectively yes in production | — | comma-separated addresses that get admin on boot. Without it no account can reach the admin console |
-| `ENVIRONMENT` | no | `development` | `production` turns on `Secure` cookies and warns when no admin address is set |
+| `VENTURESIM_ADMIN_KEY` | yes at first boot | — | initial password for the seeded admin account. Remove it once the password has been changed |
+| `VENTURESIM_ADMIN_EMAILS` | no | `admin@venturesim.app` | comma-separated addresses that hold admin and are seeded at boot |
+| `ENVIRONMENT` | no | `development` | `production` turns on `Secure` cookies and warns when no bootstrap secret is set |
 | `VENTURESIM_DATA_DIR` | no | `server/app/data` | where the JSON stores live. Set to `/app/data` in `fly.toml` so the volume is used |
 | `ALLOWED_ORIGINS` | no | dev: localhost:5173; prod: `PUBLIC_APP_URL` | CORS allow-list. The old `*` is gone — it is invalid with credentialed requests |
 | `PUBLIC_APP_URL` | no | the Fly URL in production | the origin verification links point at |

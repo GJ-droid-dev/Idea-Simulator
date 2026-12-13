@@ -170,6 +170,36 @@ class UserStore:
             self._save()
             return updated
 
+    def ensure_admin_account(self, email: str, password_hash: str) -> Optional[User]:
+        """Create the admin account if it is missing, verified and with admin.
+
+        Returns the account it created, or None if one already existed -- an
+        existing account is never given a new password here, so a restart can
+        not reset an admin's credentials behind their back.
+
+        It is created already verified because nobody can click a confirmation
+        link sent to a role address, and because an unverified admin account
+        would be a signup slot standing open under a privileged name.
+        """
+        normalised = normalise_email(email)
+        with self._lock:
+            if normalised in self._by_email:
+                return None
+            now = _now()
+            user = User(
+                id=f"usr_{secrets.token_urlsafe(16)}",
+                email=normalised,
+                password_hash=password_hash,
+                email_verified=True,
+                is_admin=True,
+                created_at=now,
+                updated_at=now,
+            )
+            self._users[user.id] = user
+            self._by_email[normalised] = user.id
+            self._save()
+            return user
+
     def set_admin(self, user_id: str, is_admin: bool) -> Optional[User]:
         """Grant or withdraw admin. Refuses to remove the last admin, because
         an app with no admin cannot appoint one without a redeploy."""

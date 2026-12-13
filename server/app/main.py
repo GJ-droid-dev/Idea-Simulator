@@ -48,7 +48,38 @@ async def lifespan(_: FastAPI):
             "email addresses are NOT confirmed. Turn this off once an email "
             "provider is configured."
         )
+    _seed_admin_account()
     yield
+
+
+def _seed_admin_account() -> None:
+    """Make sure the admin account exists, once, at boot.
+
+    Admin has to start somewhere: nobody can appoint the first admin because
+    no admin exists to do it. Rather than trusting whoever signs up first
+    under a privileged-looking address, the deployment creates the account
+    itself from a secret only its owner can set.
+    """
+    from app.auth.passwords import hash_password
+    from app.auth.user_store import user_store
+
+    if not config.ADMIN_BOOTSTRAP_PASSWORD:
+        return
+
+    for email in sorted(config.ADMIN_EMAILS):
+        try:
+            created = user_store.ensure_admin_account(
+                email, hash_password(config.ADMIN_BOOTSTRAP_PASSWORD)
+            )
+        except Exception:
+            logger.exception("Could not seed the admin account %s", email)
+            continue
+        if created is not None:
+            logger.warning(
+                "Created the admin account %s from the bootstrap secret. Sign in "
+                "and change its password, then remove VENTURESIM_ADMIN_KEY.",
+                email,
+            )
 
 
 app = FastAPI(

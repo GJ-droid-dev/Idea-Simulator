@@ -64,12 +64,32 @@ def parse_admin_emails(raw: Optional[str]) -> frozenset:
     )
 
 
-ADMIN_EMAILS = parse_admin_emails(os.getenv("VENTURESIM_ADMIN_EMAILS"))
+# A role account, not a person's mailbox. Admin should not be tied to whoever
+# happened to set the app up, and this address needs to receive no mail: it is
+# seeded below and signs in with a password like any other account.
+DEFAULT_ADMIN_EMAIL = "admin@venturesim.app"
 
-if IS_PRODUCTION and not ADMIN_EMAILS:
+ADMIN_EMAILS = parse_admin_emails(os.getenv("VENTURESIM_ADMIN_EMAILS")) or frozenset(
+    {DEFAULT_ADMIN_EMAIL}
+)
+
+# The password the admin account is *created* with, read once at first boot and
+# never used to authorise a request. This is the old ``VENTURESIM_ADMIN_KEY``:
+# the deployment already holds a strong random value under that name, so the
+# passkey stops being a floating secret anyone could present and becomes the
+# password of one account that can be named, audited and revoked.
+#
+# Seeding matters for more than convenience. Email confirmation is currently
+# off, so if the admin address had no account, the first stranger to sign up
+# under it would be an admin. Creating it at boot closes that door.
+ADMIN_BOOTSTRAP_PASSWORD = (
+    os.getenv("VENTURESIM_ADMIN_KEY") or os.getenv("ADMIN_KEY") or ""
+).strip()
+
+if IS_PRODUCTION and not ADMIN_BOOTSTRAP_PASSWORD:
     logger.warning(
-        "VENTURESIM_ADMIN_EMAILS is unset, so no account can reach the question "
-        "editor. Set it to the address that should own admin."
+        "No admin bootstrap password is set, so the admin account cannot be "
+        "created. Set VENTURESIM_ADMIN_KEY, or promote an existing account."
     )
 
 

@@ -540,3 +540,63 @@ def test_admin_can_grant_but_not_create_or_edit_accounts(mail):
     assert admin.post(
         f"/api/v1/admin/users/{user_id}/admin", json={"is_admin": True}
     ).status_code == 200
+
+
+# --- The first admin ------------------------------------------------------
+
+
+def test_the_admin_account_is_seeded_verified_and_admin(tmp_path):
+    """The deployment creates the admin account; nobody signs up as it."""
+    from app.auth.passwords import hash_password, verify_password
+    from app.auth.user_store import UserStore
+
+    store = UserStore(path=tmp_path / "users.json")
+    created = store.ensure_admin_account("admin@venturesim.app", hash_password("a strong seed phrase"))
+
+    assert created is not None
+    assert created.is_admin is True
+    # Verified on purpose: no one can click a link sent to a role address, and
+    # an unverified admin account is a signup slot under a privileged name.
+    assert created.email_verified is True
+    assert verify_password("a strong seed phrase", created.password_hash)
+
+
+def test_seeding_never_overwrites_an_existing_account(tmp_path):
+    """A restart must not quietly reset an admin's password."""
+    from app.auth.passwords import hash_password, verify_password
+    from app.auth.user_store import UserStore
+
+    store = UserStore(path=tmp_path / "users.json")
+    store.ensure_admin_account("admin@venturesim.app", hash_password("the original phrase"))
+
+    again = store.ensure_admin_account("admin@venturesim.app", hash_password("a different phrase"))
+    assert again is None
+
+    kept = store.get_by_email("admin@venturesim.app")
+    assert verify_password("the original phrase", kept.password_hash)
+    assert not verify_password("a different phrase", kept.password_hash)
+
+
+def test_signing_up_as_the_admin_address_is_refused_once_it_is_seeded(tmp_path):
+    """The race this closes: with email confirmation off, an unseeded admin
+    address would make an admin of whoever registered it first."""
+    from app.auth.passwords import hash_password
+    from app.auth.user_store import EmailAlreadyRegistered, UserStore
+
+    store = UserStore(path=tmp_path / "users.json")
+    store.ensure_admin_account("admin@venturesim.app", hash_password("the seed phrase"))
+
+    with pytest.raises(EmailAlreadyRegistered):
+        store.create("admin@venturesim.app", hash_password("an outsider's password"))
+
+    # and the casing trick does not get around it
+    with pytest.raises(EmailAlreadyRegistered):
+        store.create("Admin@VentureSim.App", hash_password("an outsider's password"))
+
+
+def test_the_default_admin_address_is_a_role_account():
+    from app.config import DEFAULT_ADMIN_EMAIL, parse_admin_emails
+
+    assert DEFAULT_ADMIN_EMAIL == "admin@venturesim.app"
+    # an explicit list still wins
+    assert parse_admin_emails("someone@example.com") == {"someone@example.com"}
