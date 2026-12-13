@@ -85,21 +85,45 @@ body {
 .top-nav-inner {
   max-width: 1240px;
   margin: 0 auto;
-  padding: 12px 24px;
+  padding: 10px 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
+  gap: 20px;
+  /* It used to wrap, which is how five identical account pills turned the bar
+     into two rows of chrome above every screen. */
+  flex-wrap: nowrap;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
+  flex: 0 0 auto;
+}
+
+/* The same lockup as the sign-in screen, smaller -- the two should not look
+   like two different products. */
+.brand-chip {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--bg-dark);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  font-size: 15px;
+}
+
+.brand-word {
+  font-weight: 700;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.11em;
+  color: var(--text-primary);
 }
 
 .brand-dot {
@@ -118,7 +142,10 @@ body {
 }
 
 .nav-tab {
-  padding: 8px 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 15px;
   font-size: 13px;
   font-weight: 500;
   border: none;
@@ -126,24 +153,30 @@ body {
   color: var(--text-secondary);
   cursor: pointer;
   border-right: 1px solid var(--border);
-  transition: all 0.15s ease;
+  transition: background 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
 }
 
 .nav-tab:last-child {
   border-right: none;
 }
 
+.nav-tab:hover:not(:disabled):not(.active) {
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
 .nav-tab:disabled {
   opacity: 0.45;
   cursor: not-allowed;
-  background: var(--bg-muted);
 }
 
+/* Three states to tell apart -- here, available, locked -- so the one you are
+   on carries real contrast rather than a one-pixel shadow. */
 .nav-tab.active {
-  background: var(--bg-card);
-  color: var(--text-primary);
+  background: var(--bg-dark);
+  color: #fff;
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .nav-right {
@@ -1286,25 +1319,6 @@ input[type='range'] {
 }
 
 /* Signed-in identity in the top bar */
-.account-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 190px;
-  padding: 4px 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg-muted);
-  font-size: 11.5px;
-  color: var(--text-secondary);
-}
-
-.account-chip span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* ---- Change password dialog ---- */
 .cpw-backdrop {
   position: fixed;
@@ -1681,5 +1695,168 @@ input[type='range'] {
   .intake-progress-meta {
     flex-direction: column;
     gap: 2px;
+  }
+}
+
+/* ---- top bar: currency and account ---- */
+
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.currency-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.currency-toggle:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.currency-code {
+  font-size: 11.5px;
+  letter-spacing: 0.03em;
+}
+
+.account {
+  position: relative;
+}
+
+.account-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.account-trigger:hover,
+.account-trigger.open {
+  border-color: var(--border-strong);
+  background: var(--bg-page);
+}
+
+.account-avatar {
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: var(--brand-accent);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.account-caret {
+  color: var(--text-muted);
+}
+
+.account-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 232px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  box-shadow: 0 14px 34px rgba(46, 35, 18, 0.14);
+  z-index: 40;
+}
+
+.account-menu-head {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 5px;
+}
+
+.account-menu-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* The address is information, not an action. It used to be a bordered pill
+   beside four real buttons, which made it look like a fifth. */
+.account-menu-email {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.account-menu-item:hover {
+  background: var(--bg-page);
+}
+
+.account-menu-item.danger {
+  color: var(--crimson);
+}
+
+/* --crimson on --crimson-soft lands at 4.49:1, a hair under the 4.5 floor for
+   13px text. The quieter hover clears it at 4.59:1 and the row still reads as
+   the destructive one from its colour. */
+.account-menu-item.danger:hover {
+  background: var(--bg-page);
+}
+
+.account-menu-rule {
+  height: 1px;
+  background: var(--border);
+  margin: 5px 2px;
+}
+
+@media (max-width: 900px) {
+  .top-nav-inner {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .nav-tabs {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+  }
+  .brand-word {
+    font-size: 13px;
   }
 }

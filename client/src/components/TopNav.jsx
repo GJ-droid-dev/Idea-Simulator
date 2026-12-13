@@ -1,5 +1,5 @@
-import React from 'react';
-import { Lock, Shield, LogOut, UserRound, KeyRound } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Lock, Shield, LogOut, KeyRound, ChevronDown } from 'lucide-react';
 
 const TABS = [
   { id: 'idea', label: 'Business Idea' },
@@ -7,6 +7,86 @@ const TABS = [
   { id: 'leaks', label: 'Cash Leaks' },
   { id: 'fix', label: 'What to Fix' },
 ];
+
+/**
+ * The account menu. Four controls -- the address, the password, the admin
+ * editor and signing out -- used to sit in the bar as four identical pills,
+ * which is most of the reason the bar needed two rows. Only one of them is
+ * reached often enough to deserve a place in the chrome, and it is none of
+ * these.
+ */
+function AccountMenu({ user, onChangePassword, onOpenAdmin, onSignOut }) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+  const buttonRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    function onPointerDown(e) {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false);
+    }
+    function onKeyDown(e) {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      // Send focus back where it came from, or the menu closes into nowhere
+      // and a keyboard user restarts from the top of the page.
+      buttonRef.current?.focus();
+    }
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  function run(fn) {
+    setOpen(false);
+    fn?.();
+  }
+
+  const initial = (user.email || '?').trim().charAt(0).toUpperCase();
+
+  return (
+    <div className="account" ref={wrapRef}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={`account-trigger ${open ? 'open' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Account menu for ${user.email}`}
+      >
+        <span className="account-avatar" aria-hidden="true">{initial}</span>
+        <ChevronDown size={13} className="account-caret" aria-hidden="true" />
+      </button>
+
+      {open && (
+        <div className="account-menu" role="menu">
+          <div className="account-menu-head">
+            <span className="account-menu-label">Signed in as</span>
+            <span className="account-menu-email" title={user.email}>{user.email}</span>
+          </div>
+
+          <button type="button" role="menuitem" className="account-menu-item" onClick={() => run(onChangePassword)}>
+            <KeyRound size={14} aria-hidden="true" /> Change password
+          </button>
+
+          <button type="button" role="menuitem" className="account-menu-item" onClick={() => run(onOpenAdmin)}>
+            <Shield size={14} aria-hidden="true" /> Question editor
+          </button>
+
+          <div className="account-menu-rule" role="none" />
+
+          <button type="button" role="menuitem" className="account-menu-item danger" onClick={() => run(onSignOut)}>
+            <LogOut size={14} aria-hidden="true" /> Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function TopNav({
   activeTab,
@@ -24,9 +104,8 @@ export default function TopNav({
     <header className="top-nav">
       <div className="top-nav-inner">
         <div className="brand">
-          <span className="pill pill-dark" style={{ fontSize: 10 }}>VS</span>
-          <span>VENTURESIM</span>
-          <span className="brand-dot" />
+          <span className="brand-chip" aria-hidden="true">VS</span>
+          <span className="brand-word">VentureSim</span>
         </div>
 
         <nav className="nav-tabs" aria-label="Primary sections">
@@ -37,14 +116,13 @@ export default function TopNav({
                 key={t.id}
                 type="button"
                 disabled={locked}
-                title={locked ? 'Complete the AI chat or click Add Numbers to unlock' : t.label}
+                title={locked ? 'Answer the questions, or add your numbers, to unlock this' : undefined}
                 className={`nav-tab ${activeTab === t.id ? 'active' : ''}`}
+                aria-current={activeTab === t.id ? 'page' : undefined}
                 onClick={() => !locked && setActiveTab(t.id)}
               >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-                  {locked && <Lock size={11} />}
-                  {t.label}
-                </span>
+                {locked && <Lock size={11} aria-hidden="true" />}
+                {t.label}
               </button>
             );
           })}
@@ -53,47 +131,25 @@ export default function TopNav({
         <div className="nav-right">
           <button
             type="button"
-            className="btn-secondary"
-            style={{ padding: '4px 10px', fontSize: 12 }}
+            className="currency-toggle"
             onClick={onToggleCurrency}
-            title="Switch currency"
+            aria-label={`Currency: ${currency === 'INR' ? 'rupees' : 'dollars'}. Switch to ${currency === 'INR' ? 'dollars' : 'rupees'}.`}
           >
-            {currency === 'INR' ? '₹ INR' : '$ USD'}
+            {currency === 'INR' ? '₹' : '$'}
+            <span className="currency-code">{currency === 'INR' ? 'INR' : 'USD'}</span>
           </button>
-          <button
-            type="button"
-            className={`btn-secondary ${activeTab === 'admin' ? 'active' : ''}`}
-            style={{ padding: '4px 9px', fontSize: 11.5 }}
-            onClick={onOpenAdmin}
-            title="Admin Question Flow Editor"
-          >
-            <Shield size={12} /> Admin
-          </button>
-          {user && (
-            <>
-              <span className="account-chip" title={user.email}>
-                <UserRound size={11} />
-                <span>{user.email}</span>
-              </span>
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{ padding: '4px 9px', fontSize: 11.5 }}
-                onClick={onChangePassword}
-                title="Change your password"
-              >
-                <KeyRound size={12} /> Password
-              </button>
-              <button
-                type="button"
-                className="btn-secondary"
-                style={{ padding: '4px 9px', fontSize: 11.5 }}
-                onClick={onSignOut}
-                title="Sign out"
-              >
-                <LogOut size={12} /> Sign out
-              </button>
-            </>
+
+          {user ? (
+            <AccountMenu
+              user={user}
+              onChangePassword={onChangePassword}
+              onOpenAdmin={onOpenAdmin}
+              onSignOut={onSignOut}
+            />
+          ) : (
+            <button type="button" className="btn-secondary" onClick={onOpenAdmin}>
+              <Shield size={12} aria-hidden="true" /> Admin
+            </button>
           )}
         </div>
       </div>
