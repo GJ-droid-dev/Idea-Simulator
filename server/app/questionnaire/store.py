@@ -112,6 +112,7 @@ class QuestionStore:
 
         self._questions = kept
         self._reconcile_with_catalog()
+        self._apply_wording_fixes()
         if unreadable and not self._questions:
             self.reset_to_defaults()
 
@@ -133,6 +134,29 @@ class QuestionStore:
             self._questions[qid] = card
             added = True
         if added:
+            self._save()
+
+    # Wording the app has retired, and what replaces it. Reconcile only ever adds
+    # questions, so a label written into questions.json before a copy change stays on
+    # screen for good - and the live file sits on a mounted volume, where the repo's
+    # copy never reaches it. Each entry is applied only where the label still reads
+    # exactly as it did when it shipped, so an admin's own wording is never overwritten,
+    # and re-running it changes nothing.
+    _RETIRED_OPTION_LABELS: Dict[str, str] = {
+        # Shopify is one storefront among several and naming it in a question about
+        # channel reads as a recommendation. The option is about selling direct.
+        "Own website (Shopify / D2C)": "Own website (D2C)",
+    }
+
+    def _apply_wording_fixes(self) -> None:
+        changed = False
+        for card in self._questions.values():
+            for option in card.options or []:
+                replacement = self._RETIRED_OPTION_LABELS.get(option.label)
+                if replacement:
+                    option.label = replacement
+                    changed = True
+        if changed:
             self._save()
 
     def _save(self) -> None:

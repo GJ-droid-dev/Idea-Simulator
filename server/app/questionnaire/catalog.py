@@ -80,7 +80,7 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
         prompt="How do you intend to sell your products?",
         selection_type="single_choice",
         options=[
-            OptionItem(id="own_website", label="Own website (Shopify / D2C)"),
+            OptionItem(id="own_website", label="Own website (D2C)"),
             OptionItem(id="existing_platforms", label="Existing platforms (Amazon, Flipkart, etc.)"),
             OptionItem(id="social_media", label="Instagram / WhatsApp / TikTok Shop"),
             OptionItem(id="omnichannel", label="Multiple channels / Omnichannel"),

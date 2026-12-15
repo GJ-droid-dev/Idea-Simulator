@@ -228,7 +228,7 @@ export default function Screen4WhatToFix({
             </div>
             <div>
               <div style={{ fontWeight: 700, fontSize: 15 }}>
-                Connect Shopify after launch to track live before-vs-after improvements.
+                Come back after launch to track live before-vs-after improvements.
               </div>
               <div className="text-muted" style={{ fontSize: 12.5, marginTop: 2 }}>
                 Once your store is live, VentureSim compares your initial forecast against real 14-day and 30-day actuals.
@@ -258,7 +258,7 @@ export default function Screen4WhatToFix({
                 Ready to measure your real-world turnaround?
               </div>
               <p className="text-muted" style={{ fontSize: 13, maxWidth: 520, margin: '0 auto 16px auto' }}>
-                Enter your latest 14-day or 30-day Shopify &amp; ad metrics after applying the fix above to compute your
+                Enter your latest 14-day or 30-day store &amp; ad metrics after applying the fix above to compute your
                 Before vs. After profit delta.
               </p>
               <button type="button" className="btn-primary" onClick={() => setModalOpen(true)}>

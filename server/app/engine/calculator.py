@@ -504,7 +504,7 @@ def build_experiments(
                 title="Add a Sizing & Fit Quiz",
                 badge="QUICK WIN · RECOMMENDED TEST",
                 assumption_tested=f"Can a pre-purchase sizing quiz drop returns from {top_lever.current_value_display} to {top_lever.improved_value_display}?",
-                method="Embed a 3-question sizing recommendation widget on your Shopify product pages for the next 200 orders.",
+                method="Embed a 3-question sizing recommendation widget on your product pages for the next 200 orders.",
                 test_cost=99.0 if curr == CurrencyCode.USD else 2999.0,
                 expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
                 pass_fail_threshold=f"Return rate ≤ {top_lever.improved_value_display} across 200 units",

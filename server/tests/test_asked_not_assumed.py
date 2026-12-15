@@ -492,3 +492,64 @@ def test_a_profitable_store_still_gets_the_ranking():
                s1_stage="already_selling", s2_evidence="actual_sales")
     assert res.baseline.net_monthly_profit > 0
     assert "more effective than" in res.headline_takeaway
+
+
+# --- retired wording reaches environments that already have a questions.json ---
+
+
+def _store_with_channel_label(tmp_path, label):
+    """A questions.json holding the real s1_channel card, with one option relabelled.
+
+    Built from the catalog so it parses: a hand-written stub is rejected, quarantined
+    and replaced from the catalog, which would make these tests pass without the
+    migration ever running.
+    """
+    import json
+    from app.questionnaire.catalog import QUESTION_CATALOG
+    from app.questionnaire.store import QuestionStore
+
+    card = QUESTION_CATALOG["s1_channel"].model_copy(deep=True)
+    for option in card.options:
+        if option.id == "own_website":
+            option.label = label
+    path = tmp_path / "questions.json"
+    path.write_text(
+        json.dumps({"questions": [card.model_dump()], "removed": []}), encoding="utf-8"
+    )
+    store = QuestionStore(path)
+    store.load()
+    return store, path
+
+
+def test_a_retired_option_label_is_rewritten_on_load(tmp_path):
+    """Reconcile only ever added questions, so a label written before a copy change
+    stayed on screen for good - and the live file sits on a mounted volume the
+    repo's copy never reaches. Naming one storefront in a question about channel
+    read as a recommendation, so it had to be able to change after shipping.
+    """
+    store, path = _store_with_channel_label(tmp_path, "Own website (Shopify / D2C)")
+    labels = [o.label for o in store.get("s1_channel").options]
+    assert "Own website (D2C)" in labels
+    assert not any("Shopify" in lbl for lbl in labels)
+    # written back, so the next boot has nothing left to do
+    assert "Shopify" not in path.read_text(encoding="utf-8")
+
+
+def test_an_admins_own_wording_is_left_alone(tmp_path):
+    store, _ = _store_with_channel_label(tmp_path, "My own site, built however")
+    labels = [o.label for o in store.get("s1_channel").options]
+    assert "My own site, built however" in labels
+
+
+def test_the_rewrite_does_not_quarantine_the_file(tmp_path):
+    """If the fixture stopped parsing these tests would pass on a reset instead."""
+    _, path = _store_with_channel_label(tmp_path, "Own website (Shopify / D2C)")
+    assert not list(path.parent.glob("*.corrupt-*")), "the fixture no longer parses"
+
+
+def test_no_question_in_the_catalog_names_a_storefront():
+    from app.questionnaire.catalog import QUESTION_CATALOG
+
+    for card in QUESTION_CATALOG.values():
+        haystack = " ".join([card.prompt or ""] + [o.label for o in (card.options or [])])
+        assert "shopify" not in haystack.lower(), card.question_id
