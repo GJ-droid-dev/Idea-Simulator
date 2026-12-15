@@ -6,6 +6,8 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
   const { twin, baseline, market_average, stressed } = simData;
   const curr = twin.currency;
   const isNew = twin.mode === 'new_idea';
+  const assumed = twin.assumed_fields || [];
+  const assumedCash = assumed.includes('starting_cash');
 
   const scenarios = [baseline, market_average, stressed];
 
@@ -102,9 +104,41 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
           <div className="tnum" style={{ fontSize: 28, fontWeight: 700, margin: '8px 0 4px 0' }}>
             {baseline.cash_runway_months >= 999 ? 'Infinite' : `${baseline.cash_runway_months} Months`}
           </div>
-          <div className="text-muted" style={{ fontSize: 12 }}>
-            {isNew ? 'After deducting upfront startup costs' : 'At your own burn rate'}
-          </div>
+          {/* The runway used to be a bare number: cash the founder had never entered,
+              minus launch costs they were never shown. Both are spelled out now, so the
+              figure can be checked rather than taken on trust. */}
+          {baseline.cash_runway_months < 999 ? (
+            <dl className="runway-working">
+              <div>
+                <dt>Money you're starting with</dt>
+                <dd className="tnum">{fmtMoney(baseline.starting_cash, curr)}</dd>
+              </div>
+              {baseline.startup_costs_total > 0 && (
+                <div>
+                  <dt>Less one-off setup before launch</dt>
+                  <dd className="tnum">-{fmtMoney(baseline.startup_costs_total, curr)}</dd>
+                </div>
+              )}
+              <div className="runway-working-total">
+                <dt>Left to trade with</dt>
+                <dd className="tnum">{fmtMoney(baseline.available_cash, curr)}</dd>
+              </div>
+              <div>
+                <dt>Losing each month</dt>
+                <dd className="tnum">{fmtMoney(Math.abs(baseline.net_monthly_profit), curr)}</dd>
+              </div>
+            </dl>
+          ) : (
+            <div className="text-muted" style={{ fontSize: 12 }}>
+              You're not burning cash, so this doesn't run out.
+            </div>
+          )}
+          {assumedCash && (
+            <p className="runway-assumption">
+              We assumed this opening balance because it wasn't entered. Answer the
+              money question to forecast against your real figure.
+            </p>
+          )}
         </div>
       </div>
 

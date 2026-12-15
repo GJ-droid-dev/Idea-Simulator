@@ -137,12 +137,57 @@ body {
   display: flex;
   border: 1px solid var(--border);
   border-radius: 6px;
-  overflow: hidden;
+  /* Was overflow: hidden, which was fine for four tabs and silently clipped the
+     sixth: Cash Leaks and What to Fix became unreachable at ordinary widths, with
+     no scrollbar and no hint they were there. Six have to be able to scroll. */
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
   background: var(--bg-muted);
+}
+.nav-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 /* The admin area has no top bar of its own: this strip holds the way out and
    the two sections, so leaving is never further than one click. */
+/* Typed answer for a numeric intake question, sitting above the chip row. */
+.numeric-answer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.numeric-answer-affix {
+  font-size: 15px;
+  font-weight: 600;
+  color: #6b7280;
+}
+.numeric-answer-input {
+  width: 150px;
+  padding: 8px 10px;
+  font-size: 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
+  color: #111827;
+}
+.numeric-answer-input:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: 1px;
+  border-color: #4f46e5;
+}
+.numeric-answer-submit {
+  padding: 7px 14px;
+  font-size: 12.5px;
+  border-radius: 99px;
+}
+.numeric-answer-submit:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .admin-console-bar {
   display: flex;
   align-items: center;
@@ -158,7 +203,9 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 7px 15px;
+  /* Tightened from 15px so six tabs fit a laptop window without scrolling. */
+  padding: 7px 11px;
+  flex: 0 0 auto;
   font-size: 13px;
   font-weight: 500;
   border: none;
@@ -1873,3 +1920,177 @@ input[type='range'] {
     font-size: 13px;
   }
 }
+
+/* The runway's working, shown rather than implied. */
+.runway-working {
+  margin: 8px 0 0 0;
+  font-size: 12.5px;
+}
+.runway-working > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+.runway-working dt {
+  color: #6b7280;
+  margin: 0;
+}
+.runway-working dd {
+  margin: 0;
+  color: #111827;
+  font-weight: 500;
+}
+.runway-working-total {
+  border-top: 1px solid #e5e7eb;
+  margin-top: 4px;
+  padding-top: 6px !important;
+}
+.runway-working-total dt,
+.runway-working-total dd {
+  font-weight: 600;
+  color: #111827;
+}
+.runway-assumption {
+  margin: 10px 0 0 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+
+/* What the app inferred for itself, shown so a wrong guess can be corrected. */
+.inferred-panel {
+  margin-bottom: 12px;
+  padding: 10px 11px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+.inferred-panel-title {
+  margin: 0 0 8px 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #64748b;
+}
+.inferred-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.inferred-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 5px 9px;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+.inferred-item:hover:not(:disabled) {
+  border-color: #4f46e5;
+  background: #eef2ff;
+}
+.inferred-item:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: 1px;
+}
+.inferred-item:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.inferred-item-value {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #111827;
+}
+.inferred-item-prompt {
+  font-size: 10.5px;
+  color: #6b7280;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Your figures against the category average, on Our Understanding. */
+.ava-card { margin-bottom: 22px; }
+.ava-title { margin: 0 0 4px 0; font-size: 17px; }
+.ava-note { margin: 0 0 14px 0; font-size: 12.5px; color: #64748b; max-width: 62ch; }
+.ava-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ava-table thead th {
+  text-align: right;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #e2e8f0;
+}
+.ava-table thead th:first-child { text-align: left; }
+.ava-table tbody th {
+  text-align: left;
+  font-weight: 500;
+  color: #334155;
+  padding: 9px 12px 9px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+.ava-table tbody td {
+  text-align: right;
+  padding: 9px 0 9px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  font-variant-numeric: tabular-nums;
+}
+.ava-mine { font-weight: 650; color: #0f172a; }
+.ava-avg { color: #64748b; white-space: nowrap; }
+.ava-gap { margin-left: 7px; font-size: 11px; font-weight: 600; }
+.ava-gap-up { color: #0e7490; }
+.ava-gap-down { color: #a16207; }
+.ava-guess {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #92400e;
+  background: #fef3c7;
+  border-radius: 4px;
+  vertical-align: 1px;
+}
+
+/* The gate at the foot of Our Understanding. */
+.confirm-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 4px;
+  padding: 16px 18px;
+  background: #fff;
+  border: 1px solid #c7d2fe;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.confirm-bar-title { margin: 0 0 3px 0; font-size: 16px; }
+.confirm-bar-note { margin: 0; font-size: 12.5px; color: #64748b; max-width: 56ch; }
+.confirm-bar-actions { display: flex; gap: 9px; flex-wrap: wrap; }
+.confirm-bar-actions .btn-primary { display: inline-flex; align-items: center; gap: 7px; }
+@media (max-width: 640px) {
+  .confirm-bar { flex-direction: column; align-items: stretch; }
+  .confirm-bar-actions .btn-primary { justify-content: center; }
+}
+
+/* The guessed-profile marker sits inline with its label, so it must not inherit
+   the label's letter-spacing or sit on the same weight. */
+.bis-k .bis-chip { margin-left: 7px; vertical-align: 1px; letter-spacing: 0; }

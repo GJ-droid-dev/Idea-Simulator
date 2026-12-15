@@ -103,7 +103,10 @@ def test_no_rescale_when_currency_is_unchanged():
 
 def test_auto_name_follows_a_later_category_answer():
     early = _twin(mode=BusinessMode.RUNNING_BUSINESS)
-    assert early.venture_name == "Apparel Store"  # category not known yet
+    # Unknown category reads as unknown. This used to say "Apparel Store", which handed
+    # an unclassified product Apparel's ₹1,450 AOV and named the business after it.
+    assert early.venture_name == "General Store"
+    assert "category" in early.assumed_fields
 
     later = _twin(answers={"s1_category": ["Home"]}, base=early, mode=BusinessMode.RUNNING_BUSINESS)
     assert later.category == "Home"

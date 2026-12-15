@@ -22,6 +22,8 @@ const STARTERS = [
 export default function ConversationalIntakeChat({
   twin,
   answers,
+  answerSources,
+  inferredAnswers,
   messages,
   setMessages,
   progress,
@@ -43,6 +45,9 @@ export default function ConversationalIntakeChat({
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [multiSelection, setMultiSelection] = useState([]);
+  // Typed answers for numeric questions, cleared once the turn is sent.
+  const [numericDraft, setNumericDraft] = useState('');
+  const currencySymbol = twin?.currency === 'USD' ? '$' : '\u20b9';
   // The server knows how many questions apply to this founder (it varies with
   // currency) and how many stages exist, so neither is hardcoded here.
   const [questionTotal, setQuestionTotal] = useState(0);
@@ -55,7 +60,7 @@ export default function ConversationalIntakeChat({
     }
   }, [messages, loading]);
 
-  async function sendTurn({ messageText = '', questionId = null, optionIds = [] }) {
+  async function sendTurn({ messageText = '', questionId = null, optionIds = [], revisitQuestionId = null }) {
     setLoading(true);
     try {
       const nextMessages = [...messages];
@@ -75,6 +80,8 @@ export default function ConversationalIntakeChat({
         selected_question_id: questionId,
         selected_option_ids: optionIds,
         answers,
+        answer_sources: answerSources || {},
+        revisit_question_id: revisitQuestionId,
         current_twin: twin,
         already_unlocked: isForecastUnlocked,
       });
@@ -93,6 +100,7 @@ export default function ConversationalIntakeChat({
         },
       ]);
       setMultiSelection([]);
+      setNumericDraft('');
       onIntakeUpdate(res);
 
       if (unlockedNow && !isForecastUnlocked) {
@@ -230,6 +238,83 @@ export default function ConversationalIntakeChat({
                   </div>
                   {m.card === latestBotCard && (
                     <>
+                      {/* A typed figure, so a stated 600 stays 600 instead of becoming
+                          the midpoint of whichever band it happens to fall in. */}
+                      {m.card.selection_type === 'numeric' && (
+                        <form
+                          className="numeric-answer"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const value = numericDraft.trim();
+                            if (!value || loading) return;
+                            setNumericDraft('');
+                            sendTurn({ questionId: m.card.question_id, optionIds: [value] });
+                          }}
+                        >
+                          {m.card.numeric_unit === 'currency' && (
+                            <span className="numeric-answer-affix" aria-hidden="true">
+                              {currencySymbol}
+                            </span>
+                          )}
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            className="numeric-answer-input"
+                            value={numericDraft}
+                            min={m.card.numeric_min ?? undefined}
+                            max={m.card.numeric_max ?? undefined}
+                            step={m.card.numeric_step ?? 'any'}
+                            placeholder={m.card.numeric_placeholder || 'Enter a number'}
+                            aria-label={m.card.prompt}
+                            disabled={loading}
+                            onChange={(e) => setNumericDraft(e.target.value)}
+                          />
+                          {m.card.numeric_unit === 'percent' && (
+                            <span className="numeric-answer-affix" aria-hidden="true">
+                              %
+                            </span>
+                          )}
+                          <button
+                            type="submit"
+                            className="btn-primary numeric-answer-submit"
+                            disabled={loading || !numericDraft.trim()}
+                          >
+                            Use this figure
+                          </button>
+                        </form>
+                      )}
+
+                      {/* What the app worked out by itself. Shown because an inferred
+                          answer used to be invisible and permanent: seven questions could
+                          be answered from one sentence and a wrong guess could not be
+                          corrected, because an answered question is never asked again. */}
+                      {inferredAnswers && inferredAnswers.length > 0 && (
+                        <div className="inferred-panel">
+                          <p className="inferred-panel-title">
+                            From what you've told me, I've taken these as read. Tap any one to
+                            change it.
+                          </p>
+                          <ul className="inferred-list">
+                            {inferredAnswers.map((item) => (
+                              <li key={item.question_id}>
+                                <button
+                                  type="button"
+                                  className="inferred-item"
+                                  disabled={loading}
+                                  title={item.prompt}
+                                  onClick={() =>
+                                    sendTurn({ revisitQuestionId: item.question_id })
+                                  }
+                                >
+                                  <span className="inferred-item-value">{item.label}</span>
+                                  <span className="inferred-item-prompt">{item.prompt}</span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
                       <div className="chip-grid" style={{ marginTop: 0 }}>
                         {m.card.options.map((opt) => {
                           const isSelected = multiSelection.includes(opt.id);

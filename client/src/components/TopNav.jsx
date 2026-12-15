@@ -1,11 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Lock, LogOut, KeyRound, ChevronDown, Shield } from 'lucide-react';
 
+// Two gates, not one. Our Understanding opens as soon as the questions are done;
+// the four result tabs wait until the founder has confirmed the numbers there. A
+// forecast should never be the first thing a founder sees of its own inputs.
 const TABS = [
   { id: 'idea', label: 'Business Idea' },
-  { id: 'forecast', label: 'Profit Forecast' },
-  { id: 'leaks', label: 'Cash Leaks' },
-  { id: 'fix', label: 'What to Fix' },
+  { id: 'understand', label: 'Our Understanding', needs: 'context' },
+  { id: 'summary', label: 'Summary', needs: 'confirmed' },
+  { id: 'forecast', label: 'Profit Forecast', needs: 'confirmed' },
+  { id: 'leaks', label: 'Cash Leaks', needs: 'confirmed' },
+  { id: 'fix', label: 'What to Fix', needs: 'confirmed' },
 ];
 
 /**
@@ -99,6 +104,8 @@ export default function TopNav({
   currency,
   onToggleCurrency,
   isForecastUnlocked,
+  isUnderstandingConfirmed,
+  hasEnoughContext,
   user,
   onSignOut,
   onChangePassword,
@@ -114,13 +121,24 @@ export default function TopNav({
 
         <nav className="nav-tabs" aria-label="Primary sections">
           {TABS.map((t) => {
-            const locked = t.id !== 'idea' && !isForecastUnlocked;
+            const locked =
+              t.needs === 'confirmed'
+                ? !isUnderstandingConfirmed
+                : t.needs === 'context'
+                  ? !(hasEnoughContext || isForecastUnlocked)
+                  : false;
             return (
               <button
                 key={t.id}
                 type="button"
                 disabled={locked}
-                title={locked ? 'Answer the questions, or add your numbers, to unlock this' : undefined}
+                title={
+                  !locked
+                    ? undefined
+                    : t.needs === 'confirmed'
+                      ? 'Check the numbers on Our Understanding first'
+                      : 'Answer the questions, or add your numbers, to unlock this'
+                }
                 className={`nav-tab ${activeTab === t.id ? 'active' : ''}`}
                 aria-current={activeTab === t.id ? 'page' : undefined}
                 onClick={() => !locked && setActiveTab(t.id)}

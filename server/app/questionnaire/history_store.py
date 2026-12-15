@@ -19,6 +19,7 @@ from typing import Dict, List, Optional
 
 from app.config import data_file
 from app.models.schemas import ChatSessionRecord, ChatSessionSummary
+from app.storage import quarantine_corrupt_file
 
 HISTORY_FILE = data_file("chat_history.json")
 
@@ -46,17 +47,46 @@ class ChatHistoryStore:
         self.load()
 
     def load(self) -> None:
+        """Loads what can be read, and never lets a failure destroy the rest.
+
+        This used to swallow any error and start empty, which meant one malformed
+        byte cost every founder every saved conversation: the next save wrote `{}`
+        straight over the file. A bad record is now skipped rather than fatal, and
+        anything unreadable is copied aside before a write can reach it.
+        """
         with self._lock:
             self._sessions = {}
             if not self.path.exists():
                 return
+
             try:
                 raw = json.loads(self.path.read_text(encoding="utf-8"))
-                self._sessions = {
-                    item["session_id"]: ChatSessionRecord(**item) for item in raw
-                }
-            except Exception:
-                self._sessions = {}
+            except Exception as exc:
+                quarantine_corrupt_file(self.path, f"invalid JSON: {exc}")
+                return
+
+            if not isinstance(raw, list):
+                quarantine_corrupt_file(self.path, f"expected a list, found {type(raw).__name__}")
+                return
+
+            kept: Dict[str, ChatSessionRecord] = {}
+            unreadable = 0
+            for item in raw:
+                try:
+                    record = ChatSessionRecord(**item)
+                except Exception:
+                    # Most often an older record that predates a schema change. Keeping
+                    # the readable ones beats throwing the whole archive away.
+                    unreadable += 1
+                    continue
+                kept[record.session_id] = record
+
+            if unreadable:
+                quarantine_corrupt_file(
+                    self.path, f"{unreadable} of {len(raw)} records could not be read"
+                )
+
+            self._sessions = kept
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)

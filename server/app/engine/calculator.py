@@ -62,6 +62,9 @@ def simulate_scenario(
     cogs_pct_override: float | None = None,
     packing_limit_override: float | None = None,
     bills_override: float | None = None,
+    repeat_share_override: float | None = None,
+    restock_prepaid_override: float | None = None,
+    restock_rto_override: float | None = None,
     cost_stress_mult: float = 1.0,
 ) -> ScenarioMetrics:
     """Runs pure deterministic multiplicative P&L, capacity gate, and COD-RTO losses."""
@@ -104,9 +107,44 @@ def simulate_scenario(
     actual_sales_kept = gross_sales - money_lost_to_returns - card_and_platform_fees
 
     # 4. Expenses
-    ad_spend = orders_placed * cac
-    wasted_ad_spend = unfulfilled_orders * cac
-    product_costs = orders_shipped * (aov * cogs_pct)
+    # CAC buys a customer, not an order. An order from someone already acquired costs
+    # nothing to win again, so only the new-customer share carries ad spend. With
+    # repeat_order_share at its default of 0 this is the original every-order charge.
+    repeat_share = (
+        repeat_share_override if repeat_share_override is not None else twin.repeat_order_share
+    )
+    new_customer_share = 1.0 - max(0.0, min(0.95, repeat_share))
+    new_customer_orders = orders_placed * new_customer_share
+    repeat_orders = orders_placed - new_customer_orders
+
+    # Only customers who came through an ad cost anything to acquire. A marketplace
+    # seller living off platform search pays no CAC at all, which the engine could not
+    # express while every order was charged for advertising.
+    paid_share = max(0.0, min(1.0, twin.paid_traffic_share))
+    paid_new_customer_orders = new_customer_orders * paid_share
+
+    ad_spend = paid_new_customer_orders * cac
+    # Demand beyond the packing cap still had to be bought, and is still wasted.
+    wasted_ad_spend = unfulfilled_orders * new_customer_share * paid_share * cac
+    # A returned unit that goes back on the shelf is still inventory, not an expense. The
+    # revenue from its order is gone either way (money_lost_to_returns above), but writing
+    # off its product cost as well charges the business twice for one failed sale.
+    # A refused COD parcel comes back sealed and recovers far more than an opened return,
+    # so the two carry separate rates. Both default to 0, which is a full write-off.
+    unit_product_cost = aov * cogs_pct
+    restock_prepaid = (
+        restock_prepaid_override
+        if restock_prepaid_override is not None
+        else twin.restock_recovery_prepaid
+    )
+    restock_rto = (
+        restock_rto_override if restock_rto_override is not None else twin.restock_recovery_rto
+    )
+    returned_stock_recovered = unit_product_cost * (
+        returned_prepaid * max(0.0, min(1.0, restock_prepaid))
+        + rto_cod_orders * max(0.0, min(1.0, restock_rto))
+    )
+    product_costs = max(0.0, orders_shipped * unit_product_cost - returned_stock_recovered)
     forward_shipping_total = orders_shipped * twin.forward_shipping_cost * cost_stress_mult
     return_handling_total = returned_prepaid * twin.reverse_shipping_cost * cost_stress_mult
     cod_rto_loss_total = (
@@ -129,7 +167,16 @@ def simulate_scenario(
     # Unit contribution excluding fixed bills & unfulfilled ad waste
     unit_rev_kept = actual_sales_kept / orders_shipped if orders_shipped > 0 else 0.0
     variable_cost_per_order = (
-        (product_costs + forward_shipping_total + return_handling_total + cod_rto_loss_total + (orders_shipped * cac))
+        (
+            product_costs
+            + forward_shipping_total
+            + return_handling_total
+            + cod_rto_loss_total
+            # Blended across shipped orders: repeat buyers and organic arrivals carry no
+            # acquisition cost, so unit contribution and breakeven_orders reflect the
+            # same mix as ad_spend.
+            + (orders_shipped * new_customer_share * paid_share * cac)
+        )
         / orders_shipped
         if orders_shipped > 0
         else 0.0
@@ -159,9 +206,12 @@ def simulate_scenario(
         packing_cap_monthly=packing_cap_monthly,
         orders_shipped=int(round(orders_shipped)),
         unfulfilled_orders=int(round(unfulfilled_orders)),
+        new_customer_orders=int(round(new_customer_orders)),
+        repeat_orders=int(round(repeat_orders)),
         wasted_ad_spend=round(wasted_ad_spend, 2),
         gross_sales=round(gross_sales, 2),
         money_lost_to_returns=round(money_lost_to_returns, 2),
+        returned_stock_recovered=round(returned_stock_recovered, 2),
         card_and_platform_fees=round(card_and_platform_fees, 2),
         actual_sales_kept=round(actual_sales_kept, 2),
         ad_spend=round(ad_spend, 2),
@@ -174,6 +224,9 @@ def simulate_scenario(
         net_monthly_profit=round(net_monthly_profit, 2),
         profit_per_order=round(profit_per_order, 2),
         breakeven_orders=breakeven_orders,
+        starting_cash=round(twin.starting_cash, 2),
+        startup_costs_total=round(startup_total, 2),
+        available_cash=round(available_cash, 2),
         startup_payback_months=startup_payback_months,
         cash_runway_months=cash_runway_months,
         bottleneck_hit=bottleneck_hit,
@@ -528,7 +581,15 @@ def build_plain_summary(
         )
 
     # 2. Cash Leaks summary
-    return_leak = baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total
+    # Net of stock that came back saleable, so the figure matches the P&L rather than
+    # counting inventory the business still owns as money gone.
+    return_leak = max(
+        0.0,
+        baseline.money_lost_to_returns
+        + baseline.return_handling_total
+        + baseline.cod_rto_loss_total
+        - baseline.returned_stock_recovered,
+    )
     leaks_parts = [
         f"Returns & RTO drain {_fmt_money(return_leak, curr)}/mo",
         f"ads cost {_fmt_money(baseline.ad_spend, curr)}/mo",
@@ -700,6 +761,10 @@ def run_full_simulation(twin: BusinessDigitalTwin) -> SimulationResponse:
         cogs_pct_override=float(bench["cogs_percentage"]),
         packing_limit_override=float(bench["daily_packing_limit"]),
         bills_override=float(bench["fixed_monthly_bills"]),
+        # An established store in this category has a repeat base. A founder still
+        # planning their launch does not, which is a large part of why this column and
+        # the launch plan differ.
+        repeat_share_override=float(bench.get("repeat_order_share", 0.0)),
     )
 
     stressed = simulate_scenario(
@@ -734,6 +799,7 @@ def run_full_simulation(twin: BusinessDigitalTwin) -> SimulationResponse:
         impact_multiplier=mult,
         plain_summary=plain_summary,
         breakeven_path=compute_breakeven_path(twin, baseline),
+        category_benchmark=bench,
     )
 
 

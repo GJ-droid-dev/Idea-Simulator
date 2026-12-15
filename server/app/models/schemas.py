@@ -81,6 +81,25 @@ class BusinessDigitalTwin(BaseModel):
     payment_gateway_fee_pct: float = Field(default=0.029, ge=0, le=0.5)
     marketplace_take_rate_pct: float = Field(default=0.0, ge=0, le=0.6)
 
+    # Share of customers who arrived through a paid ad. The rest - marketplace search,
+    # word of mouth, repeat visits - cost nothing to acquire, so they carry no CAC.
+    # Defaults to 1.0, which is the original "every order is a paid order" behaviour.
+    paid_traffic_share: float = Field(default=1.0, ge=0, le=1.0)
+
+    # Which figures the app supplied because nobody told it otherwise. The forecast is
+    # only as good as these, so the UI is expected to say which ones are guesses.
+    assumed_fields: List[str] = Field(default_factory=list)
+
+    # Share of a returned unit's product cost recovered by reselling it. Two rates, because
+    # a parcel refused at the door comes back sealed while a customer return has been
+    # opened. Both default to 0: returned stock is written off unless told otherwise.
+    restock_recovery_prepaid: float = Field(default=0.0, ge=0, le=1.0)
+    restock_recovery_rto: float = Field(default=0.0, ge=0, le=1.0)
+
+    # Share of orders placed by a customer already acquired, so no CAC is paid again.
+    # Defaults to 0: with nothing known about retention, every order pays full freight.
+    repeat_order_share: float = Field(default=0.0, ge=0, le=0.95)
+
     # Payment & India RTO Mechanics
     cod_ratio: float = Field(default=0.0, ge=0, le=1.0)
     cod_rto_rate: float = Field(default=0.28, ge=0, le=1.0)
@@ -117,9 +136,15 @@ class ScenarioMetrics(BaseModel):
     packing_cap_monthly: int
     orders_shipped: int
     unfulfilled_orders: int
+    # Orders billed at full CAC, and the rest that came from customers already paid for.
+    new_customer_orders: int = 0
+    repeat_orders: int = 0
     wasted_ad_spend: float
     gross_sales: float
     money_lost_to_returns: float
+    # Product cost of returned stock that went back on the shelf instead of being
+    # written off. Already netted out of product_costs below.
+    returned_stock_recovered: float = 0.0
     card_and_platform_fees: float
     actual_sales_kept: float
     ad_spend: float
@@ -132,6 +157,11 @@ class ScenarioMetrics(BaseModel):
     net_monthly_profit: float
     profit_per_order: float
     breakeven_orders: int
+    # The runway headline is cash minus launch costs, divided by the monthly burn. All
+    # three were invisible, so a founder could not tell why 8.5 months was shown as 6.
+    starting_cash: float = 0.0
+    startup_costs_total: float = 0.0
+    available_cash: float = 0.0
     startup_payback_months: Optional[float] = None
     cash_runway_months: float
     bottleneck_hit: bool
@@ -215,6 +245,9 @@ class SimulationResponse(BaseModel):
     headline_takeaway: str
     impact_multiplier: float
     plain_summary: Optional[SimpleFindingsSummary] = None
+    # The category's own benchmark figures, so a founder's number can be shown beside
+    # the average it was compared against. Already loaded to build market_average.
+    category_benchmark: Dict[str, Any] = Field(default_factory=dict)
     breakeven_path: Optional[BreakevenPath] = None
 
 
@@ -250,12 +283,28 @@ class InteractivePromptCard(BaseModel):
     stage: int
     stage_title: str
     prompt: str
-    selection_type: Literal["single_choice", "multi_choice", "range_pills"]
+    selection_type: Literal["single_choice", "multi_choice", "range_pills", "numeric"]
     options: List[OptionItem]
+    # For selection_type "numeric": the founder types a figure instead of picking a band,
+    # so a stated ₹600 stays ₹600 rather than becoming the midpoint of ₹500-₹1,000.
+    # `options` may still carry a single is_not_sure entry as an explicit opt-out.
+    numeric_unit: Optional[str] = None  # "currency", "percent" or "count"
+    numeric_min: Optional[float] = None
+    numeric_max: Optional[float] = None
+    numeric_step: Optional[float] = None
+    numeric_placeholder: Optional[str] = None
     is_follow_up: bool = False
     parent_question_id: Optional[str] = None
     trigger_option_id: Optional[str] = None
     order: int = 0
+
+
+class InferredAnswer(BaseModel):
+    """Something the app worked out for itself, shown back so it can be challenged."""
+
+    question_id: str
+    prompt: str
+    label: str  # the chosen option's wording, or the figure, as a founder would read it
 
 
 class ChatMessageInput(BaseModel):
@@ -263,6 +312,12 @@ class ChatMessageInput(BaseModel):
     selected_question_id: Optional[str] = None
     selected_option_ids: List[str] = Field(default_factory=list)
     answers: Dict[str, Any] = Field(default_factory=dict)
+    # How each answer arrived: "selected" when the founder chose or typed it,
+    # "inferred" when the app worked it out from their words. An answer missing from
+    # this map is treated as selected, so saved conversations keep their answers.
+    answer_sources: Dict[str, str] = Field(default_factory=dict)
+    # Ask this question again, discarding whatever is currently recorded for it.
+    revisit_question_id: Optional[str] = None
     current_twin: Optional[BusinessDigitalTwin] = None
     mode_override: Optional[BusinessMode] = None
     already_unlocked: bool = False
@@ -275,6 +330,11 @@ class ChatIntakeResponse(BaseModel):
     extracted_slots_summary: List[str]
     next_card: Optional[InteractivePromptCard] = None
     answers: Dict[str, Any]
+    answer_sources: Dict[str, str] = Field(default_factory=dict)
+    # Everything currently answered by inference rather than by the founder. The UI
+    # shows these so a wrong guess can be seen and corrected instead of silently
+    # shaping the whole forecast.
+    inferred_answers: List[InferredAnswer] = Field(default_factory=list)
     twin: BusinessDigitalTwin
     progress_pct: int
     # A bare percentage tells a founder nothing about what is left. The counts
@@ -294,6 +354,9 @@ class ChatSessionRecord(BaseModel):
     updated_at: str
     messages: List[Dict[str, Any]]
     answers: Dict[str, Any] = Field(default_factory=dict)
+    # Kept alongside the answers so a reopened conversation still knows which of them
+    # the founder chose and which the app guessed.
+    answer_sources: Dict[str, str] = Field(default_factory=dict)
     twin: Optional[BusinessDigitalTwin] = None
     is_forecast_unlocked: bool = False
     has_enough_context: bool = False
