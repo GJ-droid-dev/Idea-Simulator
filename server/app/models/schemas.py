@@ -245,6 +245,9 @@ class SimulationResponse(BaseModel):
     headline_takeaway: str
     impact_multiplier: float
     plain_summary: Optional[SimpleFindingsSummary] = None
+    # The category's own benchmark figures, so a founder's number can be shown beside
+    # the average it was compared against. Already loaded to build market_average.
+    category_benchmark: Dict[str, Any] = Field(default_factory=dict)
     breakeven_path: Optional[BreakevenPath] = None
 
 

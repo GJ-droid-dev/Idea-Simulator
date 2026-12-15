@@ -799,6 +799,7 @@ def run_full_simulation(twin: BusinessDigitalTwin) -> SimulationResponse:
         impact_multiplier=mult,
         plain_summary=plain_summary,
         breakeven_path=compute_breakeven_path(twin, baseline),
+        category_benchmark=bench,
     )
 
 

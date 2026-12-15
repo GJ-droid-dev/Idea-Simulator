@@ -13,6 +13,8 @@ import {
 import AuthScreen from './components/AuthScreen';
 import TopNav from './components/TopNav';
 import Screen1BusinessIdea from './components/Screen1BusinessIdea';
+import ScreenOurUnderstanding from './components/ScreenOurUnderstanding';
+import SimpleFindingsSummary from './components/SimpleFindingsSummary';
 import ResultsOverview from './components/ResultsOverview';
 import BusinessIdeaSummary from './components/BusinessIdeaSummary';
 import ChangePasswordDialog from './components/ChangePasswordDialog';
@@ -79,6 +81,11 @@ function Workspace({ user, onSignedOut }) {
   // shown back and corrected instead of quietly shaping the forecast.
   const [answerSources, setAnswerSources] = useState(() => saved?.answerSources || {});
   const [inferredAnswers, setInferredAnswers] = useState(() => saved?.inferredAnswers || []);
+  // The founder has seen the numbers on Our Understanding and said they look right.
+  // Until then the four result tabs stay shut, so no forecast is read before its inputs.
+  const [isUnderstandingConfirmed, setIsUnderstandingConfirmed] = useState(
+    () => saved?.isUnderstandingConfirmed || false,
+  );
   const [messages, setMessages] = useState(() => (saved?.messages?.length ? saved.messages : INITIAL_WELCOME));
   const [progress, setProgress] = useState(() => saved?.progress || 0);
   const [showSliders, setShowSliders] = useState(() => Boolean(saved?.showSliders));
@@ -135,6 +142,7 @@ function Workspace({ user, onSignedOut }) {
         answers,
         answerSources,
         inferredAnswers,
+        isUnderstandingConfirmed,
         messages,
         progress,
         showSliders,
@@ -166,7 +174,7 @@ function Workspace({ user, onSignedOut }) {
     } catch {
       // ignore quota issues
     }
-  }, [sessionId, activeTab, simData, answers, answerSources, inferredAnswers, messages, progress, showSliders, isForecastUnlocked, hasEnoughContext, missingContextHints]);
+  }, [sessionId, activeTab, simData, answers, answerSources, inferredAnswers, isUnderstandingConfirmed, messages, progress, showSliders, isForecastUnlocked, hasEnoughContext, missingContextHints]);
 
   function openHistoryDrawer() {
     setHistoryOpen(true);
@@ -201,6 +209,7 @@ function Workspace({ user, onSignedOut }) {
     setAnswers({});
     setAnswerSources({});
     setInferredAnswers([]);
+    setIsUnderstandingConfirmed(false);
     setProgress(0);
     setShowSliders(false);
     setIsForecastUnlocked(false);
@@ -364,6 +373,8 @@ function Workspace({ user, onSignedOut }) {
         currency={simData.twin.currency}
         onToggleCurrency={handleToggleCurrency}
         isForecastUnlocked={isForecastUnlocked}
+        isUnderstandingConfirmed={isUnderstandingConfirmed}
+        hasEnoughContext={hasEnoughContext}
         user={user}
         onSignOut={handleSignOut}
         onChangePassword={() => setPasswordOpen(true)}
@@ -397,9 +408,12 @@ function Workspace({ user, onSignedOut }) {
             missingContextHints={missingContextHints}
             onUnlockNumbers={() => setIsForecastUnlocked(true)}
             onFinishAndBuild={() => {
+              // Finishing the questions now lands on Our Understanding. It used to go
+              // straight to Profit Forecast, which is how a founder could read a profit
+              // figure without ever seeing the guesses behind it.
               setIsForecastUnlocked(true);
               setShowSliders(true);
-              setActiveTab('forecast');
+              setActiveTab('understand');
             }}
             onOpenHistory={openHistoryDrawer}
             onNewChat={handleNewChat}
@@ -410,8 +424,33 @@ function Workspace({ user, onSignedOut }) {
             onProfileChange={handleProfileChange}
             onNavigateTab={(tab) => {
               setIsForecastUnlocked(true);
-              setActiveTab(tab);
+              setActiveTab(tab === 'forecast' && !isUnderstandingConfirmed ? 'understand' : tab);
             }}
+          />
+        )}
+
+        {activeTab === 'understand' && (
+          <ScreenOurUnderstanding
+            simData={simData}
+            onParamChange={handleParamChange}
+            onStartupCostChange={handleStartupCostChange}
+            onProfileChange={handleProfileChange}
+            isConfirmed={isUnderstandingConfirmed}
+            onBackToChat={() => setActiveTab('idea')}
+            onConfirm={() => {
+              setIsUnderstandingConfirmed(true);
+              setIsForecastUnlocked(true);
+              setActiveTab('summary');
+            }}
+          />
+        )}
+
+        {activeTab === 'summary' && (
+          <SimpleFindingsSummary
+            simData={simData}
+            messages={messages}
+            answers={answers}
+            onNavigateTab={setActiveTab}
           />
         )}
 

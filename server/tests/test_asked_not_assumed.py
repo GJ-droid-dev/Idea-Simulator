@@ -23,6 +23,7 @@ from app.models.schemas import (
     BusinessMode,
     CurrencyCode,
     ParameterValue,
+    ProvenanceSource,
 )
 from app.questionnaire.catalog import CORE_SEQUENCE, QUESTION_CATALOG
 from app.questionnaire.mapper import build_twin_from_state
@@ -301,3 +302,105 @@ def test_not_sure_is_kept_as_an_explicit_opt_out():
     res = _chat("s6_launch_spend", "not_sure")
     assert res.status_code == 200, res.text
     assert res.json()["answers"]["s6_launch_spend"] == "not_sure"
+
+
+# --- a category average must never claim to be the founder's own data ---------
+
+
+def test_an_untouched_benchmark_is_never_stamped_as_the_founders_own_30_days():
+    """A running business used to have every benchmark labelled ACTUAL_30D.
+
+    The fall-through branch of _param returns the category average - the founder
+    said nothing about it. Stamping that ACTUAL_30D told them their own last 30
+    days had measured a figure we invented, and hid it from assumed_fields and from
+    the confirm screen, whose entire job is to separate their numbers from ours.
+    """
+    twin, _ = build_twin_from_state(
+        answers={
+            "s1_stage": "already_selling",   # -> RUNNING_BUSINESS
+            "s1_category": ["Home"],
+            "s1_geography": "pan_india",
+        },
+        extracted_text={},
+    )
+    assert twin.mode == BusinessMode.RUNNING_BUSINESS
+
+    for field in (
+        "average_order_value",
+        "monthly_visitors",
+        "customer_acquisition_cost",
+        "site_conversion_rate",
+        "return_rate",
+        "fixed_monthly_bills",
+        "daily_packing_limit",
+    ):
+        param = getattr(twin, field)
+        assert param.provenance == ProvenanceSource.BENCHMARK_AVG, (
+            f"{field} came from the category benchmark but claims {param.provenance}"
+        )
+
+
+def test_a_figure_the_founder_states_is_still_their_own():
+    """The fix must not strip provenance from what a founder actually told us."""
+    twin, _ = build_twin_from_state(
+        answers={"s1_stage": "already_selling", "s1_category": ["Home"]},
+        extracted_text={"average_order_value": 600.0},
+    )
+    assert twin.average_order_value.nominal == 600.0
+    assert twin.average_order_value.provenance == ProvenanceSource.ACTUAL_30D
+
+
+# --- a stated price must survive the next click ------------------------------
+
+
+def test_a_stated_price_is_not_overwritten_by_the_band_on_a_later_turn():
+    """The founder says 600; the next click used to put the band's 750 back.
+
+    The guard looked only at the current turn's message. On turn one the 600 was in
+    extracted_text and won. On turn two - a chip click, nothing typed - there was no
+    600 to find, the s5_aov_range_inr answer was still set, and the 500-1000 band
+    overwrote their own figure. This is the "keep the stated price" case.
+    """
+    turn_one, _ = build_twin_from_state(
+        answers={"s1_stage": "already_selling", "s1_category": ["Home"]},
+        extracted_text={"average_order_value": 600.0},
+    )
+    assert turn_one.average_order_value.nominal == 600.0
+
+    turn_two, _ = build_twin_from_state(
+        answers={
+            "s1_stage": "already_selling",
+            "s1_category": ["Home"],
+            "s5_aov_range_inr": "500_1000",   # the band the chat inferred
+            "s1_business_type": "direct_selling",  # the chip just clicked
+        },
+        extracted_text={},                      # nothing typed this turn
+        base_twin=turn_one,
+    )
+    assert turn_two.average_order_value.nominal == 600.0, (
+        "the band put its midpoint back over a price the founder stated"
+    )
+
+
+def test_the_band_still_applies_when_no_price_was_ever_stated():
+    twin, _ = build_twin_from_state(
+        answers={
+            "s1_stage": "already_selling",
+            "s1_category": ["Home"],
+            "s5_aov_range_inr": "500_1000",
+        },
+        extracted_text={},
+    )
+    assert twin.average_order_value.nominal == 750.0
+
+
+def test_an_exact_figure_still_beats_the_band():
+    twin, _ = build_twin_from_state(
+        answers={
+            "s1_category": ["Home"],
+            "s5_aov_range_inr": "500_1000",
+            "s5_exact_aov": 600.0,
+        },
+        extracted_text={},
+    )
+    assert twin.average_order_value.nominal == 600.0

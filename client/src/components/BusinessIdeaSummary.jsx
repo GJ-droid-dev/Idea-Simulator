@@ -31,6 +31,8 @@ export default function BusinessIdeaSummary({ twin, onParamChange, onProfileChan
   const curr = twin.currency;
   const sym = curr === 'INR' ? '₹' : '$';
   const isNew = twin.mode === 'new_idea';
+  // What the app filled in for itself, as the mapper recorded it.
+  const assumed = new Set(twin.assumed_fields || []);
 
   const start = () => {
     setDraft({
@@ -109,6 +111,10 @@ export default function BusinessIdeaSummary({ twin, onParamChange, onProfileChan
       </div>
 
       {/* ---- the shape of it ---- */}
+      {/* These carried no provenance at all, so the guessed ones were the only
+          figures on the screen with nothing to mark them. "Money on hand" was the
+          worst of it: a 5,00,000 nobody had entered, sat here plainly, and the
+          runway headline was drawn straight from it. */}
       <div className="bis-grid">
         {[
           { k: 'category', label: 'What you sell' },
@@ -117,7 +123,10 @@ export default function BusinessIdeaSummary({ twin, onParamChange, onProfileChan
           { k: 'primary_channel', label: 'Where customers find you' },
         ].map(({ k, label }) => (
           <div key={k} className="bis-cell">
-            <p className="bis-k">{label}</p>
+            <p className="bis-k">
+              {label}
+              {assumed.has(k) && <span className="bis-chip bis-chip-guess">we assumed this</span>}
+            </p>
             {editing ? (
               <input type="text" value={draft[k]} onChange={set(k)} />
             ) : (
@@ -130,7 +139,12 @@ export default function BusinessIdeaSummary({ twin, onParamChange, onProfileChan
           <p className="bis-val">{isNew ? 'A new idea, not launched' : 'A store already trading'}</p>
         </div>
         <div className="bis-cell">
-          <p className="bis-k">Money on hand</p>
+          <p className="bis-k">
+            Money on hand
+            {assumed.has('starting_cash') && (
+              <span className="bis-chip bis-chip-guess">we assumed this</span>
+            )}
+          </p>
           <p className="bis-val">{sym}{Math.round(twin.starting_cash).toLocaleString(curr === 'INR' ? 'en-IN' : 'en-US')}</p>
         </div>
       </div>

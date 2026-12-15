@@ -286,7 +286,6 @@ def build_twin_from_state(
         category_is_assumed = True
 
     bench = benchmark_service.get_benchmarks(category, currency.value)
-    prov_default = ProvenanceSource.ACTUAL_30D if mode == BusinessMode.RUNNING_BUSINESS else ProvenanceSource.BENCHMARK_AVG
 
     # A founder's own figures are denominated in the currency they were entered
     # in. When the currency changes mid-conversation (answering "Pan-India"
@@ -342,11 +341,17 @@ def build_twin_from_state(
                         }
                     )
                 return existing
+        # Nothing was said about this one, so the value IS the category average and
+        # must say so. It used to be stamped ACTUAL_30D for a running business, which
+        # told a founder their last 30 days measured a number we had invented: a Home
+        # seller who stated a 600 price saw "a typical order is worth 1,850 - your last
+        # 30 days". That also hid it from assumed_fields and from the confirm screen,
+        # whose whole job is to separate their figures from ours.
         return ParameterValue(
             nominal=float(default_val),
             min_val=round(float(default_val) * 0.7, 2),
             max_val=round(float(default_val) * 1.3, 2),
-            provenance=prov_default,
+            provenance=ProvenanceSource.BENCHMARK_AVG,
             source_note=note,
             is_unknown=False,
         )
@@ -372,9 +377,23 @@ def build_twin_from_state(
             source_note="The price you entered",
         )
 
-    # Apply Stage 5 AOV range if chosen
+    # Apply Stage 5 AOV range if chosen.
+    #
+    # A band must never overwrite a price the founder actually stated. This guard used
+    # to look only at the current turn's message, so a founder who said "my price is
+    # 600 rupees" kept their 600 for exactly one turn: the next click, with nothing
+    # typed, found no 600 in extracted_text and put the 500-1000 band's 750 back over
+    # it. Their figure is already on the twin by then, so that is what has to be asked.
+    STATED_PRICE_NOTES = {"The price you entered", "Extracted from your description"}
+    aov_already_stated = aov.source_note in STATED_PRICE_NOTES
+
     aov_range = answers.get("s5_aov_range_inr") or answers.get("s5_aov_range_usd")
-    if aov_range and exact_aov <= 0 and "average_order_value" not in extracted_text:
+    if (
+        aov_range
+        and exact_aov <= 0
+        and "average_order_value" not in extracted_text
+        and not aov_already_stated
+    ):
         aov_map = {
             "under_500": 400.0, "500_1000": 750.0, "1000_2500": 1650.0, "2500_5000": 3500.0, "above_5000": 6500.0,
             "under_30": 24.0, "30_60": 45.0, "60_100": 80.0, "100_200": 140.0, "above_200": 240.0,
