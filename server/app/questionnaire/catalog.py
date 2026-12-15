@@ -351,8 +351,11 @@ CORE_SEQUENCE: List[str] = [
     "s4_differentiation",
     "s5_aov_range",  # dynamically resolves to _inr or _usd
     "s5_margin_range",
-    # Asked, not assumed. The forecast is built on these three.
+    # Asked, not assumed. Opening cash is the founder's own fact and nothing can derive
+    # it. Setup cost used to be asked too, and is now worked out from what they sell, how
+    # they sell it and what a customer costs - a better figure than the round number that
+    # question invited, and one less thing to answer. It stays editable on Our
+    # Understanding, where the four lines behind it are shown.
     "s6_paid_traffic_share",
     "s6_starting_capital",
-    "s6_launch_spend",
 ]

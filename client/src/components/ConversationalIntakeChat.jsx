@@ -48,6 +48,7 @@ export default function ConversationalIntakeChat({
   // Typed answers for numeric questions, cleared once the turn is sent.
   const [numericDraft, setNumericDraft] = useState('');
   const currencySymbol = twin?.currency === 'USD' ? '$' : '\u20b9';
+  const freshGuesses = (inferredAnswers || []).filter((a) => a.new_this_turn);
   // The server knows how many questions apply to this founder (it varies with
   // currency) and how many stages exist, so neither is hardcoded here.
   const [questionTotal, setQuestionTotal] = useState(0);
@@ -284,18 +285,21 @@ export default function ConversationalIntakeChat({
                         </form>
                       )}
 
-                      {/* What the app worked out by itself. Shown because an inferred
-                          answer used to be invisible and permanent: seven questions could
-                          be answered from one sentence and a wrong guess could not be
-                          corrected, because an answered question is never asked again. */}
-                      {inferredAnswers && inferredAnswers.length > 0 && (
+                      {/* What the app just worked out for itself. Only this turn's
+                          guesses, and only under the question being asked now: the whole
+                          list above every question was the same few cards over and over,
+                          which read as the app repeating the founder back to themselves.
+                          The full list lives on Our Understanding, which they pass
+                          through before any result anyway. */}
+                      {idx === messages.length - 1 && freshGuesses.length > 0 && (
                         <div className="inferred-panel">
                           <p className="inferred-panel-title">
-                            From what you've told me, I've taken these as read. Tap any one to
-                            change it.
+                            {freshGuesses.length === 1
+                              ? 'I took this from what you just said. Tap it if it is wrong.'
+                              : 'I took these from what you just said. Tap any one if it is wrong.'}
                           </p>
                           <ul className="inferred-list">
-                            {inferredAnswers.map((item) => (
+                            {freshGuesses.map((item) => (
                               <li key={item.question_id}>
                                 <button
                                   type="button"
@@ -351,22 +355,22 @@ export default function ConversationalIntakeChat({
                 </div>
               )}
 
-              {/* End-of-chat unlock card opening the other 3 pages */}
+              {/* Finishing the questions opens Our Understanding, not the results. The
+                  four result tabs wait until the founder has confirmed the numbers there,
+                  so offering them here sent people at tabs that were still locked. */}
               {m.unlockedNow && (
                 <div className="unlock-banner">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13.5, color: '#065f46', marginBottom: 8 }}>
                     <Unlock size={15} />
-                    All 3 analysis pages are now unlocked:
+                    Next: check what I understood
                   </div>
+                  <p style={{ margin: '0 0 8px 0', fontSize: 12.5, color: '#065f46', opacity: 0.85 }}>
+                    Some of these numbers are category averages rather than yours. Once you have
+                    looked them over, the Summary and the three analysis pages open up.
+                  </p>
                   <div className="chip-grid" style={{ marginTop: 0 }}>
-                    <button type="button" className="genai-chip" onClick={() => onNavigateTab('forecast')}>
-                      <TrendingUp size={13} color="var(--brand-accent)" /> Profit Forecast
-                    </button>
-                    <button type="button" className="genai-chip" onClick={() => onNavigateTab('leaks')}>
-                      <Droplets size={13} color="#dc2626" /> Cash Leaks
-                    </button>
-                    <button type="button" className="genai-chip" onClick={() => onNavigateTab('fix')}>
-                      <Wrench size={13} color="#0e9f6e" /> What to Fix
+                    <button type="button" className="genai-chip" onClick={() => onNavigateTab('understand')}>
+                      <TrendingUp size={13} color="var(--brand-accent)" /> Our Understanding
                     </button>
                   </div>
                 </div>
@@ -420,10 +424,10 @@ export default function ConversationalIntakeChat({
           {isForecastUnlocked
             ? 'Chat stays open—keep testing what-if changes or review your summary below.'
             : hasEnoughContext
-              ? 'Enough context gathered! Continue refining or finish now to build your 3 forecast pages.'
+              ? 'Enough to work with. Keep going, or finish now and check what I understood.'
               : missingContextHints?.length
                 ? `Still needed for auto-build: ${missingContextHints.join(', ')}`
-                : 'Answer the quick questions above to unlock the 3 forecast pages.'}
+                : 'Answer the quick questions above, then check what I understood.'}
         </span>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {hasEnoughContext && !isForecastUnlocked && (

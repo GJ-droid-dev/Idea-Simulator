@@ -54,11 +54,7 @@ export default function ScreenOurUnderstanding({
   return (
     <div>
       {/* What we understood, in plain language, before the technical sliders. */}
-      <BusinessIdeaSummary
-    twin={twin}
-    onParamChange={onParamChange}
-    onProfileChange={onProfileChange}
-      />
+      <BusinessIdeaSummary twin={twin} onProfileChange={onProfileChange} />
       <AssumptionsVsAverage twin={twin} benchmark={category_benchmark} />
 
       {/* Technical Sliders + Reality Check (Collapsed/Secondary until chat supplies context or user expands) */}

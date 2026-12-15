@@ -1,15 +1,6 @@
 import React, { useState } from 'react';
 import { Pencil, Check, X } from 'lucide-react';
 
-/* Where each number came from, said the way a founder would say it. */
-const PROVENANCE = {
-  FOUNDER_ESTIMATE: { label: 'you told us', tone: 'yours' },
-  ACTUAL_30D: { label: 'your last 30 days', tone: 'yours' },
-  IMPORTED_CSV: { label: 'from your upload', tone: 'yours' },
-  BENCHMARK_AVG: { label: 'we assumed this', tone: 'guess' },
-  UNKNOWN: { label: 'still unknown', tone: 'guess' },
-};
-
 /* Values arrive from the mapper as slugs like "own_website". Nothing on this
    screen should read like a database field. */
 function humanise(v) {
@@ -19,12 +10,7 @@ function humanise(v) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-function Chip({ param }) {
-  const p = PROVENANCE[param?.provenance] || PROVENANCE.UNKNOWN;
-  return <span className={`bis-chip bis-chip-${p.tone}`}>{p.label}</span>;
-}
-
-export default function BusinessIdeaSummary({ twin, onParamChange, onProfileChange }) {
+export default function BusinessIdeaSummary({ twin, onProfileChange }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(null);
 
@@ -49,18 +35,6 @@ export default function BusinessIdeaSummary({ twin, onParamChange, onProfileChan
   const save = () => { onProfileChange(draft); setDraft(null); setEditing(false); };
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
 
-  // The numbers the forecast actually rests on. Percentages are stored as
-  // decimals, so they are scaled on the way in and out of the input.
-  const numbers = [
-    { key: 'average_order_value', label: 'A typical order is worth', prefix: sym, step: 1 },
-    { key: 'monthly_visitors', label: isNew ? 'Visitors you expect a month' : 'Visitors last month', step: 100 },
-    { key: 'customer_acquisition_cost', label: 'Ads cost, to win one customer', prefix: sym, step: 1 },
-    { key: 'site_conversion_rate', label: 'Visitors who actually buy', suffix: '%', pct: true, step: 0.1 },
-    { key: 'return_rate', label: 'Orders that come back', suffix: '%', pct: true, step: 0.5 },
-    { key: 'cogs_percentage', label: 'Of the price, the product costs', suffix: '%', pct: true, step: 1 },
-    { key: 'fixed_monthly_bills', label: 'Fixed bills a month', prefix: sym, step: 500 },
-    { key: 'daily_packing_limit', label: 'Orders you can pack a day', step: 1 },
-  ].filter((n) => twin[n.key]);
 
   return (
     <div className="bis">
@@ -149,37 +123,12 @@ export default function BusinessIdeaSummary({ twin, onParamChange, onProfileChan
         </div>
       </div>
 
-      {/* ---- the numbers, and whose they are ---- */}
-      <div className="bis-nums">
-        <p className="bis-numhead">
-          The numbers behind the forecast
-          <span>Anything marked <b>we assumed this</b> is a category average, not yours. Those are the ones worth correcting first.</span>
-        </p>
-        {numbers.map((n) => {
-          const param = twin[n.key];
-          const shown = n.pct ? +(param.nominal * 100).toFixed(2) : Math.round(param.nominal * 100) / 100;
-          return (
-            <div key={n.key} className="bis-num">
-              <span className="bis-numlabel">{n.label}</span>
-              <Chip param={param} />
-              <span className="bis-numinput">
-                {n.prefix && <i>{n.prefix}</i>}
-                <input
-                  type="number"
-                  step={n.step}
-                  value={shown}
-                  onChange={(e) => {
-                    const raw = Number(e.target.value);
-                    if (!Number.isFinite(raw)) return;
-                    onParamChange(n.key, n.pct ? raw / 100 : raw);
-                  }}
-                />
-                {n.suffix && <i>{n.suffix}</i>}
-              </span>
-            </div>
-          );
-        })}
-      </div>
+      {/* The numbers were listed here AND again below as sliders, both editable, on the
+          same screen. The slider block says more - a range, the benchmark behind it, and
+          wording that follows each figure's provenance rather than the mode, so an
+          assumed visitor count is no longer headed "Visitors last month" on a business
+          that never measured one. That block stays; this one keeps the shape of the
+          business, which the sliders do not cover. */}
     </div>
   );
 }

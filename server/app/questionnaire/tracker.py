@@ -103,7 +103,10 @@ def _describe_answer(card: InteractivePromptCard, value: Any) -> str:
 
 
 def _collect_inferred(
-    answers: Dict[str, Any], sources: Dict[str, str], catalog: Dict[str, InteractivePromptCard]
+    answers: Dict[str, Any],
+    sources: Dict[str, str],
+    catalog: Dict[str, InteractivePromptCard],
+    fresh: Optional[set] = None,
 ) -> List[InferredAnswer]:
     out: List[InferredAnswer] = []
     for qid, value in answers.items():
@@ -114,7 +117,10 @@ def _collect_inferred(
             continue
         out.append(
             InferredAnswer(
-                question_id=qid, prompt=card.prompt, label=_describe_answer(card, value)
+                question_id=qid,
+                prompt=card.prompt,
+                label=_describe_answer(card, value),
+                new_this_turn=qid in (fresh or set()),
             )
         )
     out.sort(key=lambda a: (catalog[a.question_id].stage, catalog[a.question_id].order))
@@ -132,6 +138,9 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
     sources: Dict[str, str] = {
         qid: payload.answer_sources.get(qid, SELECTED) for qid in answers
     }
+    # Guesses made on this turn, so the chat can show each one as it happens rather than
+    # repeating every guess so far above every question.
+    inferred_before = {qid for qid, src in sources.items() if src == INFERRED}
 
     # "That's wrong, ask me again." Discarding the answer is what lets the question come
     # back round, since _pick_next_question skips anything already answered.
@@ -221,6 +230,10 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
                 answers[qid] = val
                 sources[qid] = INFERRED
 
+    fresh_guesses = {
+        qid for qid, src in sources.items() if src == INFERRED and qid not in inferred_before
+    }
+
     twin, summary = build_twin_from_state(
         answers=answers,
         extracted_text=extracted,
@@ -258,7 +271,7 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             next_card=None,
             answers=answers,
             answer_sources=sources,
-            inferred_answers=_collect_inferred(answers, sources, catalog),
+            inferred_answers=_collect_inferred(answers, sources, catalog, fresh_guesses),
             twin=twin,
             progress_pct=100,
             answered_count=len(answers),
@@ -275,14 +288,14 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
     matched_concrete = concrete_keys.intersection(extracted.keys())
     if len(matched_concrete) >= 3 and not payload.selected_question_id:
         return ChatIntakeResponse(
-            assistant_message="Your Profit Forecast, Cash Leaks, and What to Fix pages are ready.",
+            assistant_message="I have enough to model this. Check what I understood, and the result pages open up.",
             route_taken="path_a_direct_metrics",
             recommended_mode=twin.mode,
             extracted_slots_summary=summary,
             next_card=None,
             answers=answers,
             answer_sources=sources,
-            inferred_answers=_collect_inferred(answers, sources, catalog),
+            inferred_answers=_collect_inferred(answers, sources, catalog, fresh_guesses),
             twin=twin,
             progress_pct=100,
             answered_count=len(answers),
@@ -303,7 +316,13 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
 
     if ready:
         route = "ready_to_simulate"
-        msg = "All questions complete. Your Profit Forecast, Cash Leaks, and What to Fix pages are unlocked."
+        # The questions no longer open the result pages. They open Our Understanding,
+        # and the four result tabs wait until the founder has confirmed the numbers
+        # there. Saying otherwise sent them looking for tabs that were still shut.
+        msg = (
+            "All questions complete. Here is what I understood - check the numbers, and "
+            "your Summary, Profit Forecast, Cash Leaks and What to Fix pages open up."
+        )
         enough_context = True
     else:
         route = "path_b_guided_chips"
@@ -318,7 +337,7 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
         next_card=next_card,
         answers=answers,
         answer_sources=sources,
-        inferred_answers=_collect_inferred(answers, sources, catalog),
+        inferred_answers=_collect_inferred(answers, sources, catalog, fresh_guesses),
         twin=twin,
         progress_pct=progress,
         answered_count=answered_count,

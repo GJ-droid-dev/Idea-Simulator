@@ -2099,3 +2099,15 @@ input[type='range'] {
    depth as one that does not; these are the positive counterparts. */
 .ro-v.pos { color: var(--emerald); }
 .ro-keep { fill: var(--emerald); font-size: 13px; font-weight: 700; }
+
+/* What to Fix states the arithmetic before it lists the levers, so a set of fixes
+   that cannot close the gap is not presented as though it does. */
+.wtf-verdict {
+  margin-bottom: 16px;
+  padding: 11px 13px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.wtf-verdict.short { background: #fef3c7; border: 1px solid #fcd34d; color: #78350f; }
+.wtf-verdict.enough { background: #d1fae5; border: 1px solid #6ee7b7; color: #065f46; }

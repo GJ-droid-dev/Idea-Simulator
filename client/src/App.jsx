@@ -16,7 +16,6 @@ import Screen1BusinessIdea from './components/Screen1BusinessIdea';
 import ScreenOurUnderstanding from './components/ScreenOurUnderstanding';
 import SimpleFindingsSummary from './components/SimpleFindingsSummary';
 import ResultsOverview from './components/ResultsOverview';
-import BusinessIdeaSummary from './components/BusinessIdeaSummary';
 import ChangePasswordDialog from './components/ChangePasswordDialog';
 import Screen3CashLeaks from './components/Screen3CashLeaks';
 import Screen4WhatToFix from './components/Screen4WhatToFix';
@@ -35,7 +34,7 @@ function activeStorageKey(userId) {
 const INITIAL_WELCOME = [
   {
     role: 'bot',
-    text: "Hey! Tell me about the business you're exploring or already running. I'll ask a few quick questions—and once we wrap up, I'll unlock your Profit Forecast, Cash Leaks, and What to Fix pages.",
+    text: "Hey! Tell me about the business you're exploring or already running. I'll ask a few quick questions, then show you what I understood — check those numbers and the Summary, Profit Forecast, Cash Leaks and What to Fix pages open up.",
     card: null,
     unlockedNow: false,
   },
