@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Tuple
 
-from app.engine.benchmark_sql import benchmark_service
+from app.engine.benchmark_sql import benchmark_service, repeat_order_share_from_frequency
 from app.models.schemas import (
     BusinessDigitalTwin,
     BusinessMode,
@@ -507,6 +507,33 @@ def build_twin_from_state(
     else:
         venture_name = base_twin.venture_name
 
+    # How often a customer comes back. The founder is asked this outright
+    # (s3_frequency) and the answer used to be filed and ignored, while the engine ran
+    # on a repeat rate measured from a 2011 UK gift wholesaler and copied to all six
+    # categories. Their answer is about their business, so it wins; the benchmark is
+    # what stands in when they have not answered or said "not sure yet".
+    #
+    # A plan on paper still gets nothing. There is no customer base to re-sell to yet,
+    # so a launch forecast pays full CAC on every order it projects however often the
+    # founder expects people to come back.
+    stated_frequency = answers.get("s3_frequency")
+    frequency_share = (
+        repeat_order_share_from_frequency(
+            str(stated_frequency), float(bench.get("repeat_purchase_rate", 0.0))
+        )
+        if isinstance(stated_frequency, str)
+        else None
+    )
+    if mode != BusinessMode.RUNNING_BUSINESS:
+        repeat_share = 0.0
+        repeat_share_is_assumed = False
+    elif frequency_share is not None:
+        repeat_share = frequency_share
+        repeat_share_is_assumed = False
+    else:
+        repeat_share = float(bench.get("repeat_order_share", 0.0))
+        repeat_share_is_assumed = repeat_share > 0.0
+
     twin = BusinessDigitalTwin(
         venture_name=venture_name,
         idea_summary=base_twin.idea_summary if base_twin else "",
@@ -536,19 +563,14 @@ def build_twin_from_state(
                 ("starting_cash", starting_cash_is_assumed),
                 ("startup_costs", startup_costs_are_assumed),
                 ("paid_traffic_share", paid_traffic_share_is_assumed),
+                ("repeat_order_share", repeat_share_is_assumed),
             )
             if assumed
         ],
         # Physical, so it applies to a launch plan as much as to a running store.
         restock_recovery_prepaid=float(bench.get("restock_recovery_prepaid", 0.0)),
         restock_recovery_rto=float(bench.get("restock_recovery_rto", 0.0)),
-        # A running store has a customer base to re-sell to; a plan on paper does not,
-        # so a launch forecast pays full CAC on every order it projects.
-        repeat_order_share=(
-            float(bench.get("repeat_order_share", 0.0))
-            if mode == BusinessMode.RUNNING_BUSINESS
-            else 0.0
-        ),
+        repeat_order_share=repeat_share,
         cod_ratio=cod_ratio,
         cod_rto_rate=0.28 if geography == "India" else 0.15,
         cod_handling_fee=cod_fee,

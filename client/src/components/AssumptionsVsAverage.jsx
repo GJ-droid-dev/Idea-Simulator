@@ -25,6 +25,7 @@ const ROWS = [
   { key: 'cogs_percentage', label: 'Of the price, the product costs', pct: true },
   { key: 'fixed_monthly_bills', label: 'Fixed bills a month', money: true },
   { key: 'daily_packing_limit', label: 'Orders you can pack a day' },
+  { key: 'repeat_order_share', label: 'Orders from a customer who already bought', pct: true },
 ];
 
 // Below this, two figures are the same number for a founder's purposes.
@@ -37,6 +38,9 @@ function format(value, row, curr) {
 }
 
 export default function AssumptionsVsAverage({ twin, benchmark }) {
+  // Not every figure is a ParameterValue. The plain floats - repeat share among
+  // them - record whose they are in assumed_fields instead.
+  const assumed = new Set(twin.assumed_fields || []);
   if (!benchmark || Object.keys(benchmark).length === 0) return null;
   const curr = twin.currency;
 
@@ -45,6 +49,9 @@ export default function AssumptionsVsAverage({ twin, benchmark }) {
     const mine = typeof param === 'object' && param !== null ? param.nominal : param;
     const avg = benchmark[row.key];
     if (typeof mine !== 'number' || typeof avg !== 'number' || avg === 0) return null;
+    // A launch plan has no repeat base yet; comparing its 0 with a trading
+    // category's average would read as a flaw rather than a fact about plans.
+    if (row.key === 'repeat_order_share' && twin.mode === 'new_idea') return null;
 
     const gap = (mine - avg) / Math.abs(avg);
     if (Math.abs(gap) < MEANINGFUL_GAP) return null;
@@ -56,9 +63,9 @@ export default function AssumptionsVsAverage({ twin, benchmark }) {
       gapPct: Math.round(Math.abs(gap) * 100),
       above: gap > 0,
       isYours:
-        typeof param === 'object' &&
-        param !== null &&
-        ['FOUNDER_ESTIMATE', 'ACTUAL_30D', 'IMPORTED_CSV'].includes(param.provenance),
+        typeof param === 'object' && param !== null
+          ? ['FOUNDER_ESTIMATE', 'ACTUAL_30D', 'IMPORTED_CSV'].includes(param.provenance)
+          : !assumed.has(row.key),
     };
   }).filter(Boolean);
 

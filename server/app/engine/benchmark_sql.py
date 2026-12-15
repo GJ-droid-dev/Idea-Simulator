@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 try:
     import duckdb  # type: ignore
@@ -51,6 +51,56 @@ def repeat_order_share_from_customer_rate(customer_repeat_rate: float) -> float:
     """
     p = max(0.0, min(1.0, customer_repeat_rate))
     return round(p / (1.0 + p), 4)
+
+
+# How often a customer buys, as the founder answers s3_frequency, expressed as
+# purchases per customer per year.
+#
+# Each is the SLOW end of its band, not the middle: "Monthly / Multiple times a month"
+# is counted as 12 and not more, "Every 3-6 months" as 2 and not 4. A founder reading
+# their own forecast should find the repeat saving understated rather than flattering.
+PURCHASES_PER_YEAR: Dict[str, float] = {
+    "monthly": 12.0,
+    "quarterly": 2.0,
+    "yearly": 1.0,
+    "one_time": 1.0,
+}
+
+
+def repeat_order_share_from_frequency(
+    frequency_id: str, category_repeat_rate: float
+) -> Optional[float]:
+    """What the founder told us about how often a customer comes back, as a share of
+    orders that are not someone's first.
+
+    This question was being asked and thrown away. The engine instead used a repeat
+    rate from a 2011 UK gift wholesaler, copied unchanged to all six categories, while
+    the founder sat there being asked the very thing it was standing in for.
+
+    Over a twelve-month horizon a customer placing `f` purchases a year makes `f - 1`
+    repeats IF they come back at all, so the category's own repeat rate scales it:
+
+        repeats  R = r * (f - 1)
+        share      = R / (1 + R)
+
+    Twelve months is the horizon, and it is the conservative choice: everything a
+    long-lived customer buys in year two and beyond is ignored. It also means "once a
+    year" and "one-time purchase" both come out at zero, because within one year they
+    genuinely are the same business - the difference only shows up in a model that
+    runs longer than this one does.
+
+    Returns None for "not sure yet" and anything unrecognised, which leaves the
+    category benchmark in place rather than inventing a number from a non-answer.
+    """
+    f = PURCHASES_PER_YEAR.get(frequency_id)
+    if f is None:
+        return None
+
+    # A one-time purchase means no repeats by definition, whatever the category does.
+    r = 0.0 if frequency_id == "one_time" else max(0.0, min(1.0, category_repeat_rate))
+
+    repeats = r * (f - 1.0)
+    return round(min(0.95, repeats / (1.0 + repeats)), 4)
 
 
 # Share of a returned unit's product cost recovered by putting it back on the shelf.
