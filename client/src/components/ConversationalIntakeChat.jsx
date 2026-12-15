@@ -366,7 +366,7 @@ export default function ConversationalIntakeChat({
                   </div>
                   <p style={{ margin: '0 0 8px 0', fontSize: 12.5, color: '#065f46', opacity: 0.85 }}>
                     Some of these numbers are category averages rather than yours. Once you have
-                    looked them over, the Summary and the three analysis pages open up.
+                    looked them over, the three analysis pages and the Summary open up.
                   </p>
                   <div className="chip-grid" style={{ marginTop: 0 }}>
                     <button type="button" className="genai-chip" onClick={() => onNavigateTab('understand')}>

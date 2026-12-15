@@ -321,7 +321,7 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
         # there. Saying otherwise sent them looking for tabs that were still shut.
         msg = (
             "All questions complete. Here is what I understood - check the numbers, and "
-            "your Summary, Profit Forecast, Cash Leaks and What to Fix pages open up."
+            "your Profit Forecast, Cash Leaks, What to Fix and Summary pages open up."
         )
         enough_context = True
     else:

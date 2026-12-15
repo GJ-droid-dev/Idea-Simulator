@@ -25,7 +25,7 @@ export default function SimpleFindingsSummary({ simData, messages, answers, onNa
           </span>
           <h2 style={{ margin: 0, fontSize: 19 }}>Simple Summary of Findings</h2>
           <p className="text-muted" style={{ margin: '3px 0 0 0', fontSize: 12.5 }}>
-            Key takeaways across your 3 unlocked pages, plus tailored improvements and next steps.
+            What the three analysis pages add up to, and what to do about it.
           </p>
         </div>
 

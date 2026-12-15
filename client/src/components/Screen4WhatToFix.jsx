@@ -6,6 +6,7 @@ export default function Screen4WhatToFix({
   simData,
   onSwitchToRunningMode,
   onObservationApplied,
+  onGoToSummary,
 }) {
   const { twin, baseline, sensitivity_levers, recommended_experiment, headline_takeaway, impact_multiplier } = simData;
 
@@ -332,6 +333,19 @@ export default function Screen4WhatToFix({
               </div>
             </>
           )}
+        </div>
+      )}
+
+      {onGoToSummary && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginBottom: 22 }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ fontWeight: 700, color: 'var(--brand-accent)' }}
+            onClick={onGoToSummary}
+          >
+            See the summary <ArrowRight size={14} />
+          </button>
         </div>
       )}
 

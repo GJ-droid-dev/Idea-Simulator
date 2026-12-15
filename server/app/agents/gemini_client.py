@@ -107,7 +107,10 @@ def generate_conversational_followup(
 
     try:
         goal = (
-            "Write an upbeat 1-2 sentence synthesis telling the founder their Business Digital Twin is ready and all 3 analysis tabs (Profit Forecast, Cash Leaks, What to Fix) are now unlocked."
+            "Write an upbeat 1-2 sentence synthesis telling the founder their Business "
+            "Digital Twin is ready, and that checking the numbers on Our Understanding "
+            "opens the Profit Forecast, Cash Leaks, What to Fix and Summary pages. Do "
+            "not say those four are unlocked already - they wait on that confirmation."
             if is_final
             else "Acknowledge their selection in 1 concise, encouraging sentence. Do NOT ask any question or include '?'."
         )

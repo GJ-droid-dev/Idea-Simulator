@@ -41,6 +41,11 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
   if (!path || path.is_profitable) {
     const profit = baseline.net_monthly_profit;
     const margin = baseline.gross_sales > 0 ? profit / baseline.gross_sales : 0;
+    // A thin margin rounded to "0% of what you charge" directly under "You keep 2,452 a
+    // month", which reads as a contradiction and is the case that most needs reading
+    // accurately: 0.4% of the price is the whole story on this store. Keep a decimal
+    // until the figure is big enough not to need one.
+    const marginPct = margin * 100 < 10 ? `${(margin * 100).toFixed(1)}%` : `${Math.round(margin * 100)}%`;
     const breakeven = baseline.breakeven_orders;
     // How far orders can fall before the month stops paying for itself. This is the
     // number a profitable founder actually wants: not "are you up", but "by how much".
@@ -63,7 +68,7 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
           <h1 className="ro-h1">You keep {money(profit)} a month.</h1>
           <p className="ro-lede">
             Every order you ship leaves <b>{money(baseline.profit_per_order)}</b> behind after
-            everything it costs you &mdash; <b>{Math.round(margin * 100)}% of what you charge</b>.
+            everything it costs you &mdash; <b>{marginPct} of what you charge</b>.
             So here, selling more earns more.
           </p>
 
@@ -75,7 +80,7 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
             </div>
             <div className="ro-tile">
               <p className="ro-k">OF WHAT YOU CHARGE</p>
-              <p className="ro-v pos">{Math.round(margin * 100)}%</p>
+              <p className="ro-v pos">{marginPct}</p>
               <p className="ro-n">is still yours at the end</p>
             </div>
             <div className="ro-tile">
@@ -166,13 +171,24 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
                   </td>
                 </tr>
               )}
+              {/* A founder running on category averages IS the category average, so this
+                  row resolved to "you keep 0.00 less" - a comparison with no content
+                  dressed as a shortfall. Say what it means instead. */}
               <tr>
                 <td>
                   A typical {twin.category} seller, same size
-                  <small>the category average, on the same traffic</small>
+                  <small>
+                    {Math.abs(vsMarket) < 1
+                      ? 'you are running on the category figures, so this is you'
+                      : 'the category average, on the same traffic'}
+                  </small>
                 </td>
-                <td className={vsMarket > 0 ? 'ok' : 'bad'}>
-                  {vsMarket > 0 ? `you keep ${money(vsMarket)} more` : `you keep ${money(Math.abs(vsMarket))} less`}
+                <td className={Math.abs(vsMarket) < 1 ? '' : vsMarket > 0 ? 'ok' : 'bad'}>
+                  {Math.abs(vsMarket) < 1
+                    ? 'level with you'
+                    : vsMarket > 0
+                      ? `you keep ${money(vsMarket)} more`
+                      : `you keep ${money(Math.abs(vsMarket))} less`}
                 </td>
               </tr>
               {baseline.bottleneck_hit && (

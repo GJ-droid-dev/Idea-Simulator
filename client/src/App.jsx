@@ -34,7 +34,7 @@ function activeStorageKey(userId) {
 const INITIAL_WELCOME = [
   {
     role: 'bot',
-    text: "Hey! Tell me about the business you're exploring or already running. I'll ask a few quick questions, then show you what I understood — check those numbers and the Summary, Profit Forecast, Cash Leaks and What to Fix pages open up.",
+    text: "Hey! Tell me about the business you're exploring or already running. I'll ask a few quick questions, then show you what I understood — check those numbers and the Profit Forecast, Cash Leaks, What to Fix and Summary pages open up.",
     card: null,
     unlockedNow: false,
   },
@@ -439,7 +439,7 @@ function Workspace({ user, onSignedOut }) {
             onConfirm={() => {
               setIsUnderstandingConfirmed(true);
               setIsForecastUnlocked(true);
-              setActiveTab('summary');
+              setActiveTab('forecast');
             }}
           />
         )}
@@ -474,6 +474,7 @@ function Workspace({ user, onSignedOut }) {
             simData={simData}
             onSwitchToRunningMode={() => handleModeChange('running_business')}
             onObservationApplied={(updatedSim) => setSimData(updatedSim)}
+            onGoToSummary={() => setActiveTab('summary')}
           />
         )}
       </main>
