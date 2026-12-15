@@ -43,6 +43,9 @@ export default function ConversationalIntakeChat({
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [multiSelection, setMultiSelection] = useState([]);
+  // Typed answers for numeric questions, cleared once the turn is sent.
+  const [numericDraft, setNumericDraft] = useState('');
+  const currencySymbol = twin?.currency === 'USD' ? '$' : '\u20b9';
   // The server knows how many questions apply to this founder (it varies with
   // currency) and how many stages exist, so neither is hardcoded here.
   const [questionTotal, setQuestionTotal] = useState(0);
@@ -93,6 +96,7 @@ export default function ConversationalIntakeChat({
         },
       ]);
       setMultiSelection([]);
+      setNumericDraft('');
       onIntakeUpdate(res);
 
       if (unlockedNow && !isForecastUnlocked) {
@@ -230,6 +234,52 @@ export default function ConversationalIntakeChat({
                   </div>
                   {m.card === latestBotCard && (
                     <>
+                      {/* A typed figure, so a stated 600 stays 600 instead of becoming
+                          the midpoint of whichever band it happens to fall in. */}
+                      {m.card.selection_type === 'numeric' && (
+                        <form
+                          className="numeric-answer"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const value = numericDraft.trim();
+                            if (!value || loading) return;
+                            setNumericDraft('');
+                            sendTurn({ questionId: m.card.question_id, optionIds: [value] });
+                          }}
+                        >
+                          {m.card.numeric_unit === 'currency' && (
+                            <span className="numeric-answer-affix" aria-hidden="true">
+                              {currencySymbol}
+                            </span>
+                          )}
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            className="numeric-answer-input"
+                            value={numericDraft}
+                            min={m.card.numeric_min ?? undefined}
+                            max={m.card.numeric_max ?? undefined}
+                            step={m.card.numeric_step ?? 'any'}
+                            placeholder={m.card.numeric_placeholder || 'Enter a number'}
+                            aria-label={m.card.prompt}
+                            disabled={loading}
+                            onChange={(e) => setNumericDraft(e.target.value)}
+                          />
+                          {m.card.numeric_unit === 'percent' && (
+                            <span className="numeric-answer-affix" aria-hidden="true">
+                              %
+                            </span>
+                          )}
+                          <button
+                            type="submit"
+                            className="btn-primary numeric-answer-submit"
+                            disabled={loading || !numericDraft.trim()}
+                          >
+                            Use this figure
+                          </button>
+                        </form>
+                      )}
+
                       <div className="chip-grid" style={{ marginTop: 0 }}>
                         {m.card.options.map((opt) => {
                           const isSelected = multiSelection.includes(opt.id);

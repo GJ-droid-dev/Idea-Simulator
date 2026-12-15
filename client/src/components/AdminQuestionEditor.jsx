@@ -36,6 +36,7 @@ const SELECTION_LABELS = {
   single_choice: 'Single Choice',
   multi_choice: 'Multiple Choice',
   range_pills: 'Range Pills',
+  numeric: 'Typed Number',
 };
 
 function slugify(text, prefix = 'item') {
@@ -629,6 +630,7 @@ export default function AdminQuestionEditor({ onExit }) {
                       <option value="single_choice">Single Choice (Tap 1 pill)</option>
                       <option value="multi_choice">Multiple Choice (Pick several)</option>
                       <option value="range_pills">Range Pills (Price / Size)</option>
+                      <option value="numeric">Typed Number (exact figure)</option>
                     </select>
                   </label>
                 </div>

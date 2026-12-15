@@ -14,7 +14,80 @@ except ImportError:
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data" / "benchmarks"
 
+# The NYU Stern (Damodaran) gross margins behind `cogs_percentage` are listed-company
+# industry averages. Those companies carry wholesale and retail-channel volume that a
+# direct-to-consumer brand does not, so their gross margin understates a D2C brand's by
+# roughly 8-12 points. Selling the same unit direct keeps the distributor's and the
+# retailer's cut, and that difference lands in gross margin.
+#
+# build_benchmarks.py stores the raw figure, so the adjustment is applied here, once, at
+# the point COGS is derived - which also covers the no-Parquet fallback table below. The
+# midpoint of the published range is used; it is a stated assumption, not a measurement.
+D2C_GROSS_MARGIN_UPLIFT_PTS = 0.10
+
+# Bounds COGS can never leave, whichever source it came from.
+MIN_COGS_PCT = 0.15
+MAX_COGS_PCT = 0.85
+
+
+def repeat_order_share_from_customer_rate(customer_repeat_rate: float) -> float:
+    """Converts "share of customers who ordered more than once" into "share of orders
+    that are not a customer's first".
+
+    These are different quantities, and only the second one belongs in the P&L: CAC is
+    paid per new customer, so what matters is how many of this month's orders came from
+    someone already acquired.
+
+    The stored UCI figure is customer-level, and the order distribution behind it was not
+    kept, so the exact order-level share cannot be recovered. What can be recovered is its
+    floor. With `p` the share of customers placing 2+ orders, the fewest orders consistent
+    with that is `(1 - p) * 1 + p * 2 = 1 + p` per customer, of which `p` are repeats:
+
+        repeat_order_share >= p / (1 + p)
+
+    UCI's p = 0.6558 gives 0.396 rather than 0.656. Heavy repeat buyers push the true
+    value higher, so this understates the saving - the right direction to be wrong in for
+    a tool whose job is to stop a founder over-promising.
+    """
+    p = max(0.0, min(1.0, customer_repeat_rate))
+    return round(p / (1.0 + p), 4)
+
+
+# Share of a returned unit's product cost recovered by putting it back on the shelf.
+#
+# A customer return and a COD return-to-origin are physically different events and must
+# not share a rate. A returned purchase was delivered, opened and handled; an RTO parcel
+# was refused at the door and comes back sealed, so almost all of it resells. What limits
+# recovery is the category: hygiene rules stop opened cosmetics being resold at all,
+# perishables expire, electronics resell only at open-box prices, apparel mostly resells
+# after inspection.
+#
+# These are reasoned trade assumptions, NOT measurements - neither dataset in this repo
+# records what happens to returned stock. They sit in one table so they are easy to find
+# and argue with, and both are overridable per store.
+RESTOCK_RECOVERY: Dict[str, Dict[str, float]] = {
+    #              returned by customer | refused at the door (COD RTO)
+    "Apparel":     {"prepaid": 0.70, "rto": 0.92},
+    "Beauty":      {"prepaid": 0.15, "rto": 0.90},  # opened cosmetics cannot be resold
+    "Food":        {"prepaid": 0.00, "rto": 0.40},  # perishable; even sealed stock ages
+    "Electronics": {"prepaid": 0.55, "rto": 0.90},  # open-box markdown
+    "Home":        {"prepaid": 0.60, "rto": 0.90},
+    "General":     {"prepaid": 0.50, "rto": 0.85},
+}
+
+
+def apply_d2c_margin_uplift(cogs_pct: float) -> float:
+    """Converts a listed-company COGS share into its D2C equivalent.
+
+    Higher gross margin means lower COGS, so the uplift is subtracted. Clamped, because
+    a thin-margin category (Food sits at 65%) must not be pushed somewhere implausible.
+    """
+    return round(max(MIN_COGS_PCT, min(MAX_COGS_PCT, cogs_pct - D2C_GROSS_MARGIN_UPLIFT_PTS)), 4)
+
+
 # Fallback D2C funnel/ad metrics (used alongside Parquet SQL results or when Parquet is absent)
+# NOTE: `cogs_percentage` here is the RAW listed-company share, matching what the Parquet
+# holds. apply_d2c_margin_uplift() is applied to both in get_benchmarks().
 CATEGORY_BENCHMARKS_USD: Dict[str, Dict[str, Any]] = {
     "Apparel": {
         "monthly_visitors": 25000,
@@ -144,6 +217,21 @@ class BenchmarkService:
         self.emp_parquet = self.data_dir / "empirical_margins_and_uci.parquet"
         self.has_parquet = self.olist_parquet.exists() and self.emp_parquet.exists()
         self.con = duckdb.connect(database=":memory:") if HAS_DUCKDB else None
+        # The exact order-level repeat share was added to build_benchmarks.py after the
+        # committed Parquet was generated. Prefer it where a regenerated file carries it,
+        # and bound it from the customer-level figure everywhere else.
+        self.has_repeat_order_share = self._emp_has_column("uci_repeat_order_share")
+
+    def _emp_has_column(self, column: str) -> bool:
+        if self.con is None or not self.has_parquet:
+            return False
+        try:
+            cols = self.con.cursor().execute(
+                f"DESCRIBE SELECT * FROM read_parquet('{self.emp_parquet.as_posix()}')"
+            ).fetchall()
+        except Exception:
+            return False
+        return any(str(c[0]) == column for c in cols)
 
     def get_benchmarks(self, category: str, currency: str = "INR") -> Dict[str, Any]:
         norm_cat = self._normalize_category(category)
@@ -163,7 +251,8 @@ class BenchmarkService:
                     ANY_VALUE(e.damodaran_gross_margin) AS damodaran_gm,
                     ANY_VALUE(e.uci_cancel_rate) AS uci_cancel_rate,
                     ANY_VALUE(e.uci_repeat_purchase_rate) AS uci_repeat_rate,
-                    ANY_VALUE(e.uci_total_transactions) AS uci_rows
+                    ANY_VALUE(e.uci_total_transactions) AS uci_rows,
+                    {"ANY_VALUE(e.uci_repeat_order_share)" if self.has_repeat_order_share else "NULL"} AS uci_repeat_order_share
                 FROM read_parquet('{self.olist_parquet.as_posix()}') o
                 JOIN read_parquet('{self.emp_parquet.as_posix()}') e
                   ON o.vs_category = e.category
@@ -173,9 +262,22 @@ class BenchmarkService:
             ).fetchone()
 
             if row and row[0] > 0:
-                order_count, aov_p50, aov_p25, aov_p75, ship_p50, dam_gm, _, uci_repeat, uci_rows = row
+                (
+                    order_count,
+                    aov_p50,
+                    aov_p25,
+                    aov_p75,
+                    ship_p50,
+                    dam_gm,
+                    _,
+                    uci_repeat,
+                    uci_rows,
+                    uci_repeat_order_share,
+                ) = row
+                if uci_repeat_order_share is not None:
+                    base["repeat_order_share_measured"] = float(uci_repeat_order_share)
                 base["forward_shipping_cost"] = float(ship_p50)
-                base["cogs_percentage"] = round(max(0.15, min(0.85, 1.0 - float(dam_gm))), 4)
+                base["cogs_percentage"] = round(1.0 - float(dam_gm), 4)
                 base["aov_p25_empirical"] = float(aov_p25)
                 base["aov_p50_empirical"] = float(aov_p50)
                 base["aov_p75_empirical"] = float(aov_p75)
@@ -184,6 +286,27 @@ class BenchmarkService:
                     f"{int(order_count):,} real Olist {norm_cat} orders · "
                     f"{int(uci_rows):,} UCI transactions · NYU Stern Damodaran"
                 )
+
+        # One place, so the Parquet path and the fallback table cannot drift apart.
+        base["cogs_percentage_listed"] = round(float(base["cogs_percentage"]), 4)
+        base["cogs_percentage"] = apply_d2c_margin_uplift(float(base["cogs_percentage"]))
+
+        # `repeat_purchase_rate` counts customers; the P&L needs orders. Use the measured
+        # order-level share when a regenerated Parquet carries it, otherwise bound it from
+        # the customer-level figure. With neither - no Parquet at all - the share stays 0
+        # and every order pays full CAC, which is the old behaviour and the safe default.
+        if "repeat_order_share_measured" in base:
+            base["repeat_order_share"] = round(float(base["repeat_order_share_measured"]), 4)
+        elif base.get("repeat_purchase_rate"):
+            base["repeat_order_share"] = repeat_order_share_from_customer_rate(
+                float(base["repeat_purchase_rate"])
+            )
+        else:
+            base["repeat_order_share"] = 0.0
+
+        restock = RESTOCK_RECOVERY.get(norm_cat, RESTOCK_RECOVERY["General"])
+        base["restock_recovery_prepaid"] = restock["prepaid"]
+        base["restock_recovery_rto"] = restock["rto"]
 
         base["category_key"] = norm_cat
         base["cod_ratio"] = 0.0
@@ -205,7 +328,16 @@ class BenchmarkService:
             return "Food"
         if any(k in c for k in ["electronic", "gadget", "tech", "device"]):
             return "Electronics"
-        if any(k in c for k in ["home", "decor", "furniture", "ergonomic", "handicraft"]):
+        if any(
+            k in c
+            for k in [
+                "home", "decor", "furniture", "ergonomic", "handicraft",
+                # Kitchen and storage goods were landing in the unmapped "General"
+                # bucket, which carries different economics from housewares.
+                "kitchen", "storage", "container", "organiser", "organizer",
+                "utensil", "cookware", "crockery", "tableware", "cleaning",
+            ]
+        ):
             return "Home"
         return "General"
 

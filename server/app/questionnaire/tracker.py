@@ -95,10 +95,25 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
 
     if payload.selected_question_id and payload.selected_option_ids:
         q_def = catalog.get(payload.selected_question_id)
+        raw = payload.selected_option_ids
         if q_def and q_def.selection_type == "multi_choice":
-            answers[payload.selected_question_id] = payload.selected_option_ids
+            answers[payload.selected_question_id] = raw
+        elif q_def and q_def.selection_type == "numeric":
+            # A typed figure arrives as text. Store it as a number so the mapper reads a
+            # founder's 600 as 600, and keep an explicit "not sure" as the opt-out it is.
+            value = str(raw[0]).strip().replace(",", "")
+            if value and value != "not_sure":
+                try:
+                    parsed = float(value)
+                except ValueError:
+                    parsed = None
+                if parsed is not None and parsed >= (q_def.numeric_min or 0):
+                    if q_def.numeric_max is None or parsed <= q_def.numeric_max:
+                        answers[payload.selected_question_id] = parsed
+            else:
+                answers[payload.selected_question_id] = "not_sure"
         else:
-            answers[payload.selected_question_id] = payload.selected_option_ids[0]
+            answers[payload.selected_question_id] = raw[0]
 
     extracted = parse_free_text_metrics(payload.message)
     if payload.message.strip():

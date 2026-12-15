@@ -254,6 +254,7 @@ def build_twin_from_state(
         geography = "India"
 
     # Determine category safely
+    category_is_assumed = False
     cat_ans = answers.get("s1_category")
     raw_ext_cat = extracted_text.get("category")
     if isinstance(raw_ext_cat, list) and raw_ext_cat:
@@ -267,7 +268,12 @@ def build_twin_from_state(
     elif base_twin is not None:
         category = base_twin.category
     else:
-        category = "Apparel"
+        # "General" is the catch-all the benchmark table is built around. Defaulting to a
+        # named category instead silently handed every unclassified product that
+        # category's economics - a ₹600 kitchen item was forecast at Apparel's ₹1,450 AOV
+        # because nothing had said otherwise. An unknown category must look unknown.
+        category = "General"
+        category_is_assumed = True
 
     bench = benchmark_service.get_benchmarks(category, currency.value)
     prov_default = ProvenanceSource.ACTUAL_30D if mode == BusinessMode.RUNNING_BUSINESS else ProvenanceSource.BENCHMARK_AVG
@@ -344,9 +350,21 @@ def build_twin_from_state(
     ret_rate = _param("return_rate", bench["return_rate"], bench["sample_size"], max_cap=0.9)
     bills = _param("fixed_monthly_bills", bench["fixed_monthly_bills"], bench["sample_size"])
 
+    # An exact figure beats a band. A founder who types 600 means 600, not the ₹750
+    # midpoint of the ₹500-₹1,000 pill.
+    exact_aov = _safe_float(answers.get("s5_exact_aov"), 0.0)
+    if exact_aov > 0:
+        aov = ParameterValue(
+            nominal=exact_aov,
+            min_val=round(exact_aov * 0.9, 2),
+            max_val=round(exact_aov * 1.1, 2),
+            provenance=ProvenanceSource.FOUNDER_ESTIMATE,
+            source_note="The price you entered",
+        )
+
     # Apply Stage 5 AOV range if chosen
     aov_range = answers.get("s5_aov_range_inr") or answers.get("s5_aov_range_usd")
-    if aov_range and "average_order_value" not in extracted_text:
+    if aov_range and exact_aov <= 0 and "average_order_value" not in extracted_text:
         aov_map = {
             "under_500": 400.0, "500_1000": 750.0, "1000_2500": 1650.0, "2500_5000": 3500.0, "above_5000": 6500.0,
             "under_30": 24.0, "30_60": 45.0, "60_100": 80.0, "100_200": 140.0, "above_200": 240.0,
@@ -371,10 +389,30 @@ def build_twin_from_state(
             c = margin_to_cogs[margin_range]
             cogs = ParameterValue(nominal=c, min_val=max(0.05, c - 0.1), max_val=min(0.95, c + 0.1), provenance=ProvenanceSource.FOUNDER_ESTIMATE, source_note="Derived from selected gross margin")
 
-    channel = answers.get("s1_channel", "own_website")
+    # An unanswered channel used to default to "own_website", which carries a 0%
+    # marketplace commission. A founder selling on Amazon was never charged the 25% take
+    # rate unless they happened to answer this question - on a ₹600 item that is ₹150 an
+    # order missing from the forecast.
+    channel_ans = answers.get("s1_channel")
+    channel_is_assumed = channel_ans is None
+    channel = channel_ans or (base_twin.primary_channel if base_twin else "own_website")
     mkt_fee = 0.25 if channel == "existing_platforms" else (0.08 if channel == "omnichannel" else 0.0)
     cod_ratio = 0.40 if geography == "India" else 0.0
     cod_fee = 35.0 if geography == "India" else 0.0
+
+    # Acquisition cost is only paid on customers who arrived through an ad. A seller
+    # living off marketplace search pays none of it, which the engine had no way to say:
+    # every order carried full CAC whatever the founder answered.
+    paid_share_map = {
+        "no_ads": 0.0,
+        "mostly_organic": 0.25,
+        "half_half": 0.50,
+        "mostly_paid": 0.75,
+        "all_paid": 1.0,
+    }
+    paid_share_ans = answers.get("s6_paid_traffic_share")
+    paid_traffic_share_is_assumed = paid_share_ans not in paid_share_map
+    paid_traffic_share = paid_share_map.get(paid_share_ans, 1.0)
 
     risk_flags: List[str] = []
     if answers.get("s2_evidence") in ("no_evidence", "personal_exp") or answers.get("s3_customer_understanding") == "no_interaction":
@@ -391,9 +429,30 @@ def build_twin_from_state(
         if currency == CurrencyCode.INR
         else StartupCosts(initial_inventory=1500, store_and_tech_setup=350, creative_and_samples=400, launch_marketing_test=500)
     )
+    # A stated launch budget replaces the category estimate outright. It is spread across
+    # the same four lines in the proportions above, so the breakdown the founder is shown
+    # still adds up to the figure they gave.
+    stated_launch_spend = _safe_float(answers.get("s6_launch_spend"), -1.0)
+    startup_costs_are_assumed = stated_launch_spend < 0
+    if not startup_costs_are_assumed:
+        estimated_total = startup_costs.total or 1.0
+        scale = stated_launch_spend / estimated_total
+        startup_costs = StartupCosts(
+            initial_inventory=round(startup_costs.initial_inventory * scale, 2),
+            store_and_tech_setup=round(startup_costs.store_and_tech_setup * scale, 2),
+            creative_and_samples=round(startup_costs.creative_and_samples * scale, 2),
+            launch_marketing_test=round(startup_costs.launch_marketing_test * scale, 2),
+        )
+
+    # Opening cash was assumed at ₹5,00,000 and never asked. The runway headline rested
+    # on it, so a founder saw months of cover they had not told the app they had.
+    stated_capital = _safe_float(answers.get("s6_starting_capital"), -1.0)
+    starting_cash_is_assumed = stated_capital < 0
 
     default_cash = 500000.0 if currency == CurrencyCode.INR else 30000.0
-    if base_twin is None:
+    if not starting_cash_is_assumed:
+        carried_cash = stated_capital
+    elif base_twin is None:
         carried_cash = default_cash
     elif currency_changed:
         # Same reasoning as the monetary parameters above: $30,000 of runway is
@@ -439,6 +498,28 @@ def build_twin_from_state(
         reverse_shipping_cost=float(bench["reverse_shipping_cost"]),
         fixed_monthly_bills=bills,
         marketplace_take_rate_pct=mkt_fee,
+        paid_traffic_share=paid_traffic_share,
+        assumed_fields=[
+            name
+            for name, assumed in (
+                ("category", category_is_assumed),
+                ("primary_channel", channel_is_assumed),
+                ("starting_cash", starting_cash_is_assumed),
+                ("startup_costs", startup_costs_are_assumed),
+                ("paid_traffic_share", paid_traffic_share_is_assumed),
+            )
+            if assumed
+        ],
+        # Physical, so it applies to a launch plan as much as to a running store.
+        restock_recovery_prepaid=float(bench.get("restock_recovery_prepaid", 0.0)),
+        restock_recovery_rto=float(bench.get("restock_recovery_rto", 0.0)),
+        # A running store has a customer base to re-sell to; a plan on paper does not,
+        # so a launch forecast pays full CAC on every order it projects.
+        repeat_order_share=(
+            float(bench.get("repeat_order_share", 0.0))
+            if mode == BusinessMode.RUNNING_BUSINESS
+            else 0.0
+        ),
         cod_ratio=cod_ratio,
         cod_rto_rate=0.28 if geography == "India" else 0.15,
         cod_handling_fee=cod_fee,

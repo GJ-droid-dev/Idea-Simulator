@@ -270,6 +270,73 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
             OptionItem(id="not_sure", label="Not sure yet (use industry avg)", is_not_sure=True),
         ],
     ),
+    # --- Figures the forecast used to invent ---
+    # Each of these was a hardcoded default: the typical order value came from the
+    # category benchmark, opening cash was assumed at ₹5,00,000, launch costs at
+    # ₹1,20,000, and every order was charged for advertising. A founder was shown a
+    # runway built on three numbers they had never been asked for.
+    "s5_exact_aov": InteractivePromptCard(
+        question_id="s5_exact_aov",
+        stage=5,
+        stage_title="Business & Revenue Model",
+        prompt="What does a typical order come to? Enter your actual price if you know it.",
+        selection_type="numeric",
+        numeric_unit="currency",
+        numeric_min=1,
+        numeric_placeholder="e.g. 600",
+        options=[
+            OptionItem(id="not_sure", label="Not sure yet (use industry avg)", is_not_sure=True),
+        ],
+        order=51,
+    ),
+    "s6_starting_capital": InteractivePromptCard(
+        question_id="s6_starting_capital",
+        stage=6,
+        stage_title="Money You're Starting With",
+        prompt="How much money do you have available for this business right now?",
+        selection_type="numeric",
+        numeric_unit="currency",
+        numeric_min=0,
+        numeric_placeholder="e.g. 200000",
+        options=[
+            OptionItem(id="not_sure", label="Not sure yet", is_not_sure=True),
+        ],
+        order=60,
+    ),
+    "s6_launch_spend": InteractivePromptCard(
+        question_id="s6_launch_spend",
+        stage=6,
+        stage_title="Money You're Starting With",
+        prompt="How much of that goes on one-off setup before you sell anything — stock, photos, packaging, listing fees?",
+        selection_type="numeric",
+        numeric_unit="currency",
+        numeric_min=0,
+        numeric_placeholder="e.g. 50000",
+        options=[
+            OptionItem(id="not_sure", label="Not sure yet (use a category estimate)", is_not_sure=True),
+        ],
+        order=61,
+    ),
+    "s6_paid_traffic_share": InteractivePromptCard(
+        question_id="s6_paid_traffic_share",
+        stage=6,
+        stage_title="Money You're Starting With",
+        prompt="How do customers find you? Paid ads cost money per customer; marketplace search and word of mouth don't.",
+        selection_type="range_pills",
+        options=[
+            OptionItem(
+                id="no_ads",
+                label="No paid ads at all",
+                description="Marketplace search, word of mouth, social posts",
+            ),
+            OptionItem(id="mostly_organic", label="A little paid", description="About a quarter"),
+            OptionItem(id="half_half", label="Half and half"),
+            OptionItem(id="mostly_paid", label="Mostly paid", description="About three quarters"),
+            OptionItem(id="all_paid", label="Everything comes from ads"),
+            OptionItem(id="not_sure", label="Not sure yet (use industry avg)", is_not_sure=True),
+        ],
+        order=62,
+    ),
 }
 
 # Ordered core questions to surface selectively when not yet covered by user text
@@ -284,4 +351,8 @@ CORE_SEQUENCE: List[str] = [
     "s4_differentiation",
     "s5_aov_range",  # dynamically resolves to _inr or _usd
     "s5_margin_range",
+    # Asked, not assumed. The forecast is built on these three.
+    "s6_paid_traffic_share",
+    "s6_starting_capital",
+    "s6_launch_spend",
 ]

@@ -120,11 +120,24 @@ def fetch_uci_metrics(client: httpx.Client) -> Dict[str, float]:
     cust_orders = valid.dropna(subset=["CustomerID"]).groupby("CustomerID")["InvoiceNoStr"].nunique()
     repeat_rate = float((cust_orders > 1).mean()) if len(cust_orders) else 0.28
 
+    # The share of ORDERS that are not a customer's first, which is the quantity the P&L
+    # needs: CAC is paid per customer, so this is the fraction of orders that cost nothing
+    # to acquire. It is not the same as `repeat_rate` above, which counts customers - a
+    # distinction that cost the engine its whole acquisition model, since only the
+    # customer-level figure was ever stored. Both are kept now; benchmark_sql prefers this
+    # one and falls back to bounding it from the other.
+    identified_orders = int(cust_orders.sum())
+    distinct_customers = int(len(cust_orders))
+    repeat_order_share = (
+        (identified_orders - distinct_customers) / identified_orders if identified_orders else 0.0
+    )
+
     return {
         "uci_total_rows": float(len(df)),
         "uci_total_invoices": float(total_invoices),
         "uci_cancel_rate": round(float(cancel_rate), 4),
         "uci_repeat_purchase_rate": round(repeat_rate, 4),
+        "uci_repeat_order_share": round(float(repeat_order_share), 4),
     }
 
 
@@ -188,14 +201,18 @@ def main() -> None:
     # 2. Save Damodaran + UCI empirical reference Parquet
     emp_rows = []
     for cat, gm in damodaran_gm.items():
-        # D2C online brands typically achieve +8-12 pts higher gross margin than wholesale-heavy public averages;
-        # we store both the raw NYU Stern gross margin and derived COGS %
+        # The RAW NYU Stern figure is stored, deliberately: this file stays a faithful copy
+        # of the source. D2C brands run 8-12 pts above these wholesale-heavy public averages,
+        # and that uplift is applied at read time by
+        # app.engine.benchmark_sql.apply_d2c_margin_uplift(). Do not pre-adjust it here, or
+        # the correction lands twice.
         emp_rows.append(
             {
                 "category": cat,
                 "damodaran_gross_margin": gm,
                 "uci_cancel_rate": uci_stats["uci_cancel_rate"],
                 "uci_repeat_purchase_rate": uci_stats["uci_repeat_purchase_rate"],
+                "uci_repeat_order_share": uci_stats["uci_repeat_order_share"],
                 "uci_total_transactions": int(uci_stats["uci_total_rows"]),
             }
         )
