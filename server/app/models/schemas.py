@@ -296,11 +296,25 @@ class InteractivePromptCard(BaseModel):
     order: int = 0
 
 
+class InferredAnswer(BaseModel):
+    """Something the app worked out for itself, shown back so it can be challenged."""
+
+    question_id: str
+    prompt: str
+    label: str  # the chosen option's wording, or the figure, as a founder would read it
+
+
 class ChatMessageInput(BaseModel):
     message: str = ""
     selected_question_id: Optional[str] = None
     selected_option_ids: List[str] = Field(default_factory=list)
     answers: Dict[str, Any] = Field(default_factory=dict)
+    # How each answer arrived: "selected" when the founder chose or typed it,
+    # "inferred" when the app worked it out from their words. An answer missing from
+    # this map is treated as selected, so saved conversations keep their answers.
+    answer_sources: Dict[str, str] = Field(default_factory=dict)
+    # Ask this question again, discarding whatever is currently recorded for it.
+    revisit_question_id: Optional[str] = None
     current_twin: Optional[BusinessDigitalTwin] = None
     mode_override: Optional[BusinessMode] = None
     already_unlocked: bool = False
@@ -313,6 +327,11 @@ class ChatIntakeResponse(BaseModel):
     extracted_slots_summary: List[str]
     next_card: Optional[InteractivePromptCard] = None
     answers: Dict[str, Any]
+    answer_sources: Dict[str, str] = Field(default_factory=dict)
+    # Everything currently answered by inference rather than by the founder. The UI
+    # shows these so a wrong guess can be seen and corrected instead of silently
+    # shaping the whole forecast.
+    inferred_answers: List[InferredAnswer] = Field(default_factory=list)
     twin: BusinessDigitalTwin
     progress_pct: int
     # A bare percentage tells a founder nothing about what is left. The counts
@@ -332,6 +351,9 @@ class ChatSessionRecord(BaseModel):
     updated_at: str
     messages: List[Dict[str, Any]]
     answers: Dict[str, Any] = Field(default_factory=dict)
+    # Kept alongside the answers so a reopened conversation still knows which of them
+    # the founder chose and which the app guessed.
+    answer_sources: Dict[str, str] = Field(default_factory=dict)
     twin: Optional[BusinessDigitalTwin] = None
     is_forecast_unlocked: bool = False
     has_enough_context: bool = False

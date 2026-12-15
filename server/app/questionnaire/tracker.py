@@ -11,6 +11,7 @@ from app.models.schemas import (
     ChatIntakeResponse,
     ChatMessageInput,
     CurrencyCode,
+    InferredAnswer,
     InteractivePromptCard,
 )
 from app.questionnaire.mapper import build_twin_from_state, infer_answers_from_text, parse_free_text_metrics
@@ -88,14 +89,64 @@ def _evaluate_minimum_context(answers: Dict[str, Any], extracted: Dict[str, Any]
     return len(missing) == 0, missing
 
 
+SELECTED = "selected"
+INFERRED = "inferred"
+
+
+def _describe_answer(card: InteractivePromptCard, value: Any) -> str:
+    """How a founder would read an answer back, rather than its internal id."""
+    if card.selection_type == "numeric":
+        return "Not sure yet" if value == "not_sure" else f"{value:,.0f}".rstrip("0").rstrip(".") if isinstance(value, float) else str(value)
+    wanted = value if isinstance(value, list) else [value]
+    labels = [o.label for o in card.options if o.id in wanted]
+    return ", ".join(labels) if labels else str(value)
+
+
+def _collect_inferred(
+    answers: Dict[str, Any], sources: Dict[str, str], catalog: Dict[str, InteractivePromptCard]
+) -> List[InferredAnswer]:
+    out: List[InferredAnswer] = []
+    for qid, value in answers.items():
+        if sources.get(qid) != INFERRED:
+            continue
+        card = catalog.get(qid)
+        if card is None:
+            continue
+        out.append(
+            InferredAnswer(
+                question_id=qid, prompt=card.prompt, label=_describe_answer(card, value)
+            )
+        )
+    out.sort(key=lambda a: (catalog[a.question_id].stage, catalog[a.question_id].order))
+    return out
+
+
 def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
     """Evaluates a user message or chip click and asks only the direct hierarchy question (no AI commentary)."""
     answers = dict(payload.answers)
     catalog = question_store.as_dict()
 
+    # Anything already recorded but not accounted for came from a conversation saved
+    # before sources were tracked. Treat it as the founder's own, which is the cautious
+    # reading: it will not be silently overwritten.
+    sources: Dict[str, str] = {
+        qid: payload.answer_sources.get(qid, SELECTED) for qid in answers
+    }
+
+    # "That's wrong, ask me again." Discarding the answer is what lets the question come
+    # back round, since _pick_next_question skips anything already answered.
+    forced_card: Optional[InteractivePromptCard] = None
+    if payload.revisit_question_id:
+        answers.pop(payload.revisit_question_id, None)
+        sources.pop(payload.revisit_question_id, None)
+        forced_card = catalog.get(payload.revisit_question_id)
+
     if payload.selected_question_id and payload.selected_option_ids:
         q_def = catalog.get(payload.selected_question_id)
         raw = payload.selected_option_ids
+        # The founder answering is always the last word, including when they are
+        # changing an answer they gave earlier.
+        sources[payload.selected_question_id] = SELECTED
         if q_def and q_def.selection_type == "multi_choice":
             answers[payload.selected_question_id] = raw
         elif q_def and q_def.selection_type == "numeric":
@@ -125,7 +176,10 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
                 "options": [{"id": o.id, "label": o.label} for o in q.options],
             }
             for q in question_store.list_all()
-            if q.question_id not in answers
+            # A question the app answered for itself stays open to revision, so a
+            # later message saying "no, it's kitchen storage" can replace an earlier
+            # guess of Apparel. Only what the founder chose is off limits.
+            if sources.get(q.question_id) != SELECTED
         ]
         gemini_data = extract_slots_with_gemini(payload.message, answers, unanswered_summary)
     else:
@@ -146,7 +200,7 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
         # Validate & merge any hierarchy questions Gemini detected as already answered
         if isinstance(raw_inferred, dict):
             for qid, opt_val in raw_inferred.items():
-                if qid in catalog and qid not in answers:
+                if qid in catalog and sources.get(qid) != SELECTED:
                     q_obj = catalog[qid]
                     valid_ids = {o.id for o in q_obj.options}
                     if q_obj.selection_type == "multi_choice":
@@ -154,15 +208,18 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
                         filtered = [v for v in vals if v in valid_ids]
                         if filtered:
                             answers[qid] = filtered
+                            sources[qid] = INFERRED
                     elif isinstance(opt_val, str) and opt_val in valid_ids:
                         answers[qid] = opt_val
+                        sources[qid] = INFERRED
 
     # Deterministically infer answers from text on every input so answered questions are always skipped
     if payload.message.strip():
         det_inferred = infer_answers_from_text(payload.message, extracted, catalog)
         for qid, val in det_inferred.items():
-            if qid not in answers:
+            if sources.get(qid) != SELECTED:
                 answers[qid] = val
+                sources[qid] = INFERRED
 
     twin, summary = build_twin_from_state(
         answers=answers,
@@ -200,6 +257,8 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             extracted_slots_summary=summary,
             next_card=None,
             answers=answers,
+            answer_sources=sources,
+            inferred_answers=_collect_inferred(answers, sources, catalog),
             twin=twin,
             progress_pct=100,
             answered_count=len(answers),
@@ -222,6 +281,8 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             extracted_slots_summary=summary,
             next_card=None,
             answers=answers,
+            answer_sources=sources,
+            inferred_answers=_collect_inferred(answers, sources, catalog),
             twin=twin,
             progress_pct=100,
             answered_count=len(answers),
@@ -233,7 +294,7 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
         )
 
     # Path B: Strictly follow the Admin Question Hierarchy (skipping everything already answered)
-    next_card = _pick_next_question(answers, twin.currency)
+    next_card = forced_card or _pick_next_question(answers, twin.currency)
     total_roots = _count_applicable_roots(twin.currency)
     answered_count = len(answers)
     ready = next_card is None
@@ -256,6 +317,8 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
         extracted_slots_summary=summary,
         next_card=next_card,
         answers=answers,
+        answer_sources=sources,
+        inferred_answers=_collect_inferred(answers, sources, catalog),
         twin=twin,
         progress_pct=progress,
         answered_count=answered_count,

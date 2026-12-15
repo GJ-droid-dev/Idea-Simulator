@@ -75,6 +75,10 @@ function Workspace({ user, onSignedOut }) {
   const [activeTab, setActiveTab] = useState(() => saved?.activeTab || 'idea');
   const [simData, setSimData] = useState(() => saved?.simData || null);
   const [answers, setAnswers] = useState(() => saved?.answers || {});
+  // Which answers the founder gave and which the app guessed, so a guess can be
+  // shown back and corrected instead of quietly shaping the forecast.
+  const [answerSources, setAnswerSources] = useState(() => saved?.answerSources || {});
+  const [inferredAnswers, setInferredAnswers] = useState(() => saved?.inferredAnswers || []);
   const [messages, setMessages] = useState(() => (saved?.messages?.length ? saved.messages : INITIAL_WELCOME));
   const [progress, setProgress] = useState(() => saved?.progress || 0);
   const [showSliders, setShowSliders] = useState(() => Boolean(saved?.showSliders));
@@ -129,6 +133,8 @@ function Workspace({ user, onSignedOut }) {
         activeTab,
         simData,
         answers,
+        answerSources,
+        inferredAnswers,
         messages,
         progress,
         showSliders,
@@ -149,6 +155,7 @@ function Workspace({ user, onSignedOut }) {
           updated_at: new Date().toISOString(),
           messages,
           answers,
+          answer_sources: answerSources,
           twin: simData.twin,
           is_forecast_unlocked: isForecastUnlocked,
           has_enough_context: hasEnoughContext,
@@ -159,7 +166,7 @@ function Workspace({ user, onSignedOut }) {
     } catch {
       // ignore quota issues
     }
-  }, [sessionId, activeTab, simData, answers, messages, progress, showSliders, isForecastUnlocked, hasEnoughContext, missingContextHints]);
+  }, [sessionId, activeTab, simData, answers, answerSources, inferredAnswers, messages, progress, showSliders, isForecastUnlocked, hasEnoughContext, missingContextHints]);
 
   function openHistoryDrawer() {
     setHistoryOpen(true);
@@ -192,6 +199,8 @@ function Workspace({ user, onSignedOut }) {
     setSessionId(`sess_${Date.now()}`);
     setMessages(INITIAL_WELCOME);
     setAnswers({});
+    setAnswerSources({});
+    setInferredAnswers([]);
     setProgress(0);
     setShowSliders(false);
     setIsForecastUnlocked(false);
@@ -223,6 +232,8 @@ function Workspace({ user, onSignedOut }) {
     setSessionId(sess.session_id);
     setMessages(sess.messages?.length ? sess.messages : INITIAL_WELCOME);
     setAnswers(sess.answers || {});
+    setAnswerSources(sess.answer_sources || {});
+    setInferredAnswers([]);
     setProgress(sess.progress || 0);
     setIsForecastUnlocked(Boolean(sess.is_forecast_unlocked));
     setHasEnoughContext(Boolean(sess.has_enough_context));
@@ -307,6 +318,8 @@ function Workspace({ user, onSignedOut }) {
 
   function handleIntakeUpdate(chatRes) {
     setAnswers(chatRes.answers);
+    setAnswerSources(chatRes.answer_sources || {});
+    setInferredAnswers(chatRes.inferred_answers || []);
     setHasEnoughContext(Boolean(chatRes.has_enough_context));
     setMissingContextHints(chatRes.missing_context_hints || []);
     if (chatRes.route_taken === 'path_a_direct_metrics' || chatRes.ready_for_forecast) {
@@ -371,6 +384,8 @@ function Workspace({ user, onSignedOut }) {
           <Screen1BusinessIdea
             simData={simData}
             answers={answers}
+            answerSources={answerSources}
+            inferredAnswers={inferredAnswers}
             messages={messages}
             setMessages={setMessages}
             progress={progress}

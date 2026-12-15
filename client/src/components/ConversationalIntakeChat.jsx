@@ -22,6 +22,8 @@ const STARTERS = [
 export default function ConversationalIntakeChat({
   twin,
   answers,
+  answerSources,
+  inferredAnswers,
   messages,
   setMessages,
   progress,
@@ -58,7 +60,7 @@ export default function ConversationalIntakeChat({
     }
   }, [messages, loading]);
 
-  async function sendTurn({ messageText = '', questionId = null, optionIds = [] }) {
+  async function sendTurn({ messageText = '', questionId = null, optionIds = [], revisitQuestionId = null }) {
     setLoading(true);
     try {
       const nextMessages = [...messages];
@@ -78,6 +80,8 @@ export default function ConversationalIntakeChat({
         selected_question_id: questionId,
         selected_option_ids: optionIds,
         answers,
+        answer_sources: answerSources || {},
+        revisit_question_id: revisitQuestionId,
         current_twin: twin,
         already_unlocked: isForecastUnlocked,
       });
@@ -278,6 +282,37 @@ export default function ConversationalIntakeChat({
                             Use this figure
                           </button>
                         </form>
+                      )}
+
+                      {/* What the app worked out by itself. Shown because an inferred
+                          answer used to be invisible and permanent: seven questions could
+                          be answered from one sentence and a wrong guess could not be
+                          corrected, because an answered question is never asked again. */}
+                      {inferredAnswers && inferredAnswers.length > 0 && (
+                        <div className="inferred-panel">
+                          <p className="inferred-panel-title">
+                            From what you've told me, I've taken these as read. Tap any one to
+                            change it.
+                          </p>
+                          <ul className="inferred-list">
+                            {inferredAnswers.map((item) => (
+                              <li key={item.question_id}>
+                                <button
+                                  type="button"
+                                  className="inferred-item"
+                                  disabled={loading}
+                                  title={item.prompt}
+                                  onClick={() =>
+                                    sendTurn({ revisitQuestionId: item.question_id })
+                                  }
+                                >
+                                  <span className="inferred-item-value">{item.label}</span>
+                                  <span className="inferred-item-prompt">{item.prompt}</span>
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
                       )}
 
                       <div className="chip-grid" style={{ marginTop: 0 }}>

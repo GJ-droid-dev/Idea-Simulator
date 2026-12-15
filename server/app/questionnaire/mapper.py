@@ -53,7 +53,17 @@ def parse_free_text_metrics(text: str) -> Dict[str, Any]:
         extracted["category"] = "Food"
     elif any(k in t for k in ["gadget", "electronic", "tech", "earbud", "watch"]):
         extracted["category"] = "Electronics"
-    elif any(k in t for k in ["furniture", "ergonomic", "decor", "home"]):
+    elif any(
+        k in t
+        for k in [
+            "furniture", "ergonomic", "decor", "home",
+            # Kept in step with BenchmarkService._normalize_category. These were
+            # missing from both, so kitchen goods fell through to whatever had been
+            # guessed earlier.
+            "kitchen", "storage", "container", "organiser", "organizer",
+            "utensil", "cookware", "crockery", "tableware", "cleaning",
+        ]
+    ):
         extracted["category"] = "Home"
 
     # Stage / Mode hints
