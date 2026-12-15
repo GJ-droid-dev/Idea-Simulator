@@ -9,6 +9,7 @@ from typing import Dict, List, Optional
 from app.config import data_file
 from app.models.schemas import InteractivePromptCard
 from app.questionnaire.catalog import CORE_SEQUENCE, QUESTION_CATALOG
+from app.storage import quarantine_corrupt_file
 
 DATA_FILE = data_file("questions.json")
 
@@ -61,25 +62,58 @@ class QuestionStore:
         self.load()
 
     def load(self) -> None:
-        if self.path.exists():
+        """Loads the stored questions, salvaging what it can.
+
+        This used to swallow any error and call reset_to_defaults(), which rebuilds from
+        the catalog and saves at once - so a single malformed question silently threw
+        away every wording change an admin had made, with no warning and no copy.
+        """
+        if not self.path.exists():
+            self.reset_to_defaults()
+            return
+
+        try:
+            raw = json.loads(self.path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            quarantine_corrupt_file(self.path, f"invalid JSON: {exc}")
+            self.reset_to_defaults()
+            return
+
+        # The file was a bare list before deletions were remembered. Both shapes load,
+        # so an existing deployment needs no migration step.
+        if isinstance(raw, dict):
+            items = raw.get("questions", [])
+            self._removed = set(raw.get("removed", []))
+        elif isinstance(raw, list):
+            items = raw
+            self._removed = set()
+        else:
+            quarantine_corrupt_file(self.path, f"expected a list or object, found {type(raw).__name__}")
+            self.reset_to_defaults()
+            return
+
+        kept: Dict[str, InteractivePromptCard] = {}
+        unreadable = 0
+        for item in items:
             try:
-                raw = json.loads(self.path.read_text(encoding="utf-8"))
-                # The file was a bare list before deletions were remembered. Both shapes
-                # load, so an existing deployment needs no migration step.
-                if isinstance(raw, dict):
-                    items = raw.get("questions", [])
-                    self._removed = set(raw.get("removed", []))
-                else:
-                    items = raw
-                    self._removed = set()
-                self._questions = {
-                    item["question_id"]: InteractivePromptCard(**item) for item in items
-                }
-                self._reconcile_with_catalog()
-                return
+                card = InteractivePromptCard(**item)
             except Exception:
-                pass
-        self.reset_to_defaults()
+                # An edited question that no longer matches the schema. The catalog
+                # version is restored by the reconcile below, so the question survives
+                # even though the admin's wording of it could not be read.
+                unreadable += 1
+                continue
+            kept[card.question_id] = card
+
+        if unreadable:
+            quarantine_corrupt_file(
+                self.path, f"{unreadable} of {len(items)} questions could not be read"
+            )
+
+        self._questions = kept
+        self._reconcile_with_catalog()
+        if unreadable and not self._questions:
+            self.reset_to_defaults()
 
     def _reconcile_with_catalog(self) -> None:
         """Adds questions the catalog has gained since this file was written.
