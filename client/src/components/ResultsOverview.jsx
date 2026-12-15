@@ -11,28 +11,192 @@ function runwayWords(months) {
 }
 
 export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
-  const { twin, baseline, breakeven_path: path } = simData;
+  const { twin, baseline, market_average, stressed, breakeven_path: path } = simData;
   const curr = twin.currency;
   const cash = twin.starting_cash;
   const money = (v) => fmtMoney(v, curr);
 
-  // Profitable stores get a short, honest version of this screen rather than a
-  // crisis layout with the numbers flipped.
+  const orders = baseline.orders_shipped || 1;
+  const perOrder = Math.abs(baseline.profit_per_order);
+  const price = baseline.gross_sales / orders;
+
+  // One order, broken into what it costs. A profitable store needs this at least as
+  // much as a failing one: it is the whole answer to "where is my money going", and
+  // the profitable screen used to show nothing at all.
+  const perOrderCosts = [
+    { label: 'Product', v: baseline.product_costs / orders, c: 'var(--c6)' },
+    { label: 'Ads', v: baseline.ad_spend / orders, c: 'var(--c5)' },
+    { label: 'Returns', v: (baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total) / orders, c: 'var(--c4)' },
+    { label: 'Shipping', v: baseline.forward_shipping_total / orders, c: 'var(--c3)' },
+    { label: 'Bills', v: baseline.monthly_bills / orders, c: 'var(--c2)' },
+    { label: 'Card fees', v: baseline.card_and_platform_fees / orders, c: 'var(--c1)' },
+  ].filter((d) => d.v > 0);
+  const totalCost = perOrderCosts.reduce((a, d) => a + d.v, 0);
+  const BAR_X = 150, BAR_W = 520;
+  const scale = BAR_W / Math.max(price, totalCost);
+
+  // A store that makes money gets the same depth as one that does not. It used to get
+  // a headline, one sentence and two buttons - no breakdown, no cushion, no comparison
+  // - which is the least useful moment to go quiet.
   if (!path || path.is_profitable) {
+    const profit = baseline.net_monthly_profit;
+    const margin = baseline.gross_sales > 0 ? profit / baseline.gross_sales : 0;
+    const breakeven = baseline.breakeven_orders;
+    // How far orders can fall before the month stops paying for itself. This is the
+    // number a profitable founder actually wants: not "are you up", but "by how much".
+    const cushionPct =
+      breakeven != null && breakeven > 0 && orders > breakeven
+        ? Math.round(((orders - breakeven) / orders) * 100)
+        : null;
+    const vsMarket = profit - (market_average?.net_monthly_profit ?? 0);
+    const stressProfit = stressed?.net_monthly_profit;
+
     return (
-      <div>
+      <div className="ro">
+        {/* ---------- the answer ---------- */}
         <section className="ro-hero">
           <div className="ro-aura" />
           <div className="ro-badge">
             <span className="ro-badge-ico">&#10022;</span>
-            <span>{String(twin.category || 'STORE').toUpperCase()} &middot; {baseline.orders_shipped} ORDERS</span>
+            <span>{String(twin.category || 'STORE').toUpperCase()} &middot; {orders} ORDERS A MONTH</span>
           </div>
-          <h1 className="ro-h1">You are making money each month.</h1>
+          <h1 className="ro-h1">You keep {money(profit)} a month.</h1>
           <p className="ro-lede">
-            Your store clears <b>{money(baseline.net_monthly_profit)}</b> a month, or{' '}
-            <b>{money(baseline.profit_per_order)}</b> on every order.
+            Every order you ship leaves <b>{money(baseline.profit_per_order)}</b> behind after
+            everything it costs you &mdash; <b>{Math.round(margin * 100)}% of what you charge</b>.
+            So here, selling more earns more.
           </p>
+
+          <div className="ro-tiles">
+            <div className="ro-tile">
+              <p className="ro-k">KEPT EACH MONTH</p>
+              <p className="ro-v pos">{money(profit)}</p>
+              <p className="ro-n">{money(baseline.profit_per_order)} an order</p>
+            </div>
+            <div className="ro-tile">
+              <p className="ro-k">OF WHAT YOU CHARGE</p>
+              <p className="ro-v pos">{Math.round(margin * 100)}%</p>
+              <p className="ro-n">is still yours at the end</p>
+            </div>
+            <div className="ro-tile">
+              <p className="ro-k">ORDERS A MONTH</p>
+              <p className="ro-v">{orders}</p>
+              <p className="ro-n">{money(price)} each</p>
+            </div>
+            <div className="ro-tile">
+              <p className="ro-k">ROOM TO FALL</p>
+              <p className="ro-v pos">{cushionPct != null ? `${cushionPct}%` : '\u2014'}</p>
+              <p className="ro-n">
+                {cushionPct != null ? `before you stop breaking even` : 'breakeven not reached'}
+              </p>
+            </div>
+          </div>
         </section>
+
+        {/* ---------- where each rupee of the price goes ---------- */}
+        <div className="ro-card">
+          <h2 className="ro-h2">Where the money goes on one order</h2>
+          <p className="ro-hint">
+            One order, at your own numbers. The price bar is longer than the costs bar, and
+            the difference is what you keep.
+          </p>
+          <svg viewBox="0 0 800 150" role="img"
+               aria-label={`One order sells for ${money(price)} and costs ${money(totalCost)}, leaving ${money(price - totalCost)}.`}>
+            <text className="ro-bl" x={BAR_X - 14} y={38} textAnchor="end">You charge</text>
+            <rect x={BAR_X} y={20} width={price * scale} height={30} rx="5" fill="var(--c3)" />
+            <text className="ro-bv" x={BAR_X + price * scale + 12} y={40}>{money(price)}</text>
+
+            <text className="ro-bl" x={BAR_X - 14} y={90} textAnchor="end">It costs you</text>
+            {perOrderCosts.map((d, i) => {
+              const x = BAR_X + perOrderCosts.slice(0, i).reduce((a, q) => a + q.v, 0) * scale;
+              const w = d.v * scale;
+              return (
+                <g key={d.label}>
+                  <rect x={x} y={72} width={Math.max(0, w - 2)} height={30} rx="3" fill={d.c} />
+                  {w > 56 && (
+                    <text className="ro-seg" x={x + w / 2 - 1} y={91} textAnchor="middle">{d.label}</text>
+                  )}
+                </g>
+              );
+            })}
+            <text className="ro-bv" x={BAR_X + totalCost * scale + 12} y={92}>{money(totalCost)}</text>
+
+            <line x1={BAR_X + totalCost * scale} y1={16} x2={BAR_X + totalCost * scale} y2={118}
+                  stroke="var(--emerald)" strokeWidth="2" strokeDasharray="5 4" />
+            <text className="ro-keep" x={BAR_X + ((price + totalCost) / 2) * scale} y={136}
+                  textAnchor="middle">
+              {money(price - totalCost)} kept on every order
+            </text>
+          </svg>
+          <p className="ro-note">
+            <b>Your biggest cost is {perOrderCosts.slice().sort((a, b) => b.v - a.v)[0].label.toLowerCase()}</b>,
+            at {money(perOrderCosts.slice().sort((a, b) => b.v - a.v)[0].v)} an order. That is where
+            a change is worth the most, in either direction.
+          </p>
+        </div>
+
+        {/* ---------- how safe is it ---------- */}
+        <div className="ro-card">
+          <h2 className="ro-h2">How much has to go wrong before this stops working</h2>
+          <p className="ro-hint">
+            Being up this month is not the same as being safe. Here is what the margin
+            survives.
+          </p>
+          <table className="ro-table">
+            <tbody>
+              <tr>
+                <td>
+                  Orders fall to break-even
+                  <small>
+                    {breakeven != null ? `${breakeven} orders a month, against ${orders} today` : 'not reached at these numbers'}
+                  </small>
+                </td>
+                <td className={cushionPct != null && cushionPct >= 25 ? 'ok' : 'bad'}>
+                  {cushionPct != null ? `${cushionPct}% of your orders can go` : '\u2014'}
+                </td>
+              </tr>
+              {stressProfit != null && (
+                <tr>
+                  <td>
+                    A bad month &mdash; {stressed.subtitle || 'costs up, conversion down'}
+                    <small>the same store under pressure</small>
+                  </td>
+                  <td className={stressProfit > 0 ? 'ok' : 'bad'}>
+                    {stressProfit > 0 ? `still keeps ${money(stressProfit)}` : `loses ${money(Math.abs(stressProfit))}`}
+                  </td>
+                </tr>
+              )}
+              <tr>
+                <td>
+                  A typical {twin.category} seller, same size
+                  <small>the category average, on the same traffic</small>
+                </td>
+                <td className={vsMarket > 0 ? 'ok' : 'bad'}>
+                  {vsMarket > 0 ? `you keep ${money(vsMarket)} more` : `you keep ${money(Math.abs(vsMarket))} less`}
+                </td>
+              </tr>
+              {baseline.bottleneck_hit && (
+                <tr className="ro-win">
+                  <td>
+                    <b>You cannot pack what you are selling</b>
+                    <small>
+                      {baseline.unfulfilled_orders} orders a month go unshipped at{' '}
+                      {twin.daily_packing_limit?.nominal ?? '?'} a day
+                    </small>
+                  </td>
+                  <td className="bad">growth is capped here, not by demand</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+          {baseline.startup_payback_months != null && baseline.startup_payback_months > 0 && (
+            <p className="ro-note">
+              At this rate your setup costs are paid back in{' '}
+              <b>{Math.round(baseline.startup_payback_months)} months</b>.
+            </p>
+          )}
+        </div>
+
         <div className="ro-actions">
           <button type="button" className="btn-secondary" onClick={onBackToIdea}>Change my answers</button>
           <button type="button" className="btn-primary" onClick={onSeeLeaks}>
@@ -44,8 +208,6 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
   }
 
   const gap = path.monthly_gap;
-  const perOrder = Math.abs(baseline.profit_per_order);
-  const orders = baseline.orders_shipped || 1;
 
   // Three futures, each as months of cash left. Runway is cash over the monthly
   // loss, so a smaller loss is a longer line.
@@ -67,20 +229,6 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
   const X0 = 64, X1 = 756, Y0 = 20, Y1 = 250;
   const xAt = (m) => X0 + (Math.min(m, HORIZON) / HORIZON) * (X1 - X0);
   const yAt = (c) => Y1 - (Math.max(0, c) / cash) * (Y1 - Y0);
-
-  const perOrderCosts = [
-    { label: 'Product', v: baseline.product_costs / orders, c: 'var(--c6)' },
-    { label: 'Ads', v: baseline.ad_spend / orders, c: 'var(--c5)' },
-    { label: 'Returns', v: (baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total) / orders, c: 'var(--c4)' },
-    { label: 'Shipping', v: baseline.forward_shipping_total / orders, c: 'var(--c3)' },
-    { label: 'Bills', v: baseline.monthly_bills / orders, c: 'var(--c2)' },
-    { label: 'Card fees', v: baseline.card_and_platform_fees / orders, c: 'var(--c1)' },
-  ].filter((d) => d.v > 0);
-
-  const price = baseline.gross_sales / orders;
-  const totalCost = perOrderCosts.reduce((a, d) => a + d.v, 0);
-  const BAR_X = 150, BAR_W = 520;
-  const scale = BAR_W / Math.max(price, totalCost);
 
   return (
     <div className="ro">

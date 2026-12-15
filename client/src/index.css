@@ -2094,3 +2094,8 @@ input[type='range'] {
 /* The guessed-profile marker sits inline with its label, so it must not inherit
    the label's letter-spacing or sit on the same weight. */
 .bis-k .bis-chip { margin-left: 7px; vertical-align: 1px; letter-spacing: 0; }
+
+/* The profitable side of the forecast. A store that makes money gets the same
+   depth as one that does not; these are the positive counterparts. */
+.ro-v.pos { color: var(--emerald); }
+.ro-keep { fill: var(--emerald); font-size: 13px; font-weight: 700; }
