@@ -67,7 +67,11 @@ def parse_free_text_metrics(text: str) -> Dict[str, Any]:
         extracted["category"] = "Home"
 
     # Stage / Mode hints
-    live_signals = ["we do ", "currently doing", "last 30 days", "shopify store", "our store", "already selling", "monthly sales", "orders/day", "orders a day", "existing business", "running a ", "i run a ", "my store", "grow my profits"]
+    # "already sell" rather than "already selling": the plainest way a founder says this
+    # is "I already sell X", which the longer phrase missed, so the app asked them what
+    # stage they were at immediately after being told. The shorter form still covers
+    # "already selling" and "already sells". "i sell " catches the barest version.
+    live_signals = ["we do ", "currently doing", "last 30 days", "shopify store", "our store", "already sell", "i sell ", "we sell ", "monthly sales", "orders/day", "orders a day", "existing business", "running a ", "i run a ", "my store", "grow my profits"]
     idea_signals = ["want to launch", "planning to launch", "thinking of starting", "new idea", "just an idea", "planning a ", "going to start", "want to start", "launching "]
     if any(k in t for k in live_signals):
         extracted["mode_hint"] = BusinessMode.RUNNING_BUSINESS

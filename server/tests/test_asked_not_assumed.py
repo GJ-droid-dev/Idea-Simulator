@@ -547,9 +547,33 @@ def test_the_rewrite_does_not_quarantine_the_file(tmp_path):
     assert not list(path.parent.glob("*.corrupt-*")), "the fixture no longer parses"
 
 
-def test_no_question_in_the_catalog_names_a_storefront():
+@pytest.mark.parametrize("name", ["shopify", "tiktok"])
+def test_no_question_offers_a_platform_this_market_cannot_use(name):
+    """Naming one storefront reads as a recommendation; TikTok has been banned in
+    India since 2020, so offering it to these sellers offers them nothing.
+    """
     from app.questionnaire.catalog import QUESTION_CATALOG
 
     for card in QUESTION_CATALOG.values():
         haystack = " ".join([card.prompt or ""] + [o.label for o in (card.options or [])])
-        assert "shopify" not in haystack.lower(), card.question_id
+        assert name not in haystack.lower(), card.question_id
+
+
+def test_a_retired_social_label_is_rewritten_too(tmp_path):
+    import json
+    from app.questionnaire.catalog import QUESTION_CATALOG
+    from app.questionnaire.store import QuestionStore
+
+    card = QUESTION_CATALOG["s1_channel"].model_copy(deep=True)
+    for option in card.options:
+        if option.id == "social_media":
+            option.label = "Instagram / WhatsApp / TikTok Shop"
+    path = tmp_path / "questions.json"
+    path.write_text(json.dumps({"questions": [card.model_dump()], "removed": []}), encoding="utf-8")
+
+    store = QuestionStore(path)
+    store.load()
+    labels = [o.label for o in store.get("s1_channel").options]
+    assert "Instagram / WhatsApp" in labels
+    assert not any("TikTok" in lbl for lbl in labels)
+    assert not list(path.parent.glob("*.corrupt-*")), "the fixture no longer parses"

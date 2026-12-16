@@ -13,11 +13,24 @@ import {
 } from 'lucide-react';
 import { postChatIntake } from '../api';
 
-const STARTERS = [
-  'I want to start a natural skincare brand in India',
-  "I'm launching an organic activewear brand on TikTok with $85 leggings",
-  'I run a home decor online store and want to grow my profits',
-];
+/* The examples are the first thing a founder reads, and whichever they tap decides how
+   much the app knows before it asks anything. The old three gave it very little - one
+   named no channel and no price, another was priced in dollars while the toggle said
+   INR - so the model started from category averages and asked for everything else.
+   These follow the currency and each one carries a stage, a category, a channel and a
+   price, which is what the forecast is built from. */
+const STARTERS_BY_CURRENCY = {
+  INR: [
+    'I want to start a skincare brand in India, selling on Instagram, my price is 750 rupees',
+    'I run a home decor store on Amazon India, my price is 1200 rupees',
+    'I am launching an activewear brand on my own website, my price is 1800 rupees',
+  ],
+  USD: [
+    'I want to start a skincare brand in India on Instagram, my price is $12',
+    'I run a home decor store on Amazon, my price is $40',
+    'I am launching an activewear brand on my own website, my price is $85',
+  ],
+};
 
 export default function ConversationalIntakeChat({
   twin,
@@ -49,6 +62,7 @@ export default function ConversationalIntakeChat({
   const [numericDraft, setNumericDraft] = useState('');
   const currencySymbol = twin?.currency === 'USD' ? '$' : '\u20b9';
   const freshGuesses = (inferredAnswers || []).filter((a) => a.new_this_turn);
+  const starters = STARTERS_BY_CURRENCY[twin?.currency === 'USD' ? 'USD' : 'INR'];
   // The server knows how many questions apply to this founder (it varies with
   // currency) and how many stages exist, so neither is hardcoded here.
   const [questionTotal, setQuestionTotal] = useState(0);
@@ -217,7 +231,7 @@ export default function ConversationalIntakeChat({
               {/* Starter prompts inside first bot welcome */}
               {idx === 0 && messages.length === 1 && (
                 <div className="chip-grid" style={{ marginTop: 14 }}>
-                  {STARTERS.map((s) => (
+                  {starters.map((s) => (
                     <button
                       key={s}
                       type="button"

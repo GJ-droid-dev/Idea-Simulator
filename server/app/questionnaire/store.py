@@ -146,6 +146,9 @@ class QuestionStore:
         # Shopify is one storefront among several and naming it in a question about
         # channel reads as a recommendation. The option is about selling direct.
         "Own website (Shopify / D2C)": "Own website (D2C)",
+        # TikTok has been banned in India since 2020, so offering it as a channel to
+        # the sellers this is built for is offering them nothing.
+        "Instagram / WhatsApp / TikTok Shop": "Instagram / WhatsApp",
     }
 
     def _apply_wording_fixes(self) -> None:

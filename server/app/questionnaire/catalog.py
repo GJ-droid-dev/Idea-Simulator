@@ -82,7 +82,7 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
         options=[
             OptionItem(id="own_website", label="Own website (D2C)"),
             OptionItem(id="existing_platforms", label="Existing platforms (Amazon, Flipkart, etc.)"),
-            OptionItem(id="social_media", label="Instagram / WhatsApp / TikTok Shop"),
+            OptionItem(id="social_media", label="Instagram / WhatsApp"),
             OptionItem(id="omnichannel", label="Multiple channels / Omnichannel"),
             OptionItem(id="not_sure", label="Not decided yet", is_not_sure=True),
         ],
