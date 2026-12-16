@@ -4,13 +4,15 @@ import { Lock, LogOut, KeyRound, ChevronDown, Shield } from 'lucide-react';
 // Two gates, not one. Our Understanding opens as soon as the questions are done;
 // the four result tabs wait until the founder has confirmed the numbers there. A
 // forecast should never be the first thing a founder sees of its own inputs.
+// Summary sits at the end: it is what the three analysis pages add up to, so it
+// reads as a conclusion rather than a preview of pages the founder has not seen.
 const TABS = [
   { id: 'idea', label: 'Business Idea' },
   { id: 'understand', label: 'Our Understanding', needs: 'context' },
-  { id: 'summary', label: 'Summary', needs: 'confirmed' },
   { id: 'forecast', label: 'Profit Forecast', needs: 'confirmed' },
   { id: 'leaks', label: 'Cash Leaks', needs: 'confirmed' },
   { id: 'fix', label: 'What to Fix', needs: 'confirmed' },
+  { id: 'summary', label: 'Summary', needs: 'confirmed' },
 ];
 
 /**

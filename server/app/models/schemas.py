@@ -305,6 +305,10 @@ class InferredAnswer(BaseModel):
     question_id: str
     prompt: str
     label: str  # the chosen option's wording, or the figure, as a founder would read it
+    # Worked out on this turn rather than an earlier one. The chat shows only these, so a
+    # founder sees each guess once, as it is made, instead of the whole list repeated
+    # above every question they are asked.
+    new_this_turn: bool = False
 
 
 class ChatMessageInput(BaseModel):

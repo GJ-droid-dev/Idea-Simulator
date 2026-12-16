@@ -504,7 +504,7 @@ def build_experiments(
                 title="Add a Sizing & Fit Quiz",
                 badge="QUICK WIN · RECOMMENDED TEST",
                 assumption_tested=f"Can a pre-purchase sizing quiz drop returns from {top_lever.current_value_display} to {top_lever.improved_value_display}?",
-                method="Embed a 3-question sizing recommendation widget on your Shopify product pages for the next 200 orders.",
+                method="Embed a 3-question sizing recommendation widget on your product pages for the next 200 orders.",
                 test_cost=99.0 if curr == CurrencyCode.USD else 2999.0,
                 expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
                 pass_fail_threshold=f"Return rate ≤ {top_lever.improved_value_display} across 200 units",
@@ -783,7 +783,23 @@ def run_full_simulation(twin: BusinessDigitalTwin) -> SimulationResponse:
     second = levers[1] if len(levers) > 1 else levers[0]
     mult = round(top.extra_monthly_cash / second.extra_monthly_cash, 2) if second.extra_monthly_cash > 0 else 1.5
     curr = twin.currency
-    headline = f"{top.label} saves +{_fmt_money(top.extra_monthly_cash, curr)}/mo — {mult}x more effective than {second.label.lower()}."
+    # The takeaway is the loudest line on What to Fix. Comparing two levers against each
+    # other is only the right headline when the levers can get there. A store losing
+    # 1,95,016 a month was told its best fix was "4.16x more effective" than the next -
+    # true, and beside the point, when both together move 17,091. If the levers do not
+    # close the gap, say so first; the ranking still follows underneath.
+    every_lever = sum(lv.extra_monthly_cash for lv in levers)
+    if baseline.net_monthly_profit < 0 and every_lever < abs(baseline.net_monthly_profit):
+        still_short = abs(baseline.net_monthly_profit) - every_lever
+        headline = (
+            f"Every fix here together is worth +{_fmt_money(every_lever, curr)}/mo, "
+            f"and you lose {_fmt_money(abs(baseline.net_monthly_profit), curr)}/mo — "
+            f"still {_fmt_money(still_short, curr)} short. "
+            f"{top.label} is the biggest of them, but the price, the product cost or "
+            f"the channel is what has to change."
+        )
+    else:
+        headline = f"{top.label} saves +{_fmt_money(top.extra_monthly_cash, curr)}/mo — {mult}x more effective than {second.label.lower()}."
     plain_summary = build_plain_summary(twin, baseline, market_average, levers, primary_exp)
 
     return SimulationResponse(

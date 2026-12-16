@@ -67,7 +67,11 @@ def parse_free_text_metrics(text: str) -> Dict[str, Any]:
         extracted["category"] = "Home"
 
     # Stage / Mode hints
-    live_signals = ["we do ", "currently doing", "last 30 days", "shopify store", "our store", "already selling", "monthly sales", "orders/day", "orders a day", "existing business", "running a ", "i run a ", "my store", "grow my profits"]
+    # "already sell" rather than "already selling": the plainest way a founder says this
+    # is "I already sell X", which the longer phrase missed, so the app asked them what
+    # stage they were at immediately after being told. The shorter form still covers
+    # "already selling" and "already sells". "i sell " catches the barest version.
+    live_signals = ["we do ", "currently doing", "last 30 days", "shopify store", "our store", "already sell", "i sell ", "we sell ", "monthly sales", "orders/day", "orders a day", "existing business", "running a ", "i run a ", "my store", "grow my profits"]
     idea_signals = ["want to launch", "planning to launch", "thinking of starting", "new idea", "just an idea", "planning a ", "going to start", "want to start", "launching "]
     if any(k in t for k in live_signals):
         extracted["mode_hint"] = BusinessMode.RUNNING_BUSINESS
@@ -453,10 +457,38 @@ def build_twin_from_state(
     if channel == "existing_platforms":
         risk_flags.append("MARKETPLACE_TAKE_RATE")
 
-    startup_costs = (
-        StartupCosts(initial_inventory=65000, store_and_tech_setup=15000, creative_and_samples=18000, launch_marketing_test=22000)
-        if currency == CurrencyCode.INR
-        else StartupCosts(initial_inventory=1500, store_and_tech_setup=350, creative_and_samples=400, launch_marketing_test=500)
+    # Setup cost, worked out rather than asked for.
+    #
+    # This was a flat 1,20,000 for every Indian business on the site - the same figure
+    # whether they sold 600-rupee containers on Amazon or 6,000-rupee furniture on their
+    # own Shopify. It is also a question a founder answers badly: "how much went on
+    # one-off setup" invites a round number, and the app already knows what they sell,
+    # how they sell it, what it costs them and what they pay for a customer.
+    #
+    # So each line is derived from what we have, and stays editable:
+    #
+    #   stock      one month of product at the order volume being modelled, which is
+    #              what a seller has to have on the shelf to serve that month
+    #   platform   what the channel actually charges to open: a marketplace listing is
+    #              near-free, a hosted store is a subscription and a theme
+    #   creative   photography plus a few sample units, so it rises with the product
+    #   test spend a cohort of 30 customers at this market's own CAC
+    monthly_orders = max(1.0, visitors.nominal * cvr.nominal)
+    unit_cost = aov.nominal * cogs.nominal
+
+    platform_setup = {
+        "existing_platforms": 0.08,  # listing and cataloguing, little else
+        "own_website": 0.35,         # a subscription, a theme, a payment gateway
+        "omnichannel": 0.30,
+        "social_media": 0.05,
+    }.get(channel, 0.20)
+    month_of_bills = bills.nominal
+
+    startup_costs = StartupCosts(
+        initial_inventory=round(monthly_orders * unit_cost, 2),
+        store_and_tech_setup=round(month_of_bills * platform_setup, 2),
+        creative_and_samples=round(unit_cost * 6 + month_of_bills * 0.15, 2),
+        launch_marketing_test=round(cac.nominal * 30, 2),
     )
     # A stated launch budget replaces the category estimate outright. It is spread across
     # the same four lines in the proportions above, so the breakdown the founder is shown

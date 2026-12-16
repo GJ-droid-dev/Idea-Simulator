@@ -217,7 +217,11 @@ def test_unit_contribution_follows_the_same_paid_mix():
 )
 def test_the_new_questions_exist_and_are_reachable(qid):
     assert qid in QUESTION_CATALOG
-    if qid != "s5_exact_aov":
+    # s5_exact_aov is a follow-up rather than a step of its own. s6_launch_spend is no
+    # longer asked at all: setup cost is derived from what they sell, how they sell it
+    # and what a customer costs. The card survives so an admin can put the question back
+    # and so a stated figure still overrides the estimate.
+    if qid not in ("s5_exact_aov", "s6_launch_spend"):
         assert qid in CORE_SEQUENCE
 
 
@@ -404,3 +408,172 @@ def test_an_exact_figure_still_beats_the_band():
         extracted_text={},
     )
     assert twin.average_order_value.nominal == 600.0
+
+
+# --- setup cost is worked out, not asked ------------------------------------
+
+
+def test_setup_cost_follows_the_business_rather_than_a_flat_figure():
+    """It was 1,20,000 for every Indian business, whatever they sold or how.
+
+    The same number covered a 600-rupee container seller on Amazon and a furniture
+    brand on its own Shopify. It is also a question founders answer badly - "how
+    much went on one-off setup" invites a round number - while the app already
+    knows what they sell, how they sell it, what it costs them and what they pay
+    for a customer.
+    """
+    amazon, _ = build_twin_from_state(
+        answers={"s1_geography": "pan_india", "s1_category": ["Home"],
+                 "s1_channel": "existing_platforms", "s5_exact_aov": 600.0},
+        extracted_text={},
+    )
+    shopify, _ = build_twin_from_state(
+        answers={"s1_geography": "pan_india", "s1_category": ["Electronics"],
+                 "s1_channel": "own_website"},
+        extracted_text={},
+    )
+    assert amazon.startup_costs.total != shopify.startup_costs.total
+    assert shopify.startup_costs.total > amazon.startup_costs.total
+
+
+def test_opening_a_marketplace_listing_costs_less_than_a_hosted_store():
+    base = {"s1_geography": "pan_india", "s1_category": ["Home"]}
+    market, _ = build_twin_from_state(answers={**base, "s1_channel": "existing_platforms"}, extracted_text={})
+    own, _ = build_twin_from_state(answers={**base, "s1_channel": "own_website"}, extracted_text={})
+    assert market.startup_costs.store_and_tech_setup < own.startup_costs.store_and_tech_setup
+
+
+def test_stock_tracks_what_the_product_costs():
+    cheap, _ = build_twin_from_state(
+        answers={"s1_category": ["Home"], "s5_exact_aov": 300.0}, extracted_text={})
+    dear, _ = build_twin_from_state(
+        answers={"s1_category": ["Home"], "s5_exact_aov": 3000.0}, extracted_text={})
+    assert dear.startup_costs.initial_inventory > cheap.startup_costs.initial_inventory
+
+
+def test_a_derived_setup_cost_is_still_marked_as_not_theirs():
+    twin, _ = build_twin_from_state(answers={"s1_category": ["Home"]}, extracted_text={})
+    assert "startup_costs" in twin.assumed_fields
+
+
+def test_a_stated_figure_still_overrides_the_estimate():
+    twin, _ = build_twin_from_state(
+        answers={"s1_category": ["Home"], "s6_launch_spend": 40000.0}, extracted_text={})
+    assert round(twin.startup_costs.total) == 40000
+    assert "startup_costs" not in twin.assumed_fields
+
+
+# --- What to Fix does not oversell levers that cannot close the gap ----------
+
+
+def _sim(**answers):
+    from app.engine.calculator import run_full_simulation
+    twin, _ = build_twin_from_state(
+        answers={"s1_geography": "pan_india", **answers}, extracted_text={})
+    return run_full_simulation(twin)
+
+
+def test_a_losing_store_is_told_the_fixes_fall_short_before_it_is_told_which_is_best():
+    """Four levers worth 17,091 between them were headed "Biggest Profit Boosters"
+    over a 1,95,016 monthly loss, and the takeaway said the top one was "4.16x more
+    effective" than the next. Both true, both beside the point.
+    """
+    res = _sim(s1_category=["Home"], s1_channel="existing_platforms",
+               s5_exact_aov=600.0, s1_stage="already_selling", s2_evidence="actual_sales")
+    assert res.baseline.net_monthly_profit < 0
+    every_lever = sum(lv.extra_monthly_cash for lv in res.sensitivity_levers)
+    if every_lever < abs(res.baseline.net_monthly_profit):
+        assert "short" in res.headline_takeaway
+        assert "more effective than" not in res.headline_takeaway
+
+
+def test_a_profitable_store_still_gets_the_ranking():
+    res = _sim(s1_category=["Home"], s1_channel="own_website", s3_frequency="monthly",
+               s1_stage="already_selling", s2_evidence="actual_sales")
+    assert res.baseline.net_monthly_profit > 0
+    assert "more effective than" in res.headline_takeaway
+
+
+# --- retired wording reaches environments that already have a questions.json ---
+
+
+def _store_with_channel_label(tmp_path, label):
+    """A questions.json holding the real s1_channel card, with one option relabelled.
+
+    Built from the catalog so it parses: a hand-written stub is rejected, quarantined
+    and replaced from the catalog, which would make these tests pass without the
+    migration ever running.
+    """
+    import json
+    from app.questionnaire.catalog import QUESTION_CATALOG
+    from app.questionnaire.store import QuestionStore
+
+    card = QUESTION_CATALOG["s1_channel"].model_copy(deep=True)
+    for option in card.options:
+        if option.id == "own_website":
+            option.label = label
+    path = tmp_path / "questions.json"
+    path.write_text(
+        json.dumps({"questions": [card.model_dump()], "removed": []}), encoding="utf-8"
+    )
+    store = QuestionStore(path)
+    store.load()
+    return store, path
+
+
+def test_a_retired_option_label_is_rewritten_on_load(tmp_path):
+    """Reconcile only ever added questions, so a label written before a copy change
+    stayed on screen for good - and the live file sits on a mounted volume the
+    repo's copy never reaches. Naming one storefront in a question about channel
+    read as a recommendation, so it had to be able to change after shipping.
+    """
+    store, path = _store_with_channel_label(tmp_path, "Own website (Shopify / D2C)")
+    labels = [o.label for o in store.get("s1_channel").options]
+    assert "Own website (D2C)" in labels
+    assert not any("Shopify" in lbl for lbl in labels)
+    # written back, so the next boot has nothing left to do
+    assert "Shopify" not in path.read_text(encoding="utf-8")
+
+
+def test_an_admins_own_wording_is_left_alone(tmp_path):
+    store, _ = _store_with_channel_label(tmp_path, "My own site, built however")
+    labels = [o.label for o in store.get("s1_channel").options]
+    assert "My own site, built however" in labels
+
+
+def test_the_rewrite_does_not_quarantine_the_file(tmp_path):
+    """If the fixture stopped parsing these tests would pass on a reset instead."""
+    _, path = _store_with_channel_label(tmp_path, "Own website (Shopify / D2C)")
+    assert not list(path.parent.glob("*.corrupt-*")), "the fixture no longer parses"
+
+
+@pytest.mark.parametrize("name", ["shopify", "tiktok"])
+def test_no_question_offers_a_platform_this_market_cannot_use(name):
+    """Naming one storefront reads as a recommendation; TikTok has been banned in
+    India since 2020, so offering it to these sellers offers them nothing.
+    """
+    from app.questionnaire.catalog import QUESTION_CATALOG
+
+    for card in QUESTION_CATALOG.values():
+        haystack = " ".join([card.prompt or ""] + [o.label for o in (card.options or [])])
+        assert name not in haystack.lower(), card.question_id
+
+
+def test_a_retired_social_label_is_rewritten_too(tmp_path):
+    import json
+    from app.questionnaire.catalog import QUESTION_CATALOG
+    from app.questionnaire.store import QuestionStore
+
+    card = QUESTION_CATALOG["s1_channel"].model_copy(deep=True)
+    for option in card.options:
+        if option.id == "social_media":
+            option.label = "Instagram / WhatsApp / TikTok Shop"
+    path = tmp_path / "questions.json"
+    path.write_text(json.dumps({"questions": [card.model_dump()], "removed": []}), encoding="utf-8")
+
+    store = QuestionStore(path)
+    store.load()
+    labels = [o.label for o in store.get("s1_channel").options]
+    assert "Instagram / WhatsApp" in labels
+    assert not any("TikTok" in lbl for lbl in labels)
+    assert not list(path.parent.glob("*.corrupt-*")), "the fixture no longer parses"

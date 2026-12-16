@@ -6,8 +6,21 @@ export default function Screen4WhatToFix({
   simData,
   onSwitchToRunningMode,
   onObservationApplied,
+  onGoToSummary,
 }) {
-  const { twin, sensitivity_levers, recommended_experiment, headline_takeaway, impact_multiplier } = simData;
+  const { twin, baseline, sensitivity_levers, recommended_experiment, headline_takeaway, impact_multiplier } = simData;
+
+  // A lever worth nothing is not a lever. These were listed anyway, at "+0.00/mo" with
+  // a bar drawn to a minimum width, which made a suggestion out of a no-op.
+  const levers = sensitivity_levers.filter((lv) => lv.extra_monthly_cash > 0);
+
+  // Whether these add up to a business. They were headed "Biggest Profit Boosters" and
+  // coloured green whatever the arithmetic, so a store losing 99,714 a month was shown
+  // four fixes worth 7,238 between them as though that settled it. If they do not close
+  // the gap, the screen has to say so before it lists them.
+  const everyLever = levers.reduce((a, lv) => a + lv.extra_monthly_cash, 0);
+  const shortfall = baseline.net_monthly_profit < 0 ? Math.abs(baseline.net_monthly_profit) : 0;
+  const stillShort = shortfall > 0 ? Math.max(0, shortfall - everyLever) : 0;
   const isNew = twin.mode === 'new_idea';
   const curr = twin.currency;
 
@@ -72,15 +85,21 @@ export default function Screen4WhatToFix({
             <span className="section-label">Top Takeaway</span>
             <div style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.3 }}>{headline_takeaway}</div>
             <p className="text-muted" style={{ fontSize: 13, margin: '6px 0 0 0' }}>
-              Fixing your highest-leverage unit bottleneck protects margin faster than simply buying cheaper ad clicks.
+              {stillShort > 0
+                ? 'Work down this list by all means, but it is the shape of the business that decides this one, not the tuning.'
+                : 'Fixing your highest-leverage unit bottleneck protects margin faster than simply buying cheaper ad clicks.'}
             </p>
           </div>
           <div className="card-muted" style={{ textAlign: 'right', minWidth: 150 }}>
-            <div className="section-label" style={{ marginBottom: 2 }}>Impact Multiplier</div>
-            <div className="tnum" style={{ fontSize: 28, fontWeight: 700, color: 'var(--brand-accent)' }}>
-              {impact_multiplier}x
+            <div className="section-label" style={{ marginBottom: 2 }}>
+              {stillShort > 0 ? 'Still Short By' : 'Impact Multiplier'}
             </div>
-            <div className="text-muted" style={{ fontSize: 11 }}>Top Lever vs. #2</div>
+            <div className="tnum" style={{ fontSize: 28, fontWeight: 700, color: stillShort > 0 ? '#b45309' : 'var(--brand-accent)' }}>
+              {stillShort > 0 ? fmtMoney(stillShort, curr) : `${impact_multiplier}x`}
+            </div>
+            <div className="text-muted" style={{ fontSize: 11 }}>
+              {stillShort > 0 ? 'A month, after every fix' : 'Top Lever vs. #2'}
+            </div>
           </div>
         </div>
       </div>
@@ -89,18 +108,39 @@ export default function Screen4WhatToFix({
         {/* Left: Biggest Profit Boosters */}
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 14 }}>
-            <span className="section-label" style={{ margin: 0 }}>Biggest Profit Boosters</span>
+            <span className="section-label" style={{ margin: 0 }}>
+              {shortfall > 0 ? 'What these fixes are worth' : 'Biggest Profit Boosters'}
+            </span>
             <span className="mono text-muted" style={{ fontSize: 11 }}>EXTRA MONTHLY CASH</span>
           </div>
 
-          {sensitivity_levers.map((lv, idx) => (
+          {/* The takeaway above already states the gap, so this is the arithmetic only. */}
+          {shortfall > 0 && (
+            <div className={stillShort > 0 ? 'wtf-verdict short' : 'wtf-verdict enough'}>
+              {stillShort > 0 ? (
+                <>
+                  {fmtMoney(everyLever, curr)} between them, against a{' '}
+                  {fmtMoney(shortfall, curr)} monthly loss.
+                </>
+              ) : (
+                <>
+                  <b>Together these cover the {fmtMoney(shortfall, curr)} you lose each month.</b>{' '}
+                  Worth {fmtMoney(everyLever, curr)} if you land all of them, so the order you
+                  do them in matters.
+                </>
+              )}
+            </div>
+          )}
+
+          {levers.map((lv, idx) => (
             <div key={lv.id} style={{ marginBottom: 14 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, fontWeight: 600, marginBottom: 4 }}>
                 <span>
                   {idx + 1}. {lv.label}{' '}
-                  {idx === 0 && <span className="pill pill-green" style={{ fontSize: 10 }}>Top Pick</span>}
+                  {idx === 0 && !stillShort && <span className="pill pill-green" style={{ fontSize: 10 }}>Top Pick</span>}
+                  {idx === 0 && stillShort > 0 && <span className="pill pill-amber" style={{ fontSize: 10 }}>Biggest of these</span>}
                 </span>
-                <span className={`tnum ${idx === 0 ? 'text-green' : ''}`} style={{ color: idx === 0 ? '#0e9f6e' : 'var(--brand-accent)' }}>
+                <span className="tnum" style={{ color: idx === 0 && !stillShort ? '#0e9f6e' : 'var(--brand-accent)' }}>
                   +{fmtMoney(lv.extra_monthly_cash, curr)}/mo
                 </span>
               </div>
@@ -109,7 +149,7 @@ export default function Screen4WhatToFix({
                   style={{
                     width: `${Math.max(8, lv.profit_boost_pct)}%`,
                     height: '100%',
-                    background: idx === 0 ? '#0e9f6e' : idx === 1 ? 'var(--brand-accent)' : 'var(--border-strong)',
+                    background: idx === 0 && !stillShort ? '#0e9f6e' : idx === 1 || idx === 0 ? 'var(--brand-accent)' : 'var(--border-strong)',
                   }}
                 />
               </div>
@@ -188,7 +228,7 @@ export default function Screen4WhatToFix({
             </div>
             <div>
               <div style={{ fontWeight: 700, fontSize: 15 }}>
-                Connect Shopify after launch to track live before-vs-after improvements.
+                Come back after launch to track live before-vs-after improvements.
               </div>
               <div className="text-muted" style={{ fontSize: 12.5, marginTop: 2 }}>
                 Once your store is live, VentureSim compares your initial forecast against real 14-day and 30-day actuals.
@@ -218,7 +258,7 @@ export default function Screen4WhatToFix({
                 Ready to measure your real-world turnaround?
               </div>
               <p className="text-muted" style={{ fontSize: 13, maxWidth: 520, margin: '0 auto 16px auto' }}>
-                Enter your latest 14-day or 30-day Shopify &amp; ad metrics after applying the fix above to compute your
+                Enter your latest 14-day or 30-day store &amp; ad metrics after applying the fix above to compute your
                 Before vs. After profit delta.
               </p>
               <button type="button" className="btn-primary" onClick={() => setModalOpen(true)}>
@@ -293,6 +333,19 @@ export default function Screen4WhatToFix({
               </div>
             </>
           )}
+        </div>
+      )}
+
+      {onGoToSummary && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginBottom: 22 }}>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ fontWeight: 700, color: 'var(--brand-accent)' }}
+            onClick={onGoToSummary}
+          >
+            See the summary <ArrowRight size={14} />
+          </button>
         </div>
       )}
 
