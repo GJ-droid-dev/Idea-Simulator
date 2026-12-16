@@ -78,14 +78,14 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
             <div className="section-label">Top-Line Sales</div>
             <div className="tnum" style={{ fontSize: 32, fontWeight: 700, color: 'var(--brand-accent)' }}>
               {fmtMoney(baseline.gross_sales, curr)}{' '}
-              <span style={{ fontSize: 18, fontWeight: 500, color: '#111827' }}>Monthly Sales</span>
+              <span style={{ fontSize: 18, fontWeight: 500, color: 'var(--text-primary)' }}>Monthly Sales</span>
             </div>
             <div
               style={{
                 marginTop: 10,
                 padding: '10px 12px',
-                background: '#f8fafc',
-                border: '1px solid #dfe4ec',
+                background: 'var(--bg-muted)',
+                border: '1px solid var(--border)',
                 borderRadius: 6,
                 fontSize: 13,
               }}
@@ -122,7 +122,7 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
       </div>
 
       <div className="grid-3" style={{ marginBottom: 20 }}>
-        <div className="card" style={{ borderTop: '3px solid #dc2626' }}>
+        <div className="card" style={{ borderTop: '3px solid var(--crimson)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
             <span className="section-label">Cash Leak 01</span>
             <span className="pill pill-red">{(twin.return_rate.nominal * 100).toFixed(1)}% Return Rate</span>
@@ -136,7 +136,7 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
           </div>
         </div>
 
-        <div className="card" style={{ borderTop: '3px solid #dc2626' }}>
+        <div className="card" style={{ borderTop: '3px solid var(--crimson)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
             <span className="section-label">Cash Leak 02</span>
             <span className="pill pill-red">Ad Efficiency</span>
@@ -196,7 +196,7 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
 
       {/* Monthly Money Breakdown */}
       <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 20 }}>
-        <div style={{ padding: '14px 18px', borderBottom: '1px solid #dfe4ec', fontWeight: 700 }}>
+        <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border)', fontWeight: 700 }}>
           Monthly Money Breakdown
         </div>
 
@@ -268,7 +268,7 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
             </tr>
             <tr className="highlight-row">
               <td>{isNew ? 'Projected Cash Left Over' : 'Actual Cash Left Over'}</td>
-              <td style={{ color: baseline.net_monthly_profit >= 0 ? '#34d399' : '#fca5a5' }}>
+              <td style={{ color: baseline.net_monthly_profit >= 0 ? 'var(--emerald-on-dark)' : 'var(--crimson-on-dark)' }}>
                 {fmtMoney(baseline.net_monthly_profit, curr)}/mo
               </td>
               <td>Net monthly bank balance change</td>
@@ -298,7 +298,7 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
               Bottom Line: {simData.headline_takeaway}
             </div>
             <div style={{ fontSize: 13, opacity: 0.9, marginTop: 4 }}>
-              Fix your highest-leverage unit economic leak before scaling marketing spend.
+              Plug the biggest one of these before you spend anything more on getting people in.
             </div>
           </div>
         </div>

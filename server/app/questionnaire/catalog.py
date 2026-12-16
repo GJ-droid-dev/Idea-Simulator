@@ -337,6 +337,103 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
         ],
         order=62,
     ),
+    # ---- Numbers a running store already has -------------------------------
+    # The engine needs eighteen figures and asked for four, filling the rest from
+    # category averages. For a founder with no shop yet that is right: an average
+    # is the best anyone can do. For a founder already selling it is not - they
+    # know their own returns, their own rent, their own ad spend - and the stage
+    # question has already told us which of the two we are talking to. So these
+    # fire only for someone already trading, and each one replaces a guess.
+    "s2_actual_orders": InteractivePromptCard(
+        question_id="s2_actual_orders",
+        stage=2,
+        stage_title="Your Real Numbers",
+        prompt="Roughly how many orders do you get in a month right now?",
+        selection_type="numeric",
+        numeric_unit="orders",
+        numeric_min=0,
+        numeric_placeholder="e.g. 300",
+        is_follow_up=True,
+        parent_question_id="s1_stage",
+        options=[OptionItem(id="not_sure", label="Not sure", is_not_sure=True)],
+    ),
+    "s2_actual_returns": InteractivePromptCard(
+        question_id="s2_actual_returns",
+        stage=2,
+        stage_title="Your Real Numbers",
+        prompt="Out of every 100 orders, how many come back to you?",
+        selection_type="single_choice",
+        is_follow_up=True,
+        parent_question_id="s1_stage",
+        options=[
+            OptionItem(id="under_5", label="Under 5", description="Almost nothing comes back"),
+            OptionItem(id="5_10", label="About 5 to 10"),
+            OptionItem(id="10_20", label="About 10 to 20"),
+            OptionItem(id="20_35", label="About 20 to 35"),
+            OptionItem(id="above_35", label="More than 35"),
+            OptionItem(id="not_sure", label="Not sure", is_not_sure=True),
+        ],
+    ),
+    "s2_actual_marketing": InteractivePromptCard(
+        question_id="s2_actual_marketing",
+        stage=2,
+        stage_title="Your Real Numbers",
+        prompt="How much do you spend on ads in a month?",
+        selection_type="numeric",
+        numeric_unit="currency",
+        numeric_min=0,
+        numeric_placeholder="e.g. 50000",
+        is_follow_up=True,
+        parent_question_id="s1_stage",
+        options=[OptionItem(id="not_sure", label="Not sure", is_not_sure=True)],
+    ),
+    "s6_monthly_bills": InteractivePromptCard(
+        question_id="s6_monthly_bills",
+        stage=6,
+        stage_title="Your Real Numbers",
+        prompt="What do you pay every month whether you sell anything or not? Rent, salaries, electricity, software, accounting.",
+        selection_type="numeric",
+        numeric_unit="currency",
+        numeric_min=0,
+        numeric_placeholder="e.g. 48000",
+        is_follow_up=True,
+        parent_question_id="s1_stage",
+        options=[OptionItem(id="not_sure", label="Not sure", is_not_sure=True)],
+    ),
+    # Cash on delivery decides more of an Indian month than almost anything else -
+    # at the hard-coded 40% it was destroying 36 of 324 orders in a worked example -
+    # and it was never once put to the founder.
+    "s1_cod_share": InteractivePromptCard(
+        question_id="s1_cod_share",
+        stage=1,
+        stage_title="How People Pay You",
+        prompt="Out of every 100 orders, how many are cash on delivery?",
+        selection_type="single_choice",
+        is_follow_up=True,
+        parent_question_id="s1_geography",
+        options=[
+            OptionItem(id="mostly_prepaid", label="Hardly any", description="Almost everyone pays upfront"),
+            OptionItem(id="half_half", label="About half"),
+            OptionItem(id="mostly_cod", label="Most of them"),
+            OptionItem(id="all_cod", label="Nearly all of them"),
+            OptionItem(id="not_sure", label="Not sure", is_not_sure=True),
+        ],
+    ),
+    "s5_packing_capacity": InteractivePromptCard(
+        question_id="s5_packing_capacity",
+        stage=5,
+        stage_title="What You Can Pack",
+        prompt="On a normal day, how many orders can you pack and send out?",
+        selection_type="single_choice",
+        options=[
+            OptionItem(id="under_10", label="Under 10", description="It is just me"),
+            OptionItem(id="10_25", label="10 to 25"),
+            OptionItem(id="25_50", label="25 to 50"),
+            OptionItem(id="50_100", label="50 to 100"),
+            OptionItem(id="above_100", label="More than 100", description="We have a warehouse"),
+            OptionItem(id="not_sure", label="Not sure", is_not_sure=True),
+        ],
+    ),
 }
 
 # Ordered core questions to surface selectively when not yet covered by user text
@@ -351,6 +448,7 @@ CORE_SEQUENCE: List[str] = [
     "s4_differentiation",
     "s5_aov_range",  # dynamically resolves to _inr or _usd
     "s5_margin_range",
+    "s5_packing_capacity",
     # Asked, not assumed. Opening cash is the founder's own fact and nothing can derive
     # it. Setup cost used to be asked too, and is now worked out from what they sell, how
     # they sell it and what a customer costs - a better figure than the round number that

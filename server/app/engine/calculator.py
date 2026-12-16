@@ -59,6 +59,9 @@ def simulate_scenario(
     cac_override: float | None = None,
     return_rate_override: float | None = None,
     aov_override: float | None = None,
+    # Whether a changed order value is a price rise on the same goods (unit cost does
+    # not move) or a bigger basket (it does). See the note where cogs_pct is set.
+    hold_unit_cost: bool = False,
     cogs_pct_override: float | None = None,
     packing_limit_override: float | None = None,
     bills_override: float | None = None,
@@ -76,6 +79,22 @@ def simulate_scenario(
     cogs_pct = (cogs_pct_override if cogs_pct_override is not None else twin.cogs_percentage.nominal) * (
         1.0 + (cost_stress_mult - 1.0) * 0.25
     )
+    # Product cost is stored as a share of the order value, which is only a way of
+    # writing down a rupee cost per unit. The two come apart the moment the price
+    # moves: a supplier does not charge more because a higher price went on the shelf.
+    # Holding the share fixed made cost chase price upward, so the solver below had to
+    # raise the price to cover a cost that was rising with it - it reported +121.8% on
+    # a 72%-cost store where the honest answer is about +34%, and then called the
+    # result unviable. Re-express the share against the new price so the rupee cost per
+    # unit stays where it was.
+    #
+    # Only for a price rise on the same goods. A bigger basket really does carry more
+    # product cost, and a benchmark's cost share belongs to that benchmark's own order
+    # value, so both of those leave this alone.
+    if hold_unit_cost and aov_override is not None:
+        base_aov = twin.average_order_value.nominal
+        if base_aov > 0 and aov > 0:
+            cogs_pct = cogs_pct * (base_aov / aov)
     daily_pack = packing_limit_override if packing_limit_override is not None else twin.daily_packing_limit.nominal
     bills = bills_override if bills_override is not None else twin.fixed_monthly_bills.nominal
 
@@ -396,6 +415,50 @@ def build_reality_checks(
             )
         )
 
+    # 4b. How long the market lasts at the rate this month acquires customers.
+    # The forecast models one month and repeats it, which quietly assumes there is
+    # always another customer to win. When a founder has told us roughly how many
+    # exist, that assumption is checkable: a niche of 10,000 cannot feed 300 new
+    # customers a month for long, and a founder should hear that from us before the
+    # eleventh month tells them instead. This changes no number in the forecast -
+    # a month that works still works - it says how many times the month can repeat.
+    if twin.market_size_estimate and twin.market_size_estimate > 0:
+        new_per_month = (
+            twin.monthly_visitors.nominal
+            * twin.site_conversion_rate.nominal
+            * (1.0 - min(0.95, max(0.0, twin.repeat_order_share)))
+        )
+        if new_per_month >= 1.0:
+            months_of_market = twin.market_size_estimate / new_per_month
+            if months_of_market < 12:
+                alerts.append(
+                    RealityCheckAlert(
+                        alert_id="Q_MARKET_EXHAUSTED",
+                        severity="PLAUSIBILITY_WARNING",
+                        title="This Forecast Runs Out of Customers",
+                        message=(
+                            f"At {new_per_month:,.0f} new customers a month you would have reached "
+                            f"everyone in a market of {twin.market_size_estimate:,.0f} in about "
+                            f"{months_of_market:.0f} months. The forecast repeats this month "
+                            "indefinitely, so treat anything past that as needing a second market "
+                            "or more repeat business."
+                        ),
+                    )
+                )
+            elif months_of_market < 30:
+                alerts.append(
+                    RealityCheckAlert(
+                        alert_id="Q_MARKET_FINITE",
+                        severity="INFO",
+                        title="Your Market Is About Two Years Deep",
+                        message=(
+                            f"{new_per_month:,.0f} new customers a month against a market of "
+                            f"{twin.market_size_estimate:,.0f} is roughly {months_of_market:.0f} "
+                            "months of growth before repeat business has to carry the business."
+                        ),
+                    )
+                )
+
     # 4. Qualitative risk flags from Dynamic Questionnaire
     for flag in twin.qualitative_risk_flags:
         if flag == "UNVALIDATED_DEMAND":
@@ -424,6 +487,20 @@ def build_reality_checks(
                     title="Quick Commerce 10-Min Delivery Friction",
                     message="Low-AOV impulse items in Indian metros face 25%–35% cannibalization from Blinkit/Zepto unless bundled.",
                     citation="MerchantSpring 2025 India E-Commerce Report",
+                )
+            )
+        elif flag == "SATURATED_MARKET":
+            alerts.append(
+                RealityCheckAlert(
+                    alert_id="Q_SATURATED_MARKET",
+                    severity="PLAUSIBILITY_WARNING",
+                    title="A Crowded Market Costs More Per Customer",
+                    message=(
+                        "You are bidding for attention against established players in the same "
+                        f"ad auction, so the forecast charges about {twin.customer_acquisition_cost.nominal:,.0f} "
+                        "per customer rather than the category average. Winning on something "
+                        "other than ads matters more here than anywhere else."
+                    ),
                 )
             )
         elif flag == "MARKETPLACE_TAKE_RATE":
@@ -463,38 +540,38 @@ def build_experiments(
         if "UNVALIDATED_DEMAND" in twin.qualitative_risk_flags:
             primary = ValidationExperiment(
                 priority=1,
-                title="Run a Pre-Order / Landing Page Smoke Test",
-                badge="PRIORITY #1 PRE-LAUNCH VALIDATION TEST",
-                assumption_tested="Will target customers actually pay your planned price before you buy inventory?",
-                method="Launch a 1-page product site with a ₹199/$10 refundable pre-order or Waitlist + $50/₹3,000 targeted ad test.",
+                title="Take pre-orders before you buy any stock",
+                badge="TEST THIS FIRST",
+                assumption_tested="Will people actually pay your price?",
+                method="Put up a one-page site with a refundable ₹199 / $10 pre-order, and spend a little on ads pointing at it.",
                 test_cost=50.0 if curr == CurrencyCode.USD else 3000.0,
                 expected_monthly_savings=round(twin.startup_costs.initial_inventory, 2),
-                pass_fail_threshold="≥ 2.0% checkout intent & CAC within 1.2x market average",
-                time_to_payback="7 Days (Before Inventory Spend)",
+                pass_fail_threshold="At least 2 in every 100 visitors try to buy, and each one costs no more than most sellers pay.",
+                time_to_payback="A week — before you spend on stock",
             )
         elif twin.cod_ratio >= 0.30:
             primary = ValidationExperiment(
                 priority=1,
-                title="Test WhatsApp OTP + 5% UPI Prepaid Incentive",
-                badge="PRIORITY #1 PRE-LAUNCH VALIDATION TEST",
-                assumption_tested="Can you keep COD RTO cancellations below 15% at launch?",
-                method="Configure WhatsApp order confirmation & instant 5% UPI discount on your checkout prototype for the first 50 orders.",
+                title="Confirm orders on WhatsApp, and reward paying upfront",
+                badge="TEST THIS FIRST",
+                assumption_tested="Can you keep cash-on-delivery orders from coming back?",
+                method="Confirm every order on WhatsApp, and give 5% off for paying by UPI. Do it for your first 50 orders.",
                 test_cost=25.0 if curr == CurrencyCode.USD else 1500.0,
                 expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
-                pass_fail_threshold="≥ 65% prepaid share or RTO ≤ 14%",
-                time_to_payback="First 50 Orders",
+                pass_fail_threshold="At least 65 in every 100 orders paid upfront, or under 14 in 100 coming back.",
+                time_to_payback="Your first 50 orders",
             )
         else:
             primary = ValidationExperiment(
                 priority=1,
-                title="Validate Unit Margin with a Small Batch + Sizing Quiz",
-                badge="PRIORITY #1 PRE-LAUNCH VALIDATION TEST",
-                assumption_tested=f"Can you hold {top_lever.label.lower()} ({top_lever.improved_value_display}) from Day 1?",
-                method="Pre-sell a micro-batch of 50 units with an embedded 3-question fit/preference quiz before scaling marketing spend.",
+                title="Sell a small batch before you make a big one",
+                badge="TEST THIS FIRST",
+                assumption_tested=f"Can you hold {top_lever.label.lower()} at {top_lever.improved_value_display} from day one?",
+                method="Sell 50 units first, with a three-question quiz at checkout, before you spend on marketing.",
                 test_cost=99.0 if curr == CurrencyCode.USD else 2500.0,
                 expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
-                pass_fail_threshold=f"{top_lever.label} target hit: {top_lever.improved_value_display}",
-                time_to_payback="14 Days",
+                pass_fail_threshold=f"{top_lever.label} reaches {top_lever.improved_value_display}.",
+                time_to_payback="Two weeks",
             )
     else:
         # Running Business -> Quick Win turnaround test
@@ -502,38 +579,38 @@ def build_experiments(
             primary = ValidationExperiment(
                 priority=1,
                 title="Add a Sizing & Fit Quiz",
-                badge="QUICK WIN · RECOMMENDED TEST",
-                assumption_tested=f"Can a pre-purchase sizing quiz drop returns from {top_lever.current_value_display} to {top_lever.improved_value_display}?",
-                method="Embed a 3-question sizing recommendation widget on your product pages for the next 200 orders.",
+                badge="START HERE",
+                assumption_tested=f"Will asking about size before they buy bring returns down from {top_lever.current_value_display} to {top_lever.improved_value_display}?",
+                method="Put a three-question size helper on your product pages, and leave it there for 200 orders.",
                 test_cost=99.0 if curr == CurrencyCode.USD else 2999.0,
                 expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
-                pass_fail_threshold=f"Return rate ≤ {top_lever.improved_value_display} across 200 units",
-                time_to_payback="18 Hours After Launch",
+                pass_fail_threshold=f"Returns fall to {top_lever.improved_value_display} or lower across those 200 orders.",
+                time_to_payback="Under a day of trading",
             )
         else:
             primary = ValidationExperiment(
                 priority=1,
                 title=f"2-Week Sprint: {top_lever.label}",
-                badge="QUICK WIN · RECOMMENDED TEST",
+                badge="START HERE",
                 assumption_tested=f"Can you move {top_lever.label.lower()} from {top_lever.current_value_display} to {top_lever.improved_value_display}?",
-                method=f"Run a controlled 14-day A/B test focused on: {top_lever.description}.",
+                method=f"Change one thing for two weeks and watch what happens: {top_lever.description}.",
                 test_cost=150.0 if curr == CurrencyCode.USD else 5000.0,
                 expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
-                pass_fail_threshold=f"Metric reaches {top_lever.improved_value_display}",
-                time_to_payback="5 Days",
+                pass_fail_threshold=f"{top_lever.label} reaches {top_lever.improved_value_display}.",
+                time_to_payback="Five days",
             )
 
     secondary = [
         ValidationExperiment(
             priority=2,
-            title="UGC Ad Creative Refresh to Lower CAC",
-            badge="PAID ACQUISITION",
-            assumption_tested="Can 4 creator-style videos reduce marketing cost per customer by 10–15%?",
-            method="Test 4 short-form UGC hooks with a capped daily test budget.",
+            title="Shoot four new ads and keep the one that works",
+            badge="MARKETING",
+            assumption_tested="Will fresh creator-style videos cut what you pay to win a customer by a tenth?",
+            method="Run four short videos against each other on a small daily budget, then put everything behind the winner.",
             test_cost=250.0 if curr == CurrencyCode.USD else 8000.0,
             expected_monthly_savings=round(levers[1].extra_monthly_cash if len(levers) > 1 else 1200.0, 2),
-            pass_fail_threshold="Blended CAC drops ≥ 10% over 7 days",
-            time_to_payback="7 Days",
+            pass_fail_threshold="What you pay to win a customer falls at least 10% inside a week.",
+            time_to_payback="A week",
         )
     ]
     return primary, secondary
@@ -613,29 +690,29 @@ def build_plain_summary(
         )
     if twin.cod_ratio >= 0.30:
         suggestions.append(
-            "Incentivize UPI/prepaid checkout (e.g., 5% instant discount) and add WhatsApp COD confirmation to cut RTO losses."
+            "Give 5% off for paying by UPI, and confirm every cash-on-delivery order on WhatsApp, so fewer parcels come back."
         )
     if baseline.bottleneck_hit:
         suggestions.append(
             f"Pause extra marketing spend or expand daily packing capacity above {int(twin.daily_packing_limit.nominal)} boxes/day before scaling traffic."
         )
     if twin.customer_acquisition_cost.nominal > market_average.ad_spend / max(1, market_average.orders_placed):
-        suggestions.append("Refresh ad creatives (UGC hooks) or raise AOV via 2-pack bundles so marketing spend stays profitable.")
+        suggestions.append("Shoot fresh ads, or sell in two-packs so each order is worth more, so that marketing pays for itself.")
     if not suggestions:
         suggestions.append(f"Focus on {top_lever.label.lower()} ({top_lever.current_value_display} → {top_lever.improved_value_display}) to add +{_fmt_money(top_lever.extra_monthly_cash, curr)}/mo.")
 
     # Tailored Next Action Steps
     if is_new:
         next_steps = [
-            f"Run the pre-launch test first: {primary_exp.title} ({primary_exp.pass_fail_threshold}).",
-            "Verify your unit margin in Profit Forecast under 'Real Market Average' before buying bulk inventory.",
-            "Click 'Export Results' below to save your launch feasibility report before spending capital.",
+            f"Start with one test: {primary_exp.title.lower()}.",
+            "Check what you keep on one order against the market average, on Profit Forecast, before you buy stock in bulk.",
+            "Save the report below, so you have today's numbers to compare against later.",
         ]
     else:
         next_steps = [
-            f"Launch the 14-day quick win: {primary_exp.title} (expected +{_fmt_money(primary_exp.expected_monthly_savings, curr)}/mo).",
-            "Re-allocate budget away from unfulfillable clicks if you are hitting your packing cap.",
-            "After 14 days, open 'What to Fix' and log your live store results to measure Before-vs-After turnaround.",
+            f"Start with one change: {primary_exp.title.lower()} (worth about +{_fmt_money(primary_exp.expected_monthly_savings, curr)} a month).",
+            "If you cannot pack what you already sell, stop paying for more traffic until you can.",
+            "Come back in two weeks with your real numbers, and see what actually moved.",
         ]
 
     return SimpleFindingsSummary(
@@ -651,15 +728,18 @@ def build_plain_summary(
 def _solve_breakeven_price(twin: BusinessDigitalTwin, **overrides) -> float | None:
     """Smallest order value that makes net monthly profit >= 0, or None if no price does.
 
-    Product cost is a share of the order value, so raising the price also raises
-    COGS; the engine is solved directly rather than algebraically for that reason.
+    Solved against the engine rather than algebraically, because returns, COD refusals
+    and the packing gate all sit between price and profit. Unit cost is held fixed: a
+    supplier charges the same whatever price goes on the shelf.
     """
     base_aov = twin.average_order_value.nominal
     if base_aov <= 0:
         return None
 
     def net(price: float) -> float:
-        return simulate_scenario(twin, "be", "", aov_override=price, **overrides).net_monthly_profit
+        return simulate_scenario(
+            twin, "be", "", aov_override=price, hold_unit_cost=True, **overrides
+        ).net_monthly_profit
 
     lo, hi = base_aov, base_aov * 60.0
     if net(hi) < 0:
@@ -703,7 +783,7 @@ def compute_breakeven_path(twin: BusinessDigitalTwin, baseline: ScenarioMetrics)
         ("Cut marketing cost per customer by 20%", net(cac_override=cac * 0.80)),
         ("Halve returns", net(return_rate_override=max(0.02, ret * 0.50))),
         ("Cut product cost by 8 points", net(cogs_pct_override=max(0.10, cogs - 0.08))),
-        ("Raise the price 20%", net(aov_override=aov * 1.20)),
+        ("Raise the price 20%", net(aov_override=aov * 1.20, hold_unit_cost=True)),
     ]
     best_label, best_net = max(singles, key=lambda t: t[1])
 

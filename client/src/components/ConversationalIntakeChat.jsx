@@ -164,7 +164,7 @@ export default function ConversationalIntakeChat({
       <div className="genai-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div className="genai-avatar">
-            <Sparkles size={15} color="#ffffff" />
+            <Sparkles size={15} color="var(--bg-card)" />
           </div>
           <div>
             <div style={{ fontWeight: 700, fontSize: 14 }}>VentureSim AI</div>
@@ -248,7 +248,7 @@ export default function ConversationalIntakeChat({
               {/* Always keep the asked question text visible so past turns don't leave empty avatar rows */}
               {m.card && (
                 <div className={m.text ? 'genai-options-wrap' : ''}>
-                  <div style={{ fontWeight: 600, fontSize: 14, marginBottom: m.card === latestBotCard ? 10 : 0, color: '#111827' }}>
+                  <div style={{ fontWeight: 600, fontSize: 14, marginBottom: m.card === latestBotCard ? 10 : 0, color: 'var(--text-primary)' }}>
                     {m.card.prompt}
                   </div>
                   {m.card === latestBotCard && (
@@ -374,11 +374,11 @@ export default function ConversationalIntakeChat({
                   so offering them here sent people at tabs that were still locked. */}
               {m.unlockedNow && (
                 <div className="unlock-banner">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13.5, color: '#065f46', marginBottom: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 13.5, color: 'var(--emerald)', marginBottom: 8 }}>
                     <Unlock size={15} />
                     Next: check what I understood
                   </div>
-                  <p style={{ margin: '0 0 8px 0', fontSize: 12.5, color: '#065f46', opacity: 0.85 }}>
+                  <p style={{ margin: '0 0 8px 0', fontSize: 12.5, color: 'var(--emerald)', opacity: 0.85 }}>
                     Some of these numbers are category averages rather than yours. Once you have
                     looked them over, the three analysis pages and the Summary open up.
                   </p>

@@ -405,7 +405,7 @@ export default function AuthScreen({
 
           <p className="auth-brand-sub">
             Describe your store or your idea. VentureSim builds a model of it,
-            benchmarks the unit economics against real marketplace data, and
+            checks your numbers against what real sellers see, and
             tells you what to change first.
           </p>
 

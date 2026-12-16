@@ -65,7 +65,7 @@ export default function SimpleFindingsSummary({ simData, messages, answers, onNa
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13.5, marginBottom: 6 }}>
               <TrendingUp size={15} color="var(--brand-accent)" /> Profit Forecast
             </div>
-            <p style={{ margin: 0, fontSize: 13, color: '#374151', lineHeight: 1.5 }}>
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
               {summary.profit_forecast_summary}
             </p>
           </div>
@@ -82,9 +82,9 @@ export default function SimpleFindingsSummary({ simData, messages, answers, onNa
         <div className="card-muted" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13.5, marginBottom: 6 }}>
-              <Droplets size={15} color="#dc2626" /> Cash Leaks
+              <Droplets size={15} color="var(--crimson)" /> Cash Leaks
             </div>
-            <p style={{ margin: 0, fontSize: 13, color: '#374151', lineHeight: 1.5 }}>
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
               {summary.cash_leaks_summary}
             </p>
           </div>
@@ -101,9 +101,9 @@ export default function SimpleFindingsSummary({ simData, messages, answers, onNa
         <div className="card-muted" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13.5, marginBottom: 6 }}>
-              <Wrench size={15} color="#0e9f6e" /> What to Fix
+              <Wrench size={15} color="var(--emerald)" /> What to Fix
             </div>
-            <p style={{ margin: 0, fontSize: 13, color: '#374151', lineHeight: 1.5 }}>
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
               {summary.what_to_fix_summary}
             </p>
           </div>
@@ -120,22 +120,22 @@ export default function SimpleFindingsSummary({ simData, messages, answers, onNa
 
       {/* Tailored Improvements & Next Action Steps */}
       <div className="grid-2-asym" style={{ gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-        <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13.5, color: '#92400e', marginBottom: 8 }}>
+        <div style={{ background: 'var(--amber-soft)', border: '1px solid var(--amber-soft)', borderRadius: 8, padding: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13.5, color: 'var(--brand-accent)', marginBottom: 8 }}>
             <Lightbulb size={15} /> Improvement Suggestions
           </div>
-          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: '#374151', lineHeight: 1.55 }}>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
             {summary.improvement_suggestions.map((item, idx) => (
               <li key={idx} style={{ marginBottom: 4 }}>{item}</li>
             ))}
           </ul>
         </div>
 
-        <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 8, padding: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13.5, color: '#065f46', marginBottom: 8 }}>
+        <div style={{ background: 'var(--emerald-soft)', border: '1px solid var(--emerald-soft)', borderRadius: 8, padding: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13.5, color: 'var(--emerald)', marginBottom: 8 }}>
             <CheckCircle2 size={15} /> Recommended Next Action Steps
           </div>
-          <ol style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: '#374151', lineHeight: 1.55 }}>
+          <ol style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
             {summary.next_action_steps.map((step, idx) => (
               <li key={idx} style={{ marginBottom: 4 }}>{step}</li>
             ))}

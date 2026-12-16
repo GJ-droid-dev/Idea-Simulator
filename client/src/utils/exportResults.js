@@ -92,7 +92,7 @@ export function exportAsCsv({ simData }) {
   rows.push([]);
   rows.push(['RECOMMENDED VALIDATION TEST', recommended_experiment.title, `Cost: ${recommended_experiment.test_cost}`, `Expected Savings: ${recommended_experiment.expected_monthly_savings}/mo`]);
   rows.push(['Method', recommended_experiment.method]);
-  rows.push(['Pass/Fail Threshold', recommended_experiment.pass_fail_threshold]);
+  rows.push(['It worked if', recommended_experiment.pass_fail_threshold]);
 
   const csvContent = rows.map((r) => r.map(csvEsc).join(',')).join('\r\n');
   downloadFile('venturesim-calculations.csv', csvContent, 'text/csv;charset=utf-8;');
@@ -174,7 +174,7 @@ export function exportPrintableReport({ simData, messages }) {
   <div class="box" style="margin-top:12px;">
     <strong>Priority Test: ${esc(recommended_experiment.title)}</strong><br/>
     ${esc(recommended_experiment.method)}<br/>
-    <em>Pass/Fail:</em> ${esc(recommended_experiment.pass_fail_threshold)} (Cost: ${esc(fmtMoney(recommended_experiment.test_cost, curr))})
+    <em>It worked if:</em> ${esc(recommended_experiment.pass_fail_threshold)} (Cost: ${esc(fmtMoney(recommended_experiment.test_cost, curr))})
   </div>
 
   <h2>5. Chat Transcript</h2>

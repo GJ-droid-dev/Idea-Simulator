@@ -367,8 +367,8 @@ export default function ScreenOurUnderstanding({
               <div
                 key={alert.alert_id}
                 style={{
-                  border: `1px solid ${alert.severity === 'CRITICAL_CONTRADICTION' ? '#fecaca' : '#dfe4ec'}`,
-                  background: alert.severity === 'CRITICAL_CONTRADICTION' ? '#fef2f2' : '#f8fafc',
+                  border: `1px solid ${alert.severity === 'CRITICAL_CONTRADICTION' ? 'var(--crimson-soft)' : 'var(--border)'}`,
+                  background: alert.severity === 'CRITICAL_CONTRADICTION' ? 'var(--crimson-soft)' : 'var(--bg-muted)',
                   borderRadius: 6,
                   padding: 14,
                   marginBottom: 12,
@@ -376,13 +376,13 @@ export default function ScreenOurUnderstanding({
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
                   {alert.severity === 'INFO' ? (
-                    <CheckCircle2 size={16} color="#0e9f6e" />
+                    <CheckCircle2 size={16} color="var(--emerald)" />
                   ) : (
-                    <AlertTriangle size={16} color={alert.severity === 'CRITICAL_CONTRADICTION' ? '#dc2626' : '#d97706'} />
+                    <AlertTriangle size={16} color={alert.severity === 'CRITICAL_CONTRADICTION' ? 'var(--crimson)' : 'var(--amber)'} />
                   )}
                   {alert.title}
                 </div>
-                <p style={{ margin: '0 0 10px 0', fontSize: 13, color: '#374151', lineHeight: 1.45 }}>
+                <p style={{ margin: '0 0 10px 0', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.45 }}>
                   {alert.message}
                 </p>
 

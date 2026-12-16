@@ -47,7 +47,7 @@ export default function Screen1BusinessIdea({
           </h1>
 
           <p className="hero-subtitle">
-            Describe your new idea or existing store. We benchmark unit economics, spot cash leaks, and tell you what to test first.
+            Describe your new idea or existing store. We check your numbers against real sellers, find where the money goes, and tell you what to test first.
           </p>
 
           <div className="hero-actions">

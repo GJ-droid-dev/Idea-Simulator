@@ -364,10 +364,91 @@ def build_twin_from_state(
     cvr = _param("site_conversion_rate", bench["site_conversion_rate"], bench["sample_size"], max_cap=0.5)
     cac = _param("customer_acquisition_cost", bench["customer_acquisition_cost"], bench["sample_size"])
     packing = _param("daily_packing_limit", bench["daily_packing_limit"], bench["sample_size"])
+
+    # Competition is bid up in the same ad auction the founder is buying from, so a
+    # saturated market costs more per customer than an empty one. The category
+    # benchmark is an average across all of them, which makes "competitive but
+    # fragmented" the baseline and everything else a step off it. This only moves a
+    # benchmark - a founder who told us their real ad spend has a real cost per
+    # customer, and the block further down overwrites this with it.
+    crowding_cac_multiplier = {
+        "saturated": 1.35,
+        "few_dominant": 1.15,
+        "fragmented": 1.00,
+        "emerging": 0.80,
+    }
+    crowding = answers.get("s4_market_crowding")
+    crowd_mult = crowding_cac_multiplier.get(crowding)
+    if crowd_mult and crowd_mult != 1.0:
+        cac = ParameterValue(
+            nominal=cac.nominal * crowd_mult,
+            min_val=cac.min_val * crowd_mult,
+            max_val=cac.max_val * crowd_mult,
+            provenance=cac.provenance,
+            source_note=(
+                f"{cac.source_note}, raised for a crowded market"
+                if crowd_mult > 1
+                else f"{cac.source_note}, eased for a market with little competition"
+            ),
+            is_unknown=cac.is_unknown,
+        )
     aov = _param("average_order_value", bench["average_order_value"], bench["sample_size"])
     cogs = _param("cogs_percentage", bench["cogs_percentage"], bench["sample_size"], max_cap=0.95)
     ret_rate = _param("return_rate", bench["return_rate"], bench["sample_size"], max_cap=0.9)
     bills = _param("fixed_monthly_bills", bench["fixed_monthly_bills"], bench["sample_size"])
+
+    # What a founder can physically pack is the one capacity figure they always know,
+    # and it was coming from a category average. It gates every order the model ships.
+    packing_map = {"under_10": 6.0, "10_25": 17.0, "25_50": 37.0, "50_100": 75.0, "above_100": 150.0}
+    stated_packing = packing_map.get(answers.get("s5_packing_capacity"))
+    if stated_packing:
+        packing = ParameterValue(
+            nominal=stated_packing,
+            min_val=stated_packing * 0.8,
+            max_val=stated_packing * 1.2,
+            provenance=ProvenanceSource.FOUNDER_ESTIMATE,
+            source_note="What you said you can pack in a day",
+            is_unknown=False,
+        )
+
+    # Figures a store that is already trading has, and was being handed averages for.
+    returns_map = {"under_5": 0.03, "5_10": 0.075, "10_20": 0.15, "20_35": 0.275, "above_35": 0.45}
+    stated_returns = returns_map.get(answers.get("s2_actual_returns"))
+    if stated_returns:
+        ret_rate = ParameterValue(
+            nominal=stated_returns,
+            min_val=stated_returns * 0.8,
+            max_val=stated_returns * 1.25,
+            provenance=ProvenanceSource.ACTUAL_30D,
+            source_note="What you told us comes back",
+            is_unknown=False,
+        )
+
+    stated_bills = _safe_float(answers.get("s6_monthly_bills"), 0.0)
+    if stated_bills > 0:
+        bills = ParameterValue(
+            nominal=stated_bills,
+            min_val=stated_bills * 0.9,
+            max_val=stated_bills * 1.15,
+            provenance=ProvenanceSource.ACTUAL_30D,
+            source_note="Your own monthly bills",
+            is_unknown=False,
+        )
+
+    # Orders are what a seller counts; visitors are not. Hold the benchmark
+    # conversion rate and back out the traffic that produces the orders they
+    # actually get, so the whole P&L is built on their number rather than ours.
+    stated_orders = _safe_float(answers.get("s2_actual_orders"), 0.0)
+    if stated_orders > 0 and cvr.nominal > 0:
+        implied_visitors = stated_orders / cvr.nominal
+        visitors = ParameterValue(
+            nominal=implied_visitors,
+            min_val=implied_visitors * 0.85,
+            max_val=implied_visitors * 1.15,
+            provenance=ProvenanceSource.ACTUAL_30D,
+            source_note=f"Worked back from the {stated_orders:,.0f} orders a month you get",
+            is_unknown=False,
+        )
 
     # An exact figure beats a band. A founder who types 600 means 600, not the ₹750
     # midpoint of the ₹500-₹1,000 pill.
@@ -430,7 +511,22 @@ def build_twin_from_state(
     channel_is_assumed = channel_ans is None
     channel = channel_ans or (base_twin.primary_channel if base_twin else "own_website")
     mkt_fee = 0.25 if channel == "existing_platforms" else (0.08 if channel == "omnichannel" else 0.0)
-    cod_ratio = 0.40 if geography == "India" else 0.0
+    # Cash on delivery was a flat 40% for anyone in India and nobody was asked. It
+    # decides more of the month than almost any other single figure - at 40% with a
+    # 28% refusal rate it destroys roughly one order in nine before anything is sold -
+    # so a founder who knows their own split should be able to say so. The old
+    # hard-coded value survives as the fallback for "not sure" and for a founder who
+    # never reached the question.
+    cod_share_map = {
+        "mostly_prepaid": 0.15,
+        "half_half": 0.45,
+        "mostly_cod": 0.75,
+        "all_cod": 0.95,
+    }
+    cod_ans = answers.get("s1_cod_share")
+    cod_default = 0.40 if geography == "India" else 0.0
+    cod_ratio = cod_share_map.get(cod_ans, cod_default)
+    cod_ratio_is_assumed = cod_ans not in cod_share_map
     cod_fee = 35.0 if geography == "India" else 0.0
 
     # Acquisition cost is only paid on customers who arrived through an ad. A seller
@@ -447,7 +543,21 @@ def build_twin_from_state(
     paid_traffic_share_is_assumed = paid_share_ans not in paid_share_map
     paid_traffic_share = paid_share_map.get(paid_share_ans, 1.0)
 
+    # How many customers exist to be won. A single month's P&L has nothing to say
+    # about this, so it does not touch the forecast - it is what lets the app notice
+    # that the month it just modelled would consume the entire market inside a year.
+    market_size_map = {
+        "niche_10k": 5_000.0,
+        "small_100k": 55_000.0,
+        "medium_1m": 550_000.0,
+        "large_10m": 5_500_000.0,
+        "very_large": 20_000_000.0,
+    }
+    market_size = market_size_map.get(answers.get("s2_market_size"))
+
     risk_flags: List[str] = []
+    if crowding == "saturated":
+        risk_flags.append("SATURATED_MARKET")
     if answers.get("s2_evidence") in ("no_evidence", "personal_exp") or answers.get("s3_customer_understanding") == "no_interaction":
         risk_flags.append("UNVALIDATED_DEMAND")
     if answers.get("s4_differentiation") == "lower_price":
@@ -566,6 +676,34 @@ def build_twin_from_state(
         repeat_share = float(bench.get("repeat_order_share", 0.0))
         repeat_share_is_assumed = repeat_share > 0.0
 
+    # A seller knows what they spend on ads in a month; nobody knows their cost per
+    # customer off the top of their head. So ask the figure they have and divide it by
+    # the customers it actually buys - orders, less the ones from people who already
+    # bought, less the ones who arrived without an ad - which is exactly the population
+    # the engine charges CAC to. Doing it here rather than asking for CAC directly also
+    # means the two can never disagree.
+    stated_ad_spend = _safe_float(answers.get("s2_actual_marketing"), -1.0)
+    if stated_ad_spend >= 0:
+        monthly_orders_for_cac = (
+            stated_orders if stated_orders > 0 else visitors.nominal * cvr.nominal
+        )
+        paid_new_customers = (
+            monthly_orders_for_cac * (1.0 - min(0.95, max(0.0, repeat_share))) * paid_traffic_share
+        )
+        if paid_new_customers >= 1.0:
+            derived_cac = stated_ad_spend / paid_new_customers
+            cac = ParameterValue(
+                nominal=derived_cac,
+                min_val=derived_cac * 0.8,
+                max_val=derived_cac * 1.25,
+                provenance=ProvenanceSource.ACTUAL_30D,
+                source_note=(
+                    f"Your {stated_ad_spend:,.0f} a month of ads, across the "
+                    f"{paid_new_customers:,.0f} new customers it wins"
+                ),
+                is_unknown=False,
+            )
+
     twin = BusinessDigitalTwin(
         venture_name=venture_name,
         idea_summary=base_twin.idea_summary if base_twin else "",
@@ -596,6 +734,7 @@ def build_twin_from_state(
                 ("startup_costs", startup_costs_are_assumed),
                 ("paid_traffic_share", paid_traffic_share_is_assumed),
                 ("repeat_order_share", repeat_share_is_assumed),
+                ("cod_ratio", cod_ratio_is_assumed and geography == "India"),
             )
             if assumed
         ],
@@ -608,6 +747,7 @@ def build_twin_from_state(
         cod_handling_fee=cod_fee,
         starting_cash=max(0.0, starting_cash),
         startup_costs=startup_costs,
+        market_size_estimate=market_size,
         qualitative_risk_flags=risk_flags,
         questionnaire_answers=answers,
         version=base_twin.version if base_twin else "v1.0",

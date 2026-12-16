@@ -369,7 +369,7 @@ export default function AdminQuestionEditor({ onExit }) {
       </div>
 
       {editorError && editingId === null && (
-        <div className="card" style={{ marginBottom: 16, borderColor: '#fecaca', background: '#fef2f2', color: '#991b1b' }}>
+        <div className="card" style={{ marginBottom: 16, borderColor: 'var(--crimson-soft)', background: 'var(--crimson-soft)', color: 'var(--crimson)' }}>
           {editorError}
         </div>
       )}
@@ -415,7 +415,7 @@ export default function AdminQuestionEditor({ onExit }) {
               const children = followUpsByParent[q.question_id] || [];
               return (
                 <div key={q.question_id} style={{ marginBottom: 12 }}>
-                  <div className="card-muted" style={{ background: '#f8fafc' }}>
+                  <div className="card-muted" style={{ background: 'var(--bg-muted)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                       <div style={{ flex: 1 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
@@ -429,7 +429,7 @@ export default function AdminQuestionEditor({ onExit }) {
                             </span>
                           )}
                         </div>
-                        <div style={{ fontWeight: 600, fontSize: 14.5, marginBottom: 10, color: '#111827' }}>
+                        <div style={{ fontWeight: 600, fontSize: 14.5, marginBottom: 10, color: 'var(--text-primary)' }}>
                           {q.prompt}
                         </div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -486,7 +486,7 @@ export default function AdminQuestionEditor({ onExit }) {
                         <button
                           type="button"
                           className="btn-secondary"
-                          style={{ padding: '5px 8px', fontSize: 11.5, color: '#dc2626' }}
+                          style={{ padding: '5px 8px', fontSize: 11.5, color: 'var(--crimson)' }}
                           onClick={() => handleDelete(q)}
                           title="Delete question"
                         >
@@ -510,7 +510,7 @@ export default function AdminQuestionEditor({ onExit }) {
                           borderLeft: '2px solid var(--brand-accent)',
                         }}
                       >
-                        <div className="card-muted" style={{ background: 'var(--brand-accent-soft)', borderColor: '#bfdbfe' }}>
+                        <div className="card-muted" style={{ background: 'var(--brand-accent-soft)', borderColor: 'var(--border-strong)' }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                             <div style={{ flex: 1 }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4, flexWrap: 'wrap' }}>
@@ -542,7 +542,7 @@ export default function AdminQuestionEditor({ onExit }) {
                               <button
                                 type="button"
                                 className="btn-secondary"
-                                style={{ padding: '5px 8px', fontSize: 11.5, color: '#dc2626' }}
+                                style={{ padding: '5px 8px', fontSize: 11.5, color: 'var(--crimson)' }}
                                 onClick={() => handleDelete(child)}
                               >
                                 <Trash2 size={12} />
@@ -855,8 +855,8 @@ export default function AdminQuestionEditor({ onExit }) {
                           type="button"
                           className={`pill ${opt.is_not_sure ? 'pill-amber' : ''}`}
                           style={{
-                            border: '1px solid #d1d5db',
-                            background: opt.is_not_sure ? '#fffbeb' : '#fff',
+                            border: '1px solid var(--border-strong)',
+                            background: opt.is_not_sure ? 'var(--amber-soft)' : '#fff',
                             cursor: 'pointer',
                             textTransform: 'none',
                           }}
@@ -873,7 +873,7 @@ export default function AdminQuestionEditor({ onExit }) {
                         <button
                           type="button"
                           className="btn-secondary"
-                          style={{ padding: '6px 8px', color: '#dc2626' }}
+                          style={{ padding: '6px 8px', color: 'var(--crimson)' }}
                           onClick={() => setForm({ ...form, options: form.options.filter((_, i) => i !== idx) })}
                           title="Remove option"
                         >

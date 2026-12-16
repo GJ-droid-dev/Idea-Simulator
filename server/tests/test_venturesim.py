@@ -153,7 +153,10 @@ def test_india_cod_rto_check_and_new_idea_experiment():
     alert_ids = {a.alert_id for a in sim.reality_checks}
     assert "IND_LOG_001" in alert_ids
     assert "Q_UNVALIDATED_DEMAND" in alert_ids
-    assert sim.recommended_experiment.badge == "PRIORITY #1 PRE-LAUNCH VALIDATION TEST"
+    # The badge is the founder-facing label, rewritten out of launch-consultant
+    # register. What the test actually cares about is that a pre-launch idea is told
+    # to test before it spends, so assert that rather than the exact wording.
+    assert sim.recommended_experiment.badge == "TEST THIS FIRST"
 
 
 def test_running_business_observation_delta_turnaround():

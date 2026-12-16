@@ -110,6 +110,11 @@ class BusinessDigitalTwin(BaseModel):
     startup_costs: StartupCosts = Field(default_factory=StartupCosts)
 
     # Qualitative flags gathered from Dynamic Questionnaire
+    # Roughly how many customers exist to be won, as the founder sees it. Nothing in a
+    # single-month P&L constrains demand, so this does not change the forecast - it is
+    # what lets the app notice that the month it just modelled would eat the entire
+    # market inside a year.
+    market_size_estimate: Optional[float] = None
     qualitative_risk_flags: List[str] = Field(default_factory=list)
     questionnaire_answers: Dict[str, Any] = Field(default_factory=dict)
     version: str = "v1.0"

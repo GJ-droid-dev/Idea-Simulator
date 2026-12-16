@@ -187,10 +187,10 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
             style={{
               marginTop: 14,
               padding: '10px 14px',
-              background: '#fef2f2',
-              border: '1px solid #fecaca',
+              background: 'var(--crimson-soft)',
+              border: '1px solid var(--crimson-soft)',
               borderRadius: 6,
-              color: '#991b1b',
+              color: 'var(--crimson)',
               fontSize: 13,
               display: 'flex',
               alignItems: 'center',
@@ -209,7 +209,7 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
 
       {/* 3-Scenario Comparison Table */}
       <div className="card" style={{ padding: 0, overflow: 'hidden', marginBottom: 20 }}>
-        <div style={{ padding: '16px 20px', borderBottom: '1px solid #dfe4ec' }}>
+        <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border)' }}>
           <div style={{ fontWeight: 700, fontSize: 15 }}>3-Scenario Comparison</div>
           <div className="text-muted" style={{ fontSize: 12 }}>
             Side-by-side look at your plan, real market averages, and what happens if costs rise 20%.
@@ -271,7 +271,7 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
             <tr className="highlight-row">
               <td>NET MONTHLY PROFIT</td>
               {scenarios.map((s) => (
-                <td key={s.scenario_name} style={{ color: s.net_monthly_profit >= 0 ? '#34d399' : '#fca5a5' }}>
+                <td key={s.scenario_name} style={{ color: s.net_monthly_profit >= 0 ? 'var(--emerald-on-dark)' : 'var(--crimson-on-dark)' }}>
                   {fmtMoney(s.net_monthly_profit, curr)}
                 </td>
               ))}
