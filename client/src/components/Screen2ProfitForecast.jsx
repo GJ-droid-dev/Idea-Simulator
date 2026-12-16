@@ -257,7 +257,7 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
               {scenarios.map((s) => <td key={s.scenario_name}><strong>{fmtMoney(s.actual_sales_kept, curr)}</strong></td>)}
             </tr>
             <tr>
-              <td>Ad Spend</td>
+              <td>Marketing Spend</td>
               {scenarios.map((s) => <td key={s.scenario_name}>{fmtMoney(s.ad_spend, curr)}</td>)}
             </tr>
             <tr>

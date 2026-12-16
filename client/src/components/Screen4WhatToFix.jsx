@@ -269,7 +269,7 @@ export default function Screen4WhatToFix({
             <>
               <div className="grid-3" style={{ marginBottom: 16 }}>
                 <div className="card">
-                  <div className="section-label">Ad Cost Per Customer</div>
+                  <div className="section-label">Marketing Cost Per Customer</div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
                     <span className="text-muted tnum">{fmtMoney(obsResult.summary_cards.cac_before, curr)} →</span>
                     <span className="tnum" style={{ fontSize: 22, fontWeight: 700 }}>
@@ -360,7 +360,7 @@ export default function Screen4WhatToFix({
 
             <div style={{ display: 'grid', gap: 12, marginBottom: 18 }}>
               <label style={{ fontSize: 13, fontWeight: 600 }}>
-                Realized Ad Cost per Customer ({curr === 'INR' ? '₹' : '$'})
+                Realized Marketing Cost per Customer ({curr === 'INR' ? '₹' : '$'})
                 <input
                   type="number"
                   step="0.5"

@@ -25,7 +25,7 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
   // the profitable screen used to show nothing at all.
   const perOrderCosts = [
     { label: 'Product', v: baseline.product_costs / orders, c: 'var(--c6)' },
-    { label: 'Ads', v: baseline.ad_spend / orders, c: 'var(--c5)' },
+    { label: 'Marketing', v: baseline.ad_spend / orders, c: 'var(--c5)' },
     { label: 'Returns', v: (baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total) / orders, c: 'var(--c4)' },
     { label: 'Shipping', v: baseline.forward_shipping_total / orders, c: 'var(--c3)' },
     { label: 'Bills', v: baseline.monthly_bills / orders, c: 'var(--c2)' },

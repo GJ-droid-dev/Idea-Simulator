@@ -138,6 +138,12 @@ def apply_d2c_margin_uplift(cogs_pct: float) -> float:
 # Fallback D2C funnel/ad metrics (used alongside Parquet SQL results or when Parquet is absent)
 # NOTE: `cogs_percentage` here is the RAW listed-company share, matching what the Parquet
 # holds. apply_d2c_margin_uplift() is applied to both in get_benchmarks().
+# fixed_monthly_bills is the one figure here that is not a rate or a unit price, and
+# nothing said what it contained. It is a category average of the overheads that do not
+# move with order volume: rent and warehousing, salaries, utilities, store and software
+# subscriptions, accounting and compliance. It deliberately excludes product cost,
+# shipping, returns handling, payment and marketplace fees, and marketing - the engine
+# charges all of those per order, so counting them here would charge them twice.
 CATEGORY_BENCHMARKS_USD: Dict[str, Dict[str, Any]] = {
     "Apparel": {
         "monthly_visitors": 25000,

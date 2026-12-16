@@ -65,7 +65,7 @@ export default function ScreenOurUnderstanding({
             <div className="card" style={{ marginBottom: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <span className="section-label" style={{ margin: 0 }}>
-                  A. Traffic &amp; Marketing
+                  A. Price, Product Cost &amp; Traffic
                 </span>
                 <span className="mono text-muted" style={{ fontSize: 11 }}>
                   {twin.category} · {twin.geography}
@@ -107,11 +107,11 @@ export default function ScreenOurUnderstanding({
                 <div className="assumption-top">
                   <div>
                     <div style={{ fontWeight: 600, fontSize: 14 }}>
-                      {rowLabel(twin.customer_acquisition_cost, isNew ? 'Planned Ad Cost per New Customer' : 'Actual Ad Cost per New Customer', 'Ad Cost per New Customer')}{' '}
+                      {rowLabel(twin.customer_acquisition_cost, isNew ? 'Planned Marketing Cost per New Customer' : 'Actual Marketing Cost per New Customer', 'Marketing Cost per New Customer')}{' '}
                       {provenanceBadge(twin.customer_acquisition_cost)}
                     </div>
                     <div className="text-muted" style={{ fontSize: 12 }}>
-                      How much you pay in ads to win one customer
+                      What it costs you in marketing to win one customer
                     </div>
                   </div>
                   <div className="num-input-box">
@@ -165,6 +165,81 @@ export default function ScreenOurUnderstanding({
                   onChange={(e) => onParamChange('average_order_value', Number(e.target.value))}
                 />
               </div>
+
+              {/* What the product costs. Never asked outright - it is worked back from
+                  the gross-margin band, which is a wide guess - and after the duplicate
+                  numbers came off this screen there was nowhere at all to set it, while
+                  the forecast called it the biggest cost and What to Fix led with
+                  cutting it. Asked in money per unit here, because that is the figure a
+                  seller knows; the percentage follows from it and the price. */}
+              <div className="assumption-row">
+                <div className="assumption-top">
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>
+                      What one unit costs you{' '}
+                      {provenanceBadge(twin.cogs_percentage)}
+                    </div>
+                    <div className="text-muted" style={{ fontSize: 12 }}>
+                      What you pay for the product itself &mdash;{' '}
+                      {(twin.cogs_percentage.nominal * 100).toFixed(0)}% of the{' '}
+                      {fmtMoney(twin.average_order_value.nominal, curr)} you charge
+                    </div>
+                  </div>
+                  <div className="num-input-box">
+                    <span>{curr === 'INR' ? '₹' : '$'}</span>
+                    <input
+                      type="number"
+                      step="1"
+                      value={Math.round(twin.average_order_value.nominal * twin.cogs_percentage.nominal)}
+                      onChange={(e) => {
+                        const price = twin.average_order_value.nominal || 1;
+                        const share = Number(e.target.value) / price;
+                        onParamChange('cogs_percentage', Math.max(0.01, Math.min(0.95, share)));
+                      }}
+                    />
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={1}
+                  max={95}
+                  step={1}
+                  value={Math.round(twin.cogs_percentage.nominal * 100)}
+                  onChange={(e) => onParamChange('cogs_percentage', Number(e.target.value) / 100)}
+                />
+              </div>
+
+              {/* Conversion rate lost its only control with the same removal. */}
+              <div className="assumption-row" style={{ marginBottom: 0 }}>
+                <div className="assumption-top">
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 14 }}>
+                      {rowLabel(twin.site_conversion_rate, 'Visitors Who Actually Buy', 'Visitors Who Buy')}{' '}
+                      {provenanceBadge(twin.site_conversion_rate)}
+                    </div>
+                    <div className="text-muted" style={{ fontSize: 12 }}>
+                      Out of every 100 people who land on the store
+                    </div>
+                  </div>
+                  <div className="num-input-box">
+                    <input
+                      type="number"
+                      step="0.1"
+                      value={(twin.site_conversion_rate.nominal * 100).toFixed(2)}
+                      onChange={(e) => onParamChange('site_conversion_rate', Number(e.target.value) / 100)}
+                    />
+                    <span>%</span>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={0.1}
+                  max={10}
+                  step={0.1}
+                  value={twin.site_conversion_rate.nominal * 100}
+                  onChange={(e) => onParamChange('site_conversion_rate', Number(e.target.value) / 100)}
+                />
+              </div>
             </div>
 
             {/* Operations & Bills */}
@@ -216,6 +291,23 @@ export default function ScreenOurUnderstanding({
                     />
                   </div>
                 </div>
+              </div>
+
+              {/* A single category average was subtracted every month under a name that
+                  said nothing about what was in it, so a founder could neither check it
+                  nor correct it. What it covers, and what it deliberately does not,
+                  both matter: the excluded costs are counted per order elsewhere, and
+                  adding them here would charge the business for them twice. */}
+              <div className="bills-note">
+                <b>Monthly bills</b> is everything you pay whether you sell nothing or a
+                thousand orders &mdash; rent and warehousing, salaries, electricity and
+                internet, your store and software subscriptions, and accounting or
+                compliance fees.
+                <br />
+                It deliberately leaves out product cost, shipping, returns handling,
+                payment and marketplace fees, and marketing. Those rise with every order,
+                so the forecast counts them per order instead &mdash; putting them here
+                too would charge you twice.
               </div>
             </div>
 

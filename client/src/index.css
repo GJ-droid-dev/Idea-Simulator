@@ -2111,3 +2111,18 @@ input[type='range'] {
 }
 .wtf-verdict.short { background: #fef3c7; border: 1px solid #fcd34d; color: #78350f; }
 .wtf-verdict.enough { background: #d1fae5; border: 1px solid #6ee7b7; color: #065f46; }
+
+/* Monthly bills was a single category average under a name that said nothing about
+   what was in it. This spells out both what it covers and what it leaves to the
+   per-order costs. */
+.bills-note {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-muted, #f6f3ee);
+  border: 1px solid var(--border, #e3dcd1);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-muted, #5b5349);
+}
+.bills-note b { color: var(--text, #2d2820); }

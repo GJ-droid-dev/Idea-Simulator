@@ -262,7 +262,7 @@ def compute_sensitivity_levers(twin: BusinessDigitalTwin, base: ScenarioMetrics)
     levers_raw.append(
         SensitivityLever(
             id="cac",
-            label="Lower Ad Costs by 10%",
+            label="Lower Marketing Costs by 10%",
             description="Better ad creative & lower cost per click",
             extra_monthly_cash=round(max(0.0, s_cac.net_monthly_profit - base.net_monthly_profit), 2),
             profit_boost_pct=0.0,
@@ -322,7 +322,7 @@ def build_reality_checks(
             RealityCheckAlert(
                 alert_id="CAC_TOO_LOW",
                 severity="CRITICAL_CONTRADICTION",
-                title="Your Ad Cost Looks Too Low",
+                title="Your Marketing Cost Looks Too Low",
                 message=(
                     f"You entered {_fmt_money(twin.customer_acquisition_cost.nominal, curr)} to get a customer, "
                     f"but real {twin.category.lower()} stores pay {_fmt_money(bench_cac, curr)} on average "
@@ -413,7 +413,7 @@ def build_reality_checks(
                     alert_id="Q_PRICE_ONLY",
                     severity="PLAUSIBILITY_WARNING",
                     title="Price-Only Differentiation Risk",
-                    message="Competing solely on lower price compresses gross margins when paid ad costs rise.",
+                    message="Competing solely on lower price compresses gross margins when marketing costs rise.",
                 )
             )
         elif flag == "QCOMMERCE_SLA_THREAT":
@@ -490,7 +490,7 @@ def build_experiments(
                 title="Validate Unit Margin with a Small Batch + Sizing Quiz",
                 badge="PRIORITY #1 PRE-LAUNCH VALIDATION TEST",
                 assumption_tested=f"Can you hold {top_lever.label.lower()} ({top_lever.improved_value_display}) from Day 1?",
-                method="Pre-sell a micro-batch of 50 units with an embedded 3-question fit/preference quiz before scaling ad spend.",
+                method="Pre-sell a micro-batch of 50 units with an embedded 3-question fit/preference quiz before scaling marketing spend.",
                 test_cost=99.0 if curr == CurrencyCode.USD else 2500.0,
                 expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
                 pass_fail_threshold=f"{top_lever.label} target hit: {top_lever.improved_value_display}",
@@ -528,7 +528,7 @@ def build_experiments(
             priority=2,
             title="UGC Ad Creative Refresh to Lower CAC",
             badge="PAID ACQUISITION",
-            assumption_tested="Can 4 creator-style videos reduce ad cost per customer by 10–15%?",
+            assumption_tested="Can 4 creator-style videos reduce marketing cost per customer by 10–15%?",
             method="Test 4 short-form UGC hooks with a capped daily test budget.",
             test_cost=250.0 if curr == CurrencyCode.USD else 8000.0,
             expected_monthly_savings=round(levers[1].extra_monthly_cash if len(levers) > 1 else 1200.0, 2),
@@ -617,10 +617,10 @@ def build_plain_summary(
         )
     if baseline.bottleneck_hit:
         suggestions.append(
-            f"Pause extra ad spend or expand daily packing capacity above {int(twin.daily_packing_limit.nominal)} boxes/day before scaling traffic."
+            f"Pause extra marketing spend or expand daily packing capacity above {int(twin.daily_packing_limit.nominal)} boxes/day before scaling traffic."
         )
     if twin.customer_acquisition_cost.nominal > market_average.ad_spend / max(1, market_average.orders_placed):
-        suggestions.append("Refresh ad creatives (UGC hooks) or raise AOV via 2-pack bundles so ad spend stays profitable.")
+        suggestions.append("Refresh ad creatives (UGC hooks) or raise AOV via 2-pack bundles so marketing spend stays profitable.")
     if not suggestions:
         suggestions.append(f"Focus on {top_lever.label.lower()} ({top_lever.current_value_display} → {top_lever.improved_value_display}) to add +{_fmt_money(top_lever.extra_monthly_cash, curr)}/mo.")
 
@@ -700,7 +700,7 @@ def compute_breakeven_path(twin: BusinessDigitalTwin, baseline: ScenarioMetrics)
 
     # Best single lever, and what it leaves behind.
     singles = [
-        ("Cut ad cost per customer by 20%", net(cac_override=cac * 0.80)),
+        ("Cut marketing cost per customer by 20%", net(cac_override=cac * 0.80)),
         ("Halve returns", net(return_rate_override=max(0.02, ret * 0.50))),
         ("Cut product cost by 8 points", net(cogs_pct_override=max(0.10, cogs - 0.08))),
         ("Raise the price 20%", net(aov_override=aov * 1.20)),
@@ -729,7 +729,7 @@ def compute_breakeven_path(twin: BusinessDigitalTwin, baseline: ScenarioMetrics)
         best_single_recovers=round(best_net - base_net, 2),
         best_single_remaining_gap=round(abs(min(0.0, best_net)), 2),
         combo_steps=[
-            "Cut ad cost per customer by 20%",
+            "Cut marketing cost per customer by 20%",
             "Halve returns",
             "Cut product cost by 8 points",
         ],
@@ -877,13 +877,13 @@ def compute_observation_delta(twin: BusinessDigitalTwin, obs: ObservationInput) 
             why_it_happened="Fewer return labels and less warehouse sorting.",
         ),
         ObservationDeltaRow(
-            metric="Monthly Ad Spend",
+            metric="Monthly Marketing Spend",
             original_forecast=_fmt_money(before.ad_spend, curr),
             actual_results=_fmt_money(after.ad_spend, curr),
             difference=_fmt_money(after.ad_spend - before.ad_spend, curr),
             monthly_savings=_fmt_money(before.ad_spend - after.ad_spend, curr) + "/mo",
             status="better" if after.ad_spend < before.ad_spend else ("worse" if after.ad_spend > before.ad_spend else "neutral"),
-            why_it_happened="Live ad cost per customer synced from store data.",
+            why_it_happened="Live marketing cost per customer synced from store data.",
         ),
         ObservationDeltaRow(
             metric="Monthly Cash Left Over",

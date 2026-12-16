@@ -108,7 +108,7 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
             <span className="section-label">Cash Leak 02</span>
             <span className="pill pill-red">Ad Efficiency</span>
           </div>
-          <div style={{ fontWeight: 700, fontSize: 16 }}>Real Ad Costs</div>
+          <div style={{ fontWeight: 700, fontSize: 16 }}>Real Marketing Costs</div>
           <div className="text-red tnum" style={{ fontSize: 24, margin: '6px 0' }}>
             -{fmtMoney(baseline.ad_spend, curr)}/mo
           </div>
@@ -159,7 +159,7 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
               <td className="text-muted">Manufacturing, packaging, and outbound courier</td>
             </tr>
             <tr>
-              <td>Ad Spend</td>
+              <td>Marketing Spend</td>
               <td className="text-red">-{fmtMoney(baseline.ad_spend, curr)}</td>
               <td className="text-muted">Paid acquisition across {baseline.visitors.toLocaleString()} visitors</td>
             </tr>
@@ -207,7 +207,7 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
               Bottom Line: {simData.headline_takeaway}
             </div>
             <div style={{ fontSize: 13, opacity: 0.9, marginTop: 4 }}>
-              Fix your highest-leverage unit economic leak before scaling ad spend.
+              Fix your highest-leverage unit economic leak before scaling marketing spend.
             </div>
           </div>
         </div>
