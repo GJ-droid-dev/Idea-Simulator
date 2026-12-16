@@ -32,7 +32,13 @@ function gainWords(months) {
 export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
   const { twin, baseline, market_average, stressed, breakeven_path: path } = simData;
   const curr = twin.currency;
-  const cash = twin.starting_cash;
+  // The headline, the tiles and the runway chart have to divide the same cash.
+  // starting_cash is what the founder typed in; available_cash is what is left once
+  // the money a launch spends before it sells anything is gone, and that is what
+  // cash_runway_months is computed from. Dividing the typed figure here put a
+  // nineteen-month first bar directly under a ten-month headline.
+  const cash = baseline.available_cash;
+  const spentUpFront = baseline.starting_cash - baseline.available_cash;
   const money = (v) => fmtMoney(v, curr);
 
   const orders = baseline.orders_shipped || 1;
@@ -318,7 +324,9 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
           <div className="ro-tile">
             <p className="ro-k">CASH TODAY</p>
             <p className="ro-v">{money(cash)}</p>
-            <p className="ro-n">as you entered it</p>
+            <p className="ro-n">
+              {spentUpFront > 0 ? `after ${money(spentUpFront)} of setup` : 'as you entered it'}
+            </p>
           </div>
           <div className="ro-tile">
             <p className="ro-k">LOST EACH MONTH</p>

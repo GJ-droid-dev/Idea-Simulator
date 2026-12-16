@@ -27,11 +27,15 @@ def _pick_next_question(answers: Dict[str, Any], currency: CurrencyCode) -> Opti
             continue
         if q.parent_question_id and q.parent_question_id in answers:
             parent_ans = answers[q.parent_question_id]
-            matched = (
-                q.trigger_option_id in parent_ans
-                if isinstance(parent_ans, list)
-                else parent_ans == q.trigger_option_id
-            )
+            # A follow-up often belongs to several answers rather than one: the
+            # questions that ask a running store for its own figures are owed to
+            # anybody already selling, and "already selling" is two options on the
+            # stage card, not one. A comma-separated trigger means any of these,
+            # which keeps one card where there would otherwise have to be two
+            # identical ones. A single id still behaves exactly as before.
+            wanted = [t.strip() for t in (q.trigger_option_id or "").split(",") if t.strip()]
+            given = parent_ans if isinstance(parent_ans, list) else [parent_ans]
+            matched = any(t in given for t in wanted)
             if q.trigger_option_id is None or matched:
                 return q
 
@@ -55,14 +59,35 @@ def _count_stages() -> int:
     return len({q.stage for q in question_store.list_all()}) or 1
 
 
-def _count_applicable_roots(currency: CurrencyCode) -> int:
+def _follow_up_is_live(q, answers: Dict[str, Any]) -> bool:
+    """Whether a follow-up's trigger has actually fired for this founder."""
+    if not q.parent_question_id or q.parent_question_id not in answers:
+        return False
+    if q.trigger_option_id is None:
+        return True
+    parent_ans = answers[q.parent_question_id]
+    given = parent_ans if isinstance(parent_ans, list) else [parent_ans]
+    wanted = [t.strip() for t in q.trigger_option_id.split(",") if t.strip()]
+    return any(t in given for t in wanted)
+
+
+def _count_applicable_roots(currency: CurrencyCode, answers: Optional[Dict[str, Any]] = None) -> int:
+    """How many questions this founder will actually be asked.
+
+    Follow-ups used to count in the numerator but never the denominator, which was
+    survivable while there were three of them. Now that a store already trading is
+    asked for four figures of its own, a progress bar that ignored them would count
+    twenty-four answers against a total of nineteen. A follow-up counts once its
+    trigger has fired - before that it is not a question this founder will see.
+    """
+    answers = answers or {}
     count = 0
     for q in question_store.list_all():
-        if q.is_follow_up:
-            continue
         if q.question_id == "s5_aov_range_inr" and currency != CurrencyCode.INR:
             continue
         if q.question_id == "s5_aov_range_usd" and currency != CurrencyCode.USD:
+            continue
+        if q.is_follow_up and not _follow_up_is_live(q, answers):
             continue
         count += 1
     return max(1, count)
@@ -275,7 +300,7 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             twin=twin,
             progress_pct=100,
             answered_count=len(answers),
-            total_questions=_count_applicable_roots(twin.currency),
+            total_questions=_count_applicable_roots(twin.currency, answers),
             total_stages=_count_stages(),
             ready_for_forecast=True,
             has_enough_context=True,
@@ -299,7 +324,7 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             twin=twin,
             progress_pct=100,
             answered_count=len(answers),
-            total_questions=_count_applicable_roots(twin.currency),
+            total_questions=_count_applicable_roots(twin.currency, answers),
             total_stages=_count_stages(),
             ready_for_forecast=True,
             has_enough_context=True,
@@ -308,7 +333,7 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
 
     # Path B: Strictly follow the Admin Question Hierarchy (skipping everything already answered)
     next_card = forced_card or _pick_next_question(answers, twin.currency)
-    total_roots = _count_applicable_roots(twin.currency)
+    total_roots = _count_applicable_roots(twin.currency, answers)
     answered_count = len(answers)
     ready = next_card is None
     progress = 100 if ready else min(95, int((answered_count / total_roots) * 100))

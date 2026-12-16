@@ -369,6 +369,59 @@ def build_twin_from_state(
     ret_rate = _param("return_rate", bench["return_rate"], bench["sample_size"], max_cap=0.9)
     bills = _param("fixed_monthly_bills", bench["fixed_monthly_bills"], bench["sample_size"])
 
+    # What a founder can physically pack is the one capacity figure they always know,
+    # and it was coming from a category average. It gates every order the model ships.
+    packing_map = {"under_10": 6.0, "10_25": 17.0, "25_50": 37.0, "50_100": 75.0, "above_100": 150.0}
+    stated_packing = packing_map.get(answers.get("s5_packing_capacity"))
+    if stated_packing:
+        packing = ParameterValue(
+            nominal=stated_packing,
+            min_val=stated_packing * 0.8,
+            max_val=stated_packing * 1.2,
+            provenance=ProvenanceSource.FOUNDER_ESTIMATE,
+            source_note="What you said you can pack in a day",
+            is_unknown=False,
+        )
+
+    # Figures a store that is already trading has, and was being handed averages for.
+    returns_map = {"under_5": 0.03, "5_10": 0.075, "10_20": 0.15, "20_35": 0.275, "above_35": 0.45}
+    stated_returns = returns_map.get(answers.get("s2_actual_returns"))
+    if stated_returns:
+        ret_rate = ParameterValue(
+            nominal=stated_returns,
+            min_val=stated_returns * 0.8,
+            max_val=stated_returns * 1.25,
+            provenance=ProvenanceSource.ACTUAL_30D,
+            source_note="What you told us comes back",
+            is_unknown=False,
+        )
+
+    stated_bills = _safe_float(answers.get("s6_monthly_bills"), 0.0)
+    if stated_bills > 0:
+        bills = ParameterValue(
+            nominal=stated_bills,
+            min_val=stated_bills * 0.9,
+            max_val=stated_bills * 1.15,
+            provenance=ProvenanceSource.ACTUAL_30D,
+            source_note="Your own monthly bills",
+            is_unknown=False,
+        )
+
+    # Orders are what a seller counts; visitors are not. Hold the benchmark
+    # conversion rate and back out the traffic that produces the orders they
+    # actually get, so the whole P&L is built on their number rather than ours.
+    stated_orders = _safe_float(answers.get("s2_actual_orders"), 0.0)
+    if stated_orders > 0 and cvr.nominal > 0:
+        implied_visitors = stated_orders / cvr.nominal
+        visitors = ParameterValue(
+            nominal=implied_visitors,
+            min_val=implied_visitors * 0.85,
+            max_val=implied_visitors * 1.15,
+            provenance=ProvenanceSource.ACTUAL_30D,
+            source_note=f"Worked back from the {stated_orders:,.0f} orders a month you get",
+            is_unknown=False,
+        )
+
     # An exact figure beats a band. A founder who types 600 means 600, not the ₹750
     # midpoint of the ₹500-₹1,000 pill.
     exact_aov = _safe_float(answers.get("s5_exact_aov"), 0.0)
@@ -430,7 +483,22 @@ def build_twin_from_state(
     channel_is_assumed = channel_ans is None
     channel = channel_ans or (base_twin.primary_channel if base_twin else "own_website")
     mkt_fee = 0.25 if channel == "existing_platforms" else (0.08 if channel == "omnichannel" else 0.0)
-    cod_ratio = 0.40 if geography == "India" else 0.0
+    # Cash on delivery was a flat 40% for anyone in India and nobody was asked. It
+    # decides more of the month than almost any other single figure - at 40% with a
+    # 28% refusal rate it destroys roughly one order in nine before anything is sold -
+    # so a founder who knows their own split should be able to say so. The old
+    # hard-coded value survives as the fallback for "not sure" and for a founder who
+    # never reached the question.
+    cod_share_map = {
+        "mostly_prepaid": 0.15,
+        "half_half": 0.45,
+        "mostly_cod": 0.75,
+        "all_cod": 0.95,
+    }
+    cod_ans = answers.get("s1_cod_share")
+    cod_default = 0.40 if geography == "India" else 0.0
+    cod_ratio = cod_share_map.get(cod_ans, cod_default)
+    cod_ratio_is_assumed = cod_ans not in cod_share_map
     cod_fee = 35.0 if geography == "India" else 0.0
 
     # Acquisition cost is only paid on customers who arrived through an ad. A seller
@@ -566,6 +634,34 @@ def build_twin_from_state(
         repeat_share = float(bench.get("repeat_order_share", 0.0))
         repeat_share_is_assumed = repeat_share > 0.0
 
+    # A seller knows what they spend on ads in a month; nobody knows their cost per
+    # customer off the top of their head. So ask the figure they have and divide it by
+    # the customers it actually buys - orders, less the ones from people who already
+    # bought, less the ones who arrived without an ad - which is exactly the population
+    # the engine charges CAC to. Doing it here rather than asking for CAC directly also
+    # means the two can never disagree.
+    stated_ad_spend = _safe_float(answers.get("s2_actual_marketing"), -1.0)
+    if stated_ad_spend >= 0:
+        monthly_orders_for_cac = (
+            stated_orders if stated_orders > 0 else visitors.nominal * cvr.nominal
+        )
+        paid_new_customers = (
+            monthly_orders_for_cac * (1.0 - min(0.95, max(0.0, repeat_share))) * paid_traffic_share
+        )
+        if paid_new_customers >= 1.0:
+            derived_cac = stated_ad_spend / paid_new_customers
+            cac = ParameterValue(
+                nominal=derived_cac,
+                min_val=derived_cac * 0.8,
+                max_val=derived_cac * 1.25,
+                provenance=ProvenanceSource.ACTUAL_30D,
+                source_note=(
+                    f"Your {stated_ad_spend:,.0f} a month of ads, across the "
+                    f"{paid_new_customers:,.0f} new customers it wins"
+                ),
+                is_unknown=False,
+            )
+
     twin = BusinessDigitalTwin(
         venture_name=venture_name,
         idea_summary=base_twin.idea_summary if base_twin else "",
@@ -596,6 +692,7 @@ def build_twin_from_state(
                 ("startup_costs", startup_costs_are_assumed),
                 ("paid_traffic_share", paid_traffic_share_is_assumed),
                 ("repeat_order_share", repeat_share_is_assumed),
+                ("cod_ratio", cod_ratio_is_assumed and geography == "India"),
             )
             if assumed
         ],

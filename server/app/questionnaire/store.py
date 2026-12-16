@@ -17,6 +17,17 @@ DEFAULT_TRIGGER_MAP: Dict[str, str] = {
     "s1_fu_marketplace": "marketplace",
     "s1_fu_subscription": "subscription",
     "s1_fu_direct": "direct_selling",
+    # Comma-separated means any of these; the tracker splits on it. Someone who is
+    # already trading is two options on the stage card, not one, and both of them
+    # own figures the app would otherwise guess at.
+    "s2_actual_orders": "already_selling,existing_expanding",
+    "s2_actual_returns": "already_selling,existing_expanding",
+    "s2_actual_marketing": "already_selling,existing_expanding",
+    "s6_monthly_bills": "already_selling,existing_expanding",
+    # Cash on delivery is an India question. Elsewhere the engine switches the whole
+    # COD block off, so asking would be asking about nothing. Three of the five
+    # geography options are inside India, and all three of them pay cash.
+    "s1_cod_share": "local_india,multi_city_india,pan_india",
 }
 
 

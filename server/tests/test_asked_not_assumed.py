@@ -247,6 +247,10 @@ def test_the_reported_kitchen_storage_case():
             "s6_starting_capital": 200000,
             "s6_launch_spend": 50000,
             "s6_paid_traffic_share": "no_ads",
+            # COD share is asked now rather than fixed at 40% for anyone in India,
+            # so a founder who answered everything has to have answered this too
+            # for nothing to be left assumed.
+            "s1_cod_share": "mostly_cod",
         }
     )
     assert twin.category == "Home"
@@ -254,6 +258,7 @@ def test_the_reported_kitchen_storage_case():
     assert twin.marketplace_take_rate_pct == 0.25
     assert twin.starting_cash == 200000.0
     assert twin.paid_traffic_share == 0.0
+    assert twin.cod_ratio == 0.75
     assert twin.assumed_fields == []
 
     result = run_full_simulation(twin)
@@ -577,3 +582,130 @@ def test_a_retired_social_label_is_rewritten_too(tmp_path):
     assert "Instagram / WhatsApp" in labels
     assert not any("TikTok" in lbl for lbl in labels)
     assert not list(path.parent.glob("*.corrupt-*")), "the fixture no longer parses"
+
+
+# --- numbers a running store already has ----------------------------------
+#
+# The engine needs eighteen figures and asked for four, filling the rest from
+# category averages. These cover the questions that close that gap, and the
+# gating that keeps them away from a founder who could not possibly answer.
+
+
+_TRADING = ("already_selling", "existing_expanding")
+
+
+def _walk(stage: str, geography: str) -> list[str]:
+    """Every question the real tracker asks, in order, for one kind of founder."""
+    from app.models.schemas import CurrencyCode
+    from app.questionnaire.tracker import _pick_next_question
+
+    answers: dict = {}
+    asked: list[str] = []
+    for _ in range(60):
+        q = _pick_next_question(answers, CurrencyCode.INR)
+        if q is None:
+            break
+        asked.append(q.question_id)
+        if q.question_id == "s1_stage":
+            answers[q.question_id] = stage
+        elif q.question_id == "s1_geography":
+            answers[q.question_id] = geography
+        else:
+            answers[q.question_id] = q.options[0].id if q.options else 1000
+    return asked
+
+
+@pytest.mark.parametrize("stage", _TRADING)
+def test_a_trading_store_is_asked_for_its_own_figures(stage):
+    asked = _walk(stage, "pan_india")
+    for qid in ("s2_actual_orders", "s2_actual_returns", "s2_actual_marketing", "s6_monthly_bills"):
+        assert qid in asked, f"{qid} not asked of a store that is already selling"
+
+
+def test_an_idea_is_not_asked_for_figures_it_cannot_have():
+    """A founder with no shop has no returns rate and no ad spend. Asking would
+    only invite a guess, and a guess wearing a founder's provenance is worse than
+    an honest benchmark."""
+    asked = _walk("just_idea", "pan_india")
+    for qid in ("s2_actual_orders", "s2_actual_returns", "s2_actual_marketing", "s6_monthly_bills"):
+        assert qid not in asked, f"{qid} asked of someone with nothing to report"
+
+
+def test_cash_on_delivery_is_asked_in_india_and_nowhere_else():
+    """Outside India the engine switches the whole COD block off, so the question
+    would be about nothing."""
+    assert "s1_cod_share" in _walk("just_idea", "pan_india")
+    assert "s1_cod_share" not in _walk("just_idea", "international")
+
+
+def test_everyone_is_asked_what_they_can_pack():
+    for stage in ("just_idea", "already_selling"):
+        assert "s5_packing_capacity" in _walk(stage, "pan_india")
+
+
+def test_a_follow_up_can_trigger_on_more_than_one_answer():
+    """Already selling is two options on the stage card, and both own the same
+    figures, so one card has to serve both rather than being duplicated."""
+    from app.questionnaire.store import DEFAULT_TRIGGER_MAP
+
+    trigger = DEFAULT_TRIGGER_MAP["s2_actual_orders"]
+    assert "," in trigger
+    assert set(trigger.split(",")) == set(_TRADING)
+
+
+def test_the_founders_own_figures_replace_the_benchmarks():
+    bench_twin = _twin(answers={"s1_category": ["Home"], "s1_geography": "pan_india"})
+    told_twin = _twin(
+        answers={
+            "s1_category": ["Home"],
+            "s1_geography": "pan_india",
+            "s1_cod_share": "mostly_prepaid",
+            "s5_packing_capacity": "25_50",
+            "s2_actual_orders": 500,
+            "s2_actual_returns": "5_10",
+            "s6_monthly_bills": 90000,
+        }
+    )
+    assert bench_twin.cod_ratio == 0.40 and told_twin.cod_ratio == 0.15
+    assert told_twin.return_rate.nominal == 0.075
+    assert told_twin.fixed_monthly_bills.nominal == 90000.0
+    assert told_twin.daily_packing_limit.nominal == 37.0
+    # Orders are what a seller counts, so traffic is worked back from them.
+    assert told_twin.monthly_visitors.nominal == pytest.approx(
+        500 / told_twin.site_conversion_rate.nominal
+    )
+    for field in ("return_rate", "fixed_monthly_bills", "daily_packing_limit", "monthly_visitors"):
+        assert getattr(told_twin, field).provenance != ProvenanceSource.BENCHMARK_AVG
+
+
+def test_ad_spend_becomes_a_cost_per_customer():
+    """Nobody knows their cost per customer off the top of their head; everybody
+    knows what they spend in a month. The division has to land on the same
+    population the engine charges acquisition to."""
+    twin = _twin(
+        answers={
+            "s1_category": ["Home"],
+            "s1_geography": "pan_india",
+            "s2_actual_orders": 500,
+            "s2_actual_marketing": 120000,
+            "s6_paid_traffic_share": "all_paid",
+        }
+    )
+    new_customers = 500 * (1.0 - twin.repeat_order_share) * twin.paid_traffic_share
+    assert twin.customer_acquisition_cost.nominal == pytest.approx(120000 / new_customers, rel=1e-3)
+    assert twin.customer_acquisition_cost.provenance == ProvenanceSource.ACTUAL_30D
+
+
+def test_no_ad_spend_means_no_acquisition_cost():
+    """A seller living off marketplace search who says they spend nothing should
+    not be handed the category's ad cost anyway."""
+    twin = _twin(
+        answers={
+            "s1_category": ["Home"],
+            "s1_geography": "pan_india",
+            "s2_actual_orders": 500,
+            "s2_actual_marketing": 0,
+            "s6_paid_traffic_share": "all_paid",
+        }
+    )
+    assert twin.customer_acquisition_cost.nominal == 0.0
