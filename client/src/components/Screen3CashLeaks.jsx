@@ -15,6 +15,39 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
 
   const dailyLoss = baseline.net_monthly_profit < 0 ? baseline.net_monthly_profit / 30 : 0;
 
+  const newOrders = baseline.new_customer_orders;
+  const repeatOrders = baseline.repeat_orders;
+  const orderCount = Math.round(baseline.orders_placed);
+
+  // The four cost buckets, exactly as the table below lists them, so a swatch on
+  // each row ties it to its segment. Ranked largest first and shaded darkest first:
+  // the table already prints every figure, so the bar's job is the one thing a
+  // column of numbers does not give at a glance - which bucket is the big one.
+  const costParts = [
+    { key: 'product', label: 'Product & shipping', v: baseline.product_costs + baseline.forward_shipping_total },
+    { key: 'marketing', label: 'Marketing', v: baseline.ad_spend },
+    {
+      key: 'returns',
+      label: 'Returns & RTO',
+      v: baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total,
+    },
+    { key: 'fees', label: 'Fees & bills', v: baseline.card_and_platform_fees + baseline.monthly_bills },
+  ];
+  const ranked = [...costParts].sort((a, b) => b.v - a.v);
+  const COST_RAMP = ['var(--c6)', 'var(--c5)', 'var(--c4)', 'var(--c3)'];
+  const shade = {};
+  ranked.forEach((p, i) => {
+    shade[p.key] = COST_RAMP[i];
+  });
+
+  // Money in and money out as two rows on one scale, rather than one bar split into
+  // shares. When a business loses money the costs exceed the sales, so the parts do
+  // not fit inside the whole and a part-to-whole bar would have to lie about it.
+  // Two rows on a shared scale show the overshoot as what it is: the gap.
+  const totalCosts = costParts.reduce((s, p) => s + p.v, 0);
+  const sales = baseline.gross_sales;
+  const scaleMax = Math.max(totalCosts, sales, 1);
+
   return (
     <div>
       <div className="page-header">
@@ -115,6 +148,33 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
           <div className="text-muted" style={{ fontSize: 12.5 }}>
             Acquiring a customer costs {fmtMoney(twin.customer_acquisition_cost.nominal, curr)} before product &amp; shipping costs.
           </div>
+
+          {/* Marketing buys a customer, not an order: a repeat order from someone you
+              already won costs nothing to win again. The engine has always worked this
+              way, but the page only ever showed the total, so a founder reading
+              "a customer costs X" had no way to see how many of their orders actually
+              carry that cost. */}
+          <div className="leak-split">
+            <div className="leak-split-bar" aria-hidden="true">
+              <span style={{ flexGrow: Math.max(newOrders, 0.001) }} />
+              <i style={{ flexGrow: Math.max(repeatOrders, 0.001) }} />
+            </div>
+            <div className="leak-split-note">
+              {repeatOrders < 1 ? (
+                <>
+                  All <strong>{orderCount}</strong> orders are first orders. You pay to win
+                  every one of them, because nobody comes back.
+                </>
+              ) : (
+                <>
+                  <strong>{Math.round(newOrders)}</strong> of {orderCount} orders are first
+                  orders and carry this cost. The other{' '}
+                  <strong>{Math.round(repeatOrders)}</strong> are repeats &mdash; already
+                  paid for, free to win again.
+                </>
+              )}
+            </div>
+          </div>
         </div>
 
         <div className="card" style={{ borderTop: '3px solid var(--brand-accent)' }}>
@@ -139,6 +199,37 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
         <div style={{ padding: '14px 18px', borderBottom: '1px solid #dfe4ec', fontWeight: 700 }}>
           Monthly Money Breakdown
         </div>
+
+        <div className="mmb">
+          <div className="mmb-row">
+            <div className="mmb-lab">Money in</div>
+            <div className="mmb-track">
+              <span className="mmb-in" style={{ width: `${(sales / scaleMax) * 100}%` }} />
+            </div>
+            <div className="mmb-fig tnum">{fmtMoney(sales, curr)}</div>
+          </div>
+          <div className="mmb-row">
+            <div className="mmb-lab">Money out</div>
+            <div className="mmb-track">
+              {ranked.map((p) => (
+                <span
+                  key={p.key}
+                  className="mmb-seg"
+                  style={{ width: `${(p.v / scaleMax) * 100}%`, background: shade[p.key] }}
+                  title={`${p.label}: ${fmtMoney(p.v, curr)}`}
+                />
+              ))}
+            </div>
+            <div className="mmb-fig tnum">{fmtMoney(totalCosts, curr)}</div>
+          </div>
+          <div className="mmb-note">
+            {ranked[0].label} is your biggest cost at {fmtMoney(ranked[0].v, curr)} a month.{' '}
+            {baseline.net_monthly_profit < 0
+              ? `Costs run ${fmtMoney(Math.abs(baseline.net_monthly_profit), curr)} past what you sell.`
+              : `Sales run ${fmtMoney(baseline.net_monthly_profit, curr)} past what they cost.`}
+          </div>
+        </div>
+
         <table className="data-table">
           <thead>
             <tr>
@@ -154,24 +245,24 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
               <td className="text-muted">Total money coming in from {baseline.orders_shipped} shipped orders</td>
             </tr>
             <tr>
-              <td>Product &amp; Shipping Costs</td>
+              <td><span className="row-swatch" style={{ background: shade.product }} />Product &amp; Shipping Costs</td>
               <td className="text-red">-{fmtMoney(baseline.product_costs + baseline.forward_shipping_total, curr)}</td>
               <td className="text-muted">Manufacturing, packaging, and outbound courier</td>
             </tr>
             <tr>
-              <td>Marketing Spend</td>
+              <td><span className="row-swatch" style={{ background: shade.marketing }} />Marketing Spend</td>
               <td className="text-red">-{fmtMoney(baseline.ad_spend, curr)}</td>
               <td className="text-muted">Paid acquisition across {baseline.visitors.toLocaleString()} visitors</td>
             </tr>
             <tr>
-              <td>Returns, Restocking &amp; COD RTO</td>
+              <td><span className="row-swatch" style={{ background: shade.returns }} />Returns, Restocking &amp; COD RTO</td>
               <td className="text-red">
                 -{fmtMoney(baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total, curr)}
               </td>
               <td className="text-muted">Lost sales + reverse courier fees</td>
             </tr>
             <tr>
-              <td>Card, Platform &amp; Monthly Bills</td>
+              <td><span className="row-swatch" style={{ background: shade.fees }} />Card, Platform &amp; Monthly Bills</td>
               <td className="text-red">-{fmtMoney(baseline.card_and_platform_fees + baseline.monthly_bills, curr)}</td>
               <td className="text-muted">Gateway/marketplace fees + fixed overhead</td>
             </tr>

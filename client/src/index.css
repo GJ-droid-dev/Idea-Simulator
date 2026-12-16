@@ -2163,3 +2163,84 @@ input[type='range'] {
   fill: var(--text-muted, #857a6b);
 }
 .ro-runrow:hover .ro-runtrack { fill: #e7dccb; }
+
+/* ---- cash leaks: who you pay to reach, and where the money goes ----------
+   Two additions that surface numbers the engine already had and the page never
+   printed. The split bar shows how many orders actually carry marketing cost;
+   the money bar ranks the four cost buckets, which a column of figures does not
+   give at a glance. The table below prints every figure, so the bar carries no
+   text of its own and a swatch on each row replaces a legend. */
+.leak-split { margin-top: 10px; }
+.leak-split-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin-bottom: 6px;
+}
+.leak-split-bar span,
+.leak-split-bar i {
+  border-radius: 4px;
+  min-width: 3px;
+}
+.leak-split-bar span { background: var(--c5); }
+.leak-split-bar i { background: #e3d9c7; }
+.leak-split-note {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-muted, #857a6b);
+}
+.leak-split-note strong { color: var(--text, #2d2820); }
+
+.mmb {
+  padding: 16px 18px 14px;
+  border-bottom: 1px solid #dfe4ec;
+}
+.mmb-row {
+  display: grid;
+  grid-template-columns: 78px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.mmb-lab {
+  font-size: 12.5px;
+  color: var(--text-muted, #857a6b);
+  text-align: right;
+}
+.mmb-track {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+}
+.mmb-in {
+  background: #d9c9ab;
+  border-radius: 4px;
+}
+.mmb-seg {
+  border-radius: 4px;
+  min-width: 3px;
+}
+.mmb-fig {
+  font-size: 13px;
+  font-weight: 650;
+  min-width: 92px;
+  text-align: right;
+}
+.mmb-note {
+  font-size: 12.5px;
+  color: var(--text-muted, #857a6b);
+  padding-left: 90px;
+}
+.row-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  margin-right: 8px;
+  vertical-align: baseline;
+}
+@media (max-width: 640px) {
+  .mmb-row { grid-template-columns: 62px 1fr; }
+  .mmb-fig { grid-column: 2; text-align: left; min-width: 0; }
+  .mmb-note { padding-left: 0; }
+}
