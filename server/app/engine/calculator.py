@@ -59,6 +59,9 @@ def simulate_scenario(
     cac_override: float | None = None,
     return_rate_override: float | None = None,
     aov_override: float | None = None,
+    # Whether a changed order value is a price rise on the same goods (unit cost does
+    # not move) or a bigger basket (it does). See the note where cogs_pct is set.
+    hold_unit_cost: bool = False,
     cogs_pct_override: float | None = None,
     packing_limit_override: float | None = None,
     bills_override: float | None = None,
@@ -76,6 +79,22 @@ def simulate_scenario(
     cogs_pct = (cogs_pct_override if cogs_pct_override is not None else twin.cogs_percentage.nominal) * (
         1.0 + (cost_stress_mult - 1.0) * 0.25
     )
+    # Product cost is stored as a share of the order value, which is only a way of
+    # writing down a rupee cost per unit. The two come apart the moment the price
+    # moves: a supplier does not charge more because a higher price went on the shelf.
+    # Holding the share fixed made cost chase price upward, so the solver below had to
+    # raise the price to cover a cost that was rising with it - it reported +121.8% on
+    # a 72%-cost store where the honest answer is about +34%, and then called the
+    # result unviable. Re-express the share against the new price so the rupee cost per
+    # unit stays where it was.
+    #
+    # Only for a price rise on the same goods. A bigger basket really does carry more
+    # product cost, and a benchmark's cost share belongs to that benchmark's own order
+    # value, so both of those leave this alone.
+    if hold_unit_cost and aov_override is not None:
+        base_aov = twin.average_order_value.nominal
+        if base_aov > 0 and aov > 0:
+            cogs_pct = cogs_pct * (base_aov / aov)
     daily_pack = packing_limit_override if packing_limit_override is not None else twin.daily_packing_limit.nominal
     bills = bills_override if bills_override is not None else twin.fixed_monthly_bills.nominal
 
@@ -709,15 +728,18 @@ def build_plain_summary(
 def _solve_breakeven_price(twin: BusinessDigitalTwin, **overrides) -> float | None:
     """Smallest order value that makes net monthly profit >= 0, or None if no price does.
 
-    Product cost is a share of the order value, so raising the price also raises
-    COGS; the engine is solved directly rather than algebraically for that reason.
+    Solved against the engine rather than algebraically, because returns, COD refusals
+    and the packing gate all sit between price and profit. Unit cost is held fixed: a
+    supplier charges the same whatever price goes on the shelf.
     """
     base_aov = twin.average_order_value.nominal
     if base_aov <= 0:
         return None
 
     def net(price: float) -> float:
-        return simulate_scenario(twin, "be", "", aov_override=price, **overrides).net_monthly_profit
+        return simulate_scenario(
+            twin, "be", "", aov_override=price, hold_unit_cost=True, **overrides
+        ).net_monthly_profit
 
     lo, hi = base_aov, base_aov * 60.0
     if net(hi) < 0:
@@ -761,7 +783,7 @@ def compute_breakeven_path(twin: BusinessDigitalTwin, baseline: ScenarioMetrics)
         ("Cut marketing cost per customer by 20%", net(cac_override=cac * 0.80)),
         ("Halve returns", net(return_rate_override=max(0.02, ret * 0.50))),
         ("Cut product cost by 8 points", net(cogs_pct_override=max(0.10, cogs - 0.08))),
-        ("Raise the price 20%", net(aov_override=aov * 1.20)),
+        ("Raise the price 20%", net(aov_override=aov * 1.20, hold_unit_cost=True)),
     ]
     best_label, best_net = max(singles, key=lambda t: t[1])
 

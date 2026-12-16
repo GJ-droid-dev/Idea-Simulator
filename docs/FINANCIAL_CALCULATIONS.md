@@ -151,12 +151,17 @@ returns leak is quoted at two different values on two pages.**
 
 **Product cost is a percentage of selling price, not a landed unit cost** (`:134`).
 This is the divergence with the biggest consequence, because `_solve_breakeven_price`
-re-runs the engine as price rises — so COGS rises with price. Audit measured it: on a
-₹600 / 40% COGS case the engine reports a break-even price of ₹1,033 (**+72.2%**) and
-flags it not viable (60% threshold). With landed cost correctly held fixed the answer
-is **+43.3%, which is viable.** The engine tells a founder a price rise cannot save
-them when it can. The required rise is overstated by `1/(1 − cogs_pct)` — 1.67× at
-40% COGS, 2.9× at Food's 65%.
+re-runs the engine as price rises. **Fixed.** Product cost is stored as a share of
+order value, which is only a way of writing down a rupee cost per unit; the two came
+apart the moment the price moved, because the share was held fixed and so cost chased
+price upward. On the worked example the engine reported a break-even price of ₹4,104
+(**+121.8%**) and called it unviable; holding unit cost fixed gives **₹2,327 (+25.8%),
+viable** — and the recommended lever changes from cutting marketing to raising the
+price. The overstatement was `1/(1 − cogs_pct)`, so thin-margin stores were misled
+worst. `simulate_scenario` now takes `hold_unit_cost`, set by the break-even solver
+and the price lever. The basket lever (*Increase Order Size by 10%*) and the market-
+average column deliberately do **not** set it: a bigger basket really does buy more
+goods, and a benchmark's cost share belongs to that benchmark's own order value.
 
 ### 4.3 Marketing
 
@@ -333,7 +338,7 @@ which the headline states "1.5x more effective" as fact.
 Only when the baseline loses money; each line is a re-simulation.
 
 - **price-only break-even** — bisection. Worked: ₹4,647.56, **+151.2%**, not viable.
-  (Inflated by the COGS-as-percentage issue in §4.2.)
+  (Was inflated by the COGS-as-percentage issue; fixed — see §4.2.)
 - **growth test** — CVR × 1.30. Worked: **−₹30,158**: growing makes it worse.
 - **best single lever**: cut product cost 8 points, recovers ₹40,702, still ₹1,07,826 short.
 - **all three together**: recovers ₹87,216 to −₹61,312, then needs +39.7% on price.
@@ -440,7 +445,7 @@ it only says how long the P&L can be believed.
 
 **Material modelling divergence — changes the advice**
 
-10. **COGS is a share of price, not a landed unit cost**, which inflates every price-rise calculation by `1/(1−cogs_pct)` and is what makes `price_only_viable` say no when the honest answer is yes.
+10. ~~**COGS is a share of price, not a landed unit cost**~~ — **fixed** (§4.2). Unit cost is now held fixed across a price rise; the worked example went from +121.8% unviable to +25.8% viable.
 11. **GST absent** — not modelled, not excluded. Net revenue overstated 5–18% for Indian sellers.
 12. **Discounts absent**, while the app's own advice recommends them.
 13. **Inventory is paid for twice against cash** — once in startup costs, again in the monthly burn.

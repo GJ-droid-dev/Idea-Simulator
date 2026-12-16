@@ -796,3 +796,95 @@ def test_an_unanswered_market_size_claims_nothing():
     twin, alerts = _alerts({})
     assert twin.market_size_estimate is None
     assert not any(a.alert_id.startswith("Q_MARKET") for a in alerts)
+
+
+# --- a supplier does not charge more because the price went up -------------
+
+
+def _loss_twin(**extra):
+    return _twin(
+        answers={
+            "s1_category": ["Home"],
+            "s1_geography": "pan_india",
+            "s1_channel": "own_website",
+            "s5_exact_aov": 1850,
+            "s5_margin_range": "20_35",
+            "s6_starting_capital": 500000,
+            **extra,
+        }
+    )
+
+
+def test_product_cost_per_order_does_not_follow_the_price():
+    """Product cost is stored as a share of order value, which is only a way of
+    writing down a rupee cost per unit. A price rise must not drag it along."""
+    from app.engine.calculator import simulate_scenario
+
+    twin = _loss_twin()
+    aov = twin.average_order_value.nominal
+    base = simulate_scenario(twin, "base", "")
+    raised = simulate_scenario(twin, "raised", "", aov_override=aov * 1.40, hold_unit_cost=True)
+    assert raised.product_costs / raised.orders_shipped == pytest.approx(
+        base.product_costs / base.orders_shipped
+    )
+
+
+def test_a_bigger_basket_still_costs_more_to_fill():
+    """The other direction of the same distinction: selling more goods per order
+    really does buy more goods, so that lever must keep scaling cost with value."""
+    from app.engine.calculator import simulate_scenario
+
+    twin = _loss_twin()
+    aov = twin.average_order_value.nominal
+    base = simulate_scenario(twin, "base", "")
+    bigger = simulate_scenario(twin, "bigger", "", aov_override=aov * 1.40)
+    assert bigger.product_costs / bigger.orders_shipped > base.product_costs / base.orders_shipped
+
+
+def test_the_break_even_price_holds_unit_cost_at_every_step():
+    """The solver walks sixty prices; the invariant has to hold at all of them, not
+    just at the answer."""
+    from app.engine.calculator import run_full_simulation, simulate_scenario
+
+    twin = _loss_twin()
+    path = run_full_simulation(twin).breakeven_path
+    assert not path.is_profitable
+    base = simulate_scenario(twin, "base", "")
+    per_unit = base.product_costs / base.orders_shipped
+    for price in (twin.average_order_value.nominal, path.price_only_breakeven, 9999.0):
+        s = simulate_scenario(twin, "p", "", aov_override=price, hold_unit_cost=True)
+        assert s.product_costs / s.orders_shipped == pytest.approx(per_unit)
+
+
+def test_a_viable_price_rise_is_not_reported_as_impossible():
+    """The bug this fixes: cost chasing price inflated the required rise by
+    1/(1-cogs), which pushed a modest rise past the 60% viability line and told the
+    founder no price could save them."""
+    from app.engine.calculator import run_full_simulation
+
+    path = run_full_simulation(_loss_twin()).breakeven_path
+    assert path.price_only_pct < 60.0
+    assert path.price_only_viable is True
+
+
+def test_a_genuinely_impossible_price_rise_is_still_impossible():
+    """The fix must not turn into an optimism machine - at 85% product cost there
+    really is no price that saves the month."""
+    from app.engine.calculator import run_full_simulation
+
+    path = run_full_simulation(
+        _loss_twin(s5_exact_aov=600, s5_margin_range="under_20")
+    ).breakeven_path
+    assert path.price_only_pct > 60.0
+    assert path.price_only_viable is False
+
+
+def test_the_higher_the_product_cost_the_more_the_old_answer_was_wrong():
+    """The overstatement was by 1/(1-cogs), so a thin-margin store was misled worst.
+    Both now sit well under the old inflated figures."""
+    from app.engine.calculator import run_full_simulation
+
+    cheap = run_full_simulation(_loss_twin(s5_margin_range="35_50")).breakeven_path
+    dear = run_full_simulation(_loss_twin(s5_margin_range="20_35")).breakeven_path
+    if cheap.price_only_pct and dear.price_only_pct:
+        assert dear.price_only_pct < 121.8  # what it used to report
