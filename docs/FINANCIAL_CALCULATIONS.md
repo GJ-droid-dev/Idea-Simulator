@@ -367,7 +367,7 @@ s1_stage -> s1_category -> s1_geography -> s1_business_type -> s1_fu_direct
 -> s6_launch_spend
 ```
 
-### 8.1 Five questions are asked and the answers thrown away
+### 8.1 Three questions are asked and the answers thrown away
 
 Counting references to each question id across the mapper, engine and agents:
 
@@ -376,31 +376,53 @@ Counting references to each question id across the mapper, engine and agents:
 | `s1_fu_direct` | 0 | **Asked, discarded** |
 | `s1_fu_marketplace` | 0 | **Asked, discarded** (on its trigger) |
 | `s1_fu_subscription` | 0 | **Asked, discarded** (on its trigger) |
-| `s2_market_size` | 0 | **Asked, discarded** |
-| `s4_market_crowding` | 0 | **Asked, discarded** |
+| `s2_market_size` | 1 | Now used — bounds how many times the month can repeat (§8.3) |
+| `s4_market_crowding` | 1 | Now used — lifts a benchmark cost per customer (§8.3) |
 | `s3_frequency` | 1 | Used — sets `repeat_order_share` |
 | `s5_margin_range` | 7 | Used — sets `cogs_percentage` |
 | `s2_evidence` | 5 | Used — risk flags |
 | everything else | 1–4 | Used |
 
-The founder answers five questions whose answers reach nothing. That is the opposite
-of the problem in §8.2: here the friction is spent and nothing is bought with it.
+The three sourcing and billing follow-ups remain pure friction: the founder answers
+them and nothing downstream looks.
 
-### 8.2 Seven P&L inputs are never asked at all
+### 8.2 Which P&L inputs are asked, and of whom
 
-| Input | Today | Could the founder answer it? |
+| Input | Source | Asked of |
 |---|---|---|
-| `cod_ratio` | hard-coded 0.40 for India | Yes — and it destroys 36 of 324 orders here |
-| `return_rate` | category benchmark | A running store knows it exactly |
-| `fixed_monthly_bills` | category benchmark ₹48,000 | A running store knows it exactly |
-| `monthly_visitors` / `site_conversion_rate` | category benchmark | A running store knows its orders a month |
-| `customer_acquisition_cost` | category benchmark ₹610 | A running store knows its monthly ad spend |
-| `daily_packing_limit` | category benchmark 15/day | Anyone can answer roughly |
-| `payment_gateway_fee_pct` | schema default 0.029, never set | Yes, or derive it from the channel |
+| `cod_ratio` | **asked** (was hard-coded 0.40 for India) | India |
+| `return_rate` | **asked**, else category benchmark | Already selling |
+| `fixed_monthly_bills` | **asked**, else category benchmark | Already selling |
+| `monthly_visitors` | **back-solved from stated orders**, else benchmark | Already selling |
+| `customer_acquisition_cost` | **derived from stated ad spend**, else benchmark adjusted for crowding | Already selling |
+| `daily_packing_limit` | **asked** | Everyone |
+| `site_conversion_rate` | category benchmark | nobody |
+| `payment_gateway_fee_pct` | schema default 0.029, never set | nobody |
 
-A **new idea** genuinely cannot know most of these, so a benchmark is the right answer
-there. A **running store** is handed category averages in place of numbers it already
-has — and `s1_stage` has already told the app which one it is talking to.
+A new idea genuinely cannot know most of these, so a benchmark remains the right
+answer there — which is why the first five fire only for a founder already trading.
+Two gaps remain: conversion rate (which a running store does know, but which is
+currently the hinge the stated orders are back-solved through, so asking for both
+would over-determine the model) and the gateway fee.
+
+### 8.3 What the two repurposed questions now drive
+
+**`s4_market_crowding` → cost per customer.** Competitors bid in the same ad auction
+the founder buys from. The category benchmark is an average across all crowding
+levels, so "competitive but fragmented" is the baseline and the rest step off it:
+emerging ×0.80, fragmented ×1.00, a few dominant players ×1.15, saturated ×1.35. On
+the worked example that is a spread of ₹488 to ₹824 a customer, about ₹9,900 a month.
+It only ever moves a *benchmark* — a founder who stated their real ad spend has a
+real cost per customer, and that overwrites this. Saturated also raises
+`Q_SATURATED_MARKET`, which says the number out loud rather than leaving it buried.
+
+**`s2_market_size` → how many times the month can repeat.** The forecast models one
+month and repeats it, which quietly assumes there is always another customer to win.
+A stated market size makes that assumption checkable: new customers a month divided
+into the market gives the months before it is exhausted. Under 12 raises
+`Q_MARKET_EXHAUSTED`, under 30 an informational note. This deliberately **changes no
+number in the forecast** — a vague answer to a vague question should not move a P&L —
+it only says how long the P&L can be believed.
 
 ## 9. Gaps, ranked
 
@@ -444,5 +466,5 @@ has — and `s1_stage` has already told the app which one it is talking to.
 24. **Four of eighteen P&L inputs are asked** (§8.2). Traffic, conversion, CAC, returns, packing capacity and bills are category averages — *including for a running store that knows its own numbers and has already said so*.
 25. **COD share, RTO rate and COD fee are hard-coded by country**, though COD alone destroys 36 of 324 orders in the worked example.
 26. **`payment_gateway_fee_pct` is a schema default nothing sets.**
-27. **Five questions are asked and discarded** (§8.1) — friction spent for nothing.
+27. **Three questions are asked and discarded** (§8.1) — the sourcing and billing follow-ups. Friction spent for nothing.
 28. **`CORE_SEQUENCE` does not gate the flow**, so a card added to the catalog is asked whether or not anything consumes it.

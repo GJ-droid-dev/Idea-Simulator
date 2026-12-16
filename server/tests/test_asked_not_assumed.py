@@ -709,3 +709,90 @@ def test_no_ad_spend_means_no_acquisition_cost():
         }
     )
     assert twin.customer_acquisition_cost.nominal == 0.0
+
+
+# --- the two questions that used to be asked and discarded -----------------
+
+
+def _alerts(answers: dict):
+    from app.engine.calculator import run_full_simulation
+
+    twin = _twin(answers={"s1_category": ["Home"], "s1_geography": "pan_india", **answers})
+    return twin, run_full_simulation(twin).reality_checks
+
+
+@pytest.mark.parametrize(
+    "crowding,expected",
+    [("emerging", 0.80), ("fragmented", 1.00), ("few_dominant", 1.15), ("saturated", 1.35)],
+)
+def test_a_crowded_market_costs_more_per_customer(crowding, expected):
+    """Competition bids in the same ad auction the founder buys from. The category
+    benchmark is the average across all of them, so fragmented is the baseline."""
+    plain, _ = _alerts({})
+    crowded, _ = _alerts({"s4_market_crowding": crowding})
+    assert crowded.customer_acquisition_cost.nominal == pytest.approx(
+        plain.customer_acquisition_cost.nominal * expected
+    )
+
+
+def test_crowding_moves_the_months_profit():
+    """A multiplier nothing acts on is the bug this is fixing, so assert the money."""
+    from app.engine.calculator import run_full_simulation
+
+    easy, _ = _alerts({"s4_market_crowding": "emerging", "s6_paid_traffic_share": "all_paid"})
+    hard, _ = _alerts({"s4_market_crowding": "saturated", "s6_paid_traffic_share": "all_paid"})
+    assert (
+        run_full_simulation(hard).baseline.net_monthly_profit
+        < run_full_simulation(easy).baseline.net_monthly_profit
+    )
+
+
+def test_a_real_ad_spend_beats_a_crowding_guess():
+    """A founder who told us what they spend has a real cost per customer. A
+    multiplier must not be laid over a fact."""
+    easy, _ = _alerts(
+        {"s4_market_crowding": "emerging", "s2_actual_orders": 324, "s2_actual_marketing": 90000}
+    )
+    hard, _ = _alerts(
+        {"s4_market_crowding": "saturated", "s2_actual_orders": 324, "s2_actual_marketing": 90000}
+    )
+    assert easy.customer_acquisition_cost.nominal == hard.customer_acquisition_cost.nominal
+
+
+def test_a_saturated_market_is_said_out_loud():
+    _, alerts = _alerts({"s4_market_crowding": "saturated"})
+    assert any(a.alert_id == "Q_SATURATED_MARKET" for a in alerts)
+    _, calm = _alerts({"s4_market_crowding": "emerging"})
+    assert not any(a.alert_id == "Q_SATURATED_MARKET" for a in calm)
+
+
+def test_a_tiny_market_cannot_feed_the_forecast_forever():
+    """The forecast models one month and repeats it, which assumes there is always
+    another customer. A stated market size makes that assumption checkable."""
+    twin, alerts = _alerts({"s2_market_size": "niche_10k", "s2_actual_orders": 900})
+    assert twin.market_size_estimate == 5000.0
+    assert any(a.alert_id == "Q_MARKET_EXHAUSTED" for a in alerts)
+
+
+def test_a_large_market_raises_nothing():
+    _, alerts = _alerts({"s2_market_size": "very_large"})
+    assert not any(a.alert_id.startswith("Q_MARKET") for a in alerts)
+
+
+def test_market_size_changes_no_number_in_the_forecast():
+    """It is a plausibility check on how many times the month can repeat, not a cap
+    on the month itself. A vague answer must not quietly move the P&L."""
+    from app.engine.calculator import run_full_simulation
+
+    without, _ = _alerts({})
+    tiny, _ = _alerts({"s2_market_size": "niche_10k"})
+    assert (
+        run_full_simulation(tiny).baseline.net_monthly_profit
+        == run_full_simulation(without).baseline.net_monthly_profit
+    )
+
+
+def test_an_unanswered_market_size_claims_nothing():
+    twin, alerts = _alerts({})
+    assert twin.market_size_estimate is None
+    assert not any(a.alert_id.startswith("Q_MARKET") for a in alerts)

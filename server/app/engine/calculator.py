@@ -396,6 +396,50 @@ def build_reality_checks(
             )
         )
 
+    # 4b. How long the market lasts at the rate this month acquires customers.
+    # The forecast models one month and repeats it, which quietly assumes there is
+    # always another customer to win. When a founder has told us roughly how many
+    # exist, that assumption is checkable: a niche of 10,000 cannot feed 300 new
+    # customers a month for long, and a founder should hear that from us before the
+    # eleventh month tells them instead. This changes no number in the forecast -
+    # a month that works still works - it says how many times the month can repeat.
+    if twin.market_size_estimate and twin.market_size_estimate > 0:
+        new_per_month = (
+            twin.monthly_visitors.nominal
+            * twin.site_conversion_rate.nominal
+            * (1.0 - min(0.95, max(0.0, twin.repeat_order_share)))
+        )
+        if new_per_month >= 1.0:
+            months_of_market = twin.market_size_estimate / new_per_month
+            if months_of_market < 12:
+                alerts.append(
+                    RealityCheckAlert(
+                        alert_id="Q_MARKET_EXHAUSTED",
+                        severity="PLAUSIBILITY_WARNING",
+                        title="This Forecast Runs Out of Customers",
+                        message=(
+                            f"At {new_per_month:,.0f} new customers a month you would have reached "
+                            f"everyone in a market of {twin.market_size_estimate:,.0f} in about "
+                            f"{months_of_market:.0f} months. The forecast repeats this month "
+                            "indefinitely, so treat anything past that as needing a second market "
+                            "or more repeat business."
+                        ),
+                    )
+                )
+            elif months_of_market < 30:
+                alerts.append(
+                    RealityCheckAlert(
+                        alert_id="Q_MARKET_FINITE",
+                        severity="INFO",
+                        title="Your Market Is About Two Years Deep",
+                        message=(
+                            f"{new_per_month:,.0f} new customers a month against a market of "
+                            f"{twin.market_size_estimate:,.0f} is roughly {months_of_market:.0f} "
+                            "months of growth before repeat business has to carry the business."
+                        ),
+                    )
+                )
+
     # 4. Qualitative risk flags from Dynamic Questionnaire
     for flag in twin.qualitative_risk_flags:
         if flag == "UNVALIDATED_DEMAND":
@@ -424,6 +468,20 @@ def build_reality_checks(
                     title="Quick Commerce 10-Min Delivery Friction",
                     message="Low-AOV impulse items in Indian metros face 25%–35% cannibalization from Blinkit/Zepto unless bundled.",
                     citation="MerchantSpring 2025 India E-Commerce Report",
+                )
+            )
+        elif flag == "SATURATED_MARKET":
+            alerts.append(
+                RealityCheckAlert(
+                    alert_id="Q_SATURATED_MARKET",
+                    severity="PLAUSIBILITY_WARNING",
+                    title="A Crowded Market Costs More Per Customer",
+                    message=(
+                        "You are bidding for attention against established players in the same "
+                        f"ad auction, so the forecast charges about {twin.customer_acquisition_cost.nominal:,.0f} "
+                        "per customer rather than the category average. Winning on something "
+                        "other than ads matters more here than anywhere else."
+                    ),
                 )
             )
         elif flag == "MARKETPLACE_TAKE_RATE":

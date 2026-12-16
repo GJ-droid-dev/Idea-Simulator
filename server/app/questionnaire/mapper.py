@@ -364,6 +364,34 @@ def build_twin_from_state(
     cvr = _param("site_conversion_rate", bench["site_conversion_rate"], bench["sample_size"], max_cap=0.5)
     cac = _param("customer_acquisition_cost", bench["customer_acquisition_cost"], bench["sample_size"])
     packing = _param("daily_packing_limit", bench["daily_packing_limit"], bench["sample_size"])
+
+    # Competition is bid up in the same ad auction the founder is buying from, so a
+    # saturated market costs more per customer than an empty one. The category
+    # benchmark is an average across all of them, which makes "competitive but
+    # fragmented" the baseline and everything else a step off it. This only moves a
+    # benchmark - a founder who told us their real ad spend has a real cost per
+    # customer, and the block further down overwrites this with it.
+    crowding_cac_multiplier = {
+        "saturated": 1.35,
+        "few_dominant": 1.15,
+        "fragmented": 1.00,
+        "emerging": 0.80,
+    }
+    crowding = answers.get("s4_market_crowding")
+    crowd_mult = crowding_cac_multiplier.get(crowding)
+    if crowd_mult and crowd_mult != 1.0:
+        cac = ParameterValue(
+            nominal=cac.nominal * crowd_mult,
+            min_val=cac.min_val * crowd_mult,
+            max_val=cac.max_val * crowd_mult,
+            provenance=cac.provenance,
+            source_note=(
+                f"{cac.source_note}, raised for a crowded market"
+                if crowd_mult > 1
+                else f"{cac.source_note}, eased for a market with little competition"
+            ),
+            is_unknown=cac.is_unknown,
+        )
     aov = _param("average_order_value", bench["average_order_value"], bench["sample_size"])
     cogs = _param("cogs_percentage", bench["cogs_percentage"], bench["sample_size"], max_cap=0.95)
     ret_rate = _param("return_rate", bench["return_rate"], bench["sample_size"], max_cap=0.9)
@@ -515,7 +543,21 @@ def build_twin_from_state(
     paid_traffic_share_is_assumed = paid_share_ans not in paid_share_map
     paid_traffic_share = paid_share_map.get(paid_share_ans, 1.0)
 
+    # How many customers exist to be won. A single month's P&L has nothing to say
+    # about this, so it does not touch the forecast - it is what lets the app notice
+    # that the month it just modelled would consume the entire market inside a year.
+    market_size_map = {
+        "niche_10k": 5_000.0,
+        "small_100k": 55_000.0,
+        "medium_1m": 550_000.0,
+        "large_10m": 5_500_000.0,
+        "very_large": 20_000_000.0,
+    }
+    market_size = market_size_map.get(answers.get("s2_market_size"))
+
     risk_flags: List[str] = []
+    if crowding == "saturated":
+        risk_flags.append("SATURATED_MARKET")
     if answers.get("s2_evidence") in ("no_evidence", "personal_exp") or answers.get("s3_customer_understanding") == "no_interaction":
         risk_flags.append("UNVALIDATED_DEMAND")
     if answers.get("s4_differentiation") == "lower_price":
@@ -705,6 +747,7 @@ def build_twin_from_state(
         cod_handling_fee=cod_fee,
         starting_cash=max(0.0, starting_cash),
         startup_costs=startup_costs,
+        market_size_estimate=market_size,
         qualitative_risk_flags=risk_flags,
         questionnaire_answers=answers,
         version=base_twin.version if base_twin else "v1.0",
