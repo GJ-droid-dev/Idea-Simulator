@@ -289,7 +289,12 @@ function Workspace({ user, onSignedOut }) {
 
   function handleParamChange(field, numericVal) {
     if (!simData || !Number.isFinite(numericVal) || numericVal < 0) return;
-    const prov = simData.twin.mode === 'running_business' ? 'ACTUAL_30D' : 'FOUNDER_ESTIMATE';
+    // A number typed into a box is the founder telling us, not the founder measuring.
+    // Stamping a running business's manual edits ACTUAL_30D put "your last 30 days"
+    // over a figure they had just guessed at, which is the same lie the mapper used to
+    // tell with untouched benchmarks. ACTUAL_30D belongs to the observation and CSV
+    // paths, where the number really did come from the store.
+    const prov = 'FOUNDER_ESTIMATE';
     const updatedTwin = {
       ...simData.twin,
       [field]: {

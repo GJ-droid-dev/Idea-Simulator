@@ -5,9 +5,28 @@ import { fmtMoney } from '../api';
 /* Rounds a month count to something a person would actually say out loud. */
 function runwayWords(months) {
   if (months >= 999) return 'not running out';
-  if (months < 1) return `${Math.max(1, Math.round(months * 4.3))} weeks`;
-  if (months < 4) return `${Math.round(months * 4.3)} weeks`;
-  return `${Math.round(months)} months`;
+  if (months < 4) {
+    const w = Math.max(1, Math.round(months * 4.3));
+    return `${w} week${w === 1 ? '' : 's'}`;
+  }
+  const m = Math.round(months);
+  return `${m} month${m === 1 ? '' : 's'}`;
+}
+
+/* How much longer a fix buys you. This needs its own wording rather than
+   runwayWords, which floors anything under a week up to "1 week" because a runway
+   of two days is still a runway. A *difference* of two days is not: between two
+   futures that land within a day of each other it would promise an extra week that
+   is not there, which is exactly the pair a reader most needs the truth about.
+   Below half a week there is nothing worth claiming, so the label is dropped. */
+function gainWords(months) {
+  if (!Number.isFinite(months) || months < 0.115) return null;
+  if (months < 4) {
+    const w = Math.round(months * 4.3);
+    return `${w} week${w === 1 ? '' : 's'}`;
+  }
+  const m = Math.round(months);
+  return `${m} month${m === 1 ? '' : 's'}`;
 }
 
 export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
@@ -25,7 +44,7 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
   // the profitable screen used to show nothing at all.
   const perOrderCosts = [
     { label: 'Product', v: baseline.product_costs / orders, c: 'var(--c6)' },
-    { label: 'Ads', v: baseline.ad_spend / orders, c: 'var(--c5)' },
+    { label: 'Marketing', v: baseline.ad_spend / orders, c: 'var(--c5)' },
     { label: 'Returns', v: (baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total) / orders, c: 'var(--c4)' },
     { label: 'Shipping', v: baseline.forward_shipping_total / orders, c: 'var(--c3)' },
     { label: 'Bills', v: baseline.monthly_bills / orders, c: 'var(--c2)' },
@@ -226,25 +245,58 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
   const gap = path.monthly_gap;
 
   // Three futures, each as months of cash left. Runway is cash over the monthly
-  // loss, so a smaller loss is a longer line.
+  // loss, so a smaller loss is a longer wait.
+  //
+  // This was three lines on a cash-over-time chart, and the form fought the data.
+  // Every line starts at the same cash on the same day, so they necessarily leave
+  // the left edge on top of each other - the closer two futures are, the more of
+  // their length is spent overlapping, which is exactly when telling them apart
+  // matters most. Their end labels collided for the same reason. And the lines were
+  // perfectly straight, because the burn rate is constant: all the information was
+  // in three end points, drawn as three hundred pixels of slope.
+  //
+  // So: three bars on one weeks axis. A row each, so nothing can overlap or merge,
+  // the name sits beside its own bar rather than in a legend, and the thing a
+  // founder actually wants - how much longer each fix buys - is the difference in
+  // length, read directly.
   const runway = (loss) => (loss > 0 ? cash / loss : Infinity);
   const futures = [
-    { key: 'now', label: 'as you are', color: 'var(--s1)', months: runway(gap) },
-    { key: 'best', label: 'best single fix', color: 'var(--s2)', months: runway(path.best_single_remaining_gap) },
-    { key: 'combo', label: 'all three fixes', color: 'var(--s3)', months: runway(Math.abs(Math.min(0, path.combo_net))) },
+    { key: 'now', label: 'as you are', note: 'nothing changes', months: runway(gap) },
+    { key: 'best', label: 'best single fix', note: path.best_single_label, months: runway(path.best_single_remaining_gap) },
+    { key: 'combo', label: 'all three fixes', note: 'everything at once', months: runway(Math.abs(Math.min(0, path.combo_net))) },
   ];
-  // Scale the horizon to the lines that actually run out, not to the one that
-  // survives — otherwise a 35-month line squashes a 9-week one into the margin.
-  // Anything outliving the horizon leaves the right edge instead of being bent
-  // down to zero, which would contradict its own label.
-  const finite = futures.filter((f) => Number.isFinite(f.months)).map((f) => f.months).sort((a, b) => a - b);
-  const ref = finite.length ? finite[Math.floor(finite.length / 2)] : 6;
-  const HORIZON = Math.min(24, Math.max(6, Math.ceil(ref * 1.8)));
+  // A sequential ramp, lightest to darkest in one hue: these are not three unrelated
+  // things but one scale, from no change to every change. Monotonic in lightness,
+  // which is the check that governs a sequential ramp; the categorical colour-distance
+  // floor does not apply, and does not need to, because every bar is named on its own
+  // row and labelled with its own figure. Colour here orders, it does not identify.
+  const RAMP = ['var(--run1)', 'var(--run2)', 'var(--run3)'];
 
-  // Chart geometry. x maps months to px, y maps cash to px.
-  const X0 = 64, X1 = 756, Y0 = 20, Y1 = 250;
-  const xAt = (m) => X0 + (Math.min(m, HORIZON) / HORIZON) * (X1 - X0);
-  const yAt = (c) => Y1 - (Math.max(0, c) / cash) * (Y1 - Y0);
+  const base = futures[0].months;
+  const finite = futures.filter((f) => Number.isFinite(f.months)).map((f) => f.months);
+  const longest = finite.length ? Math.max(...finite) : 6;
+  // The axis is sized to the longest bar that ends, with a margin so its label has
+  // somewhere to sit. One that never runs out gets the full width and an open end.
+  const SPAN = Math.max(longest * 1.15, 1);
+
+  const ROW_H = 54, BAR_H = 24, LANE_X = 188, LANE_W = 548, TOP = 16;
+  const wAt = (m) => Math.max(3, (Math.min(m, SPAN) / SPAN) * LANE_W);
+  const CHART_H = TOP + futures.length * ROW_H + 34;
+
+  // Months are what the engine holds; weeks are what a founder counts in when the
+  // answer is this short, so the axis follows the same rule the labels do.
+  const inWeeks = SPAN < 4;
+  const tickCount = 4;
+  const ticks = Array.from({ length: tickCount + 1 }, (_, i) => (SPAN / tickCount) * i);
+  const tickText = (m) =>
+    m === 0 ? 'today' : inWeeks ? `${Math.round(m * 4.3)} wk` : `${Math.round(m)} mo`;
+
+  const runOutDate = (months) => {
+    if (!Number.isFinite(months)) return null;
+    const d = new Date();
+    d.setDate(d.getDate() + Math.round(months * 30.4));
+    return d.toLocaleDateString(curr === 'INR' ? 'en-IN' : 'en-US', { day: 'numeric', month: 'short' });
+  };
 
   return (
     <div className="ro">
@@ -288,64 +340,102 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
 
       {/* ---------- where the cash goes ---------- */}
       <div className="ro-card">
-        <h2 className="ro-h2">What happens to your cash</h2>
+        <h2 className="ro-h2">How long the money lasts</h2>
         <p className="ro-hint">
-          Three futures from today. Even fixing everything you can control only buys you
-          time &mdash; none of these lines stays up.
+          The same cash, under three futures.{' '}
+          {Number.isFinite(futures[2].months) && Number.isFinite(base) && gainWords(futures[2].months - base)
+            ? `Even fixing everything you can control only buys you ${gainWords(futures[2].months - base)} — it does not turn the business around.`
+            : Number.isFinite(futures[2].months)
+              ? 'Even fixing everything you can control barely moves the date — it does not turn the business around.'
+              : 'Fixing everything you can control is what it takes to stop the bleeding.'}
         </p>
-        <div className="ro-legend">
-          {futures.map((f) => (
-            <span key={f.key}><i style={{ background: f.color }} />{f.label}</span>
+        <svg
+          viewBox={`0 0 800 ${CHART_H}`}
+          role="img"
+          aria-label={`How long your cash lasts. ${futures
+            .map((f) => `${f.label}: ${Number.isFinite(f.months) ? runwayWords(f.months) : 'does not run out'}`)
+            .join('. ')}.`}
+        >
+          {/* Grid first, so the bars sit on top of it rather than under it. */}
+          {ticks.map((m, i) => (
+            <line
+              key={i}
+              className="ro-gl"
+              x1={LANE_X + (LANE_W / tickCount) * i}
+              y1={TOP - 4}
+              x2={LANE_X + (LANE_W / tickCount) * i}
+              y2={TOP + futures.length * ROW_H - 12}
+            />
           ))}
-        </div>
-        <svg viewBox="0 0 800 280" role="img"
-             aria-label={`Cash over time. As you are, it reaches zero in ${runwayWords(futures[0].months)}. With the best single fix, ${runwayWords(futures[1].months)}. With all three fixes, ${runwayWords(futures[2].months)}.`}>
-          {[0, 0.25, 0.5, 0.75, 1].map((t) => (
-            <line key={t} className="ro-gl" x1={X0} y1={yAt(cash * t)} x2={X1} y2={yAt(cash * t)} />
-          ))}
-          <g className="ro-tk" textAnchor="end">
-            {[0, 0.5, 1].map((t) => (
-              <text key={t} x={X0 - 10} y={yAt(cash * t) + 4}>{t === 0 ? '0' : money(cash * t)}</text>
-            ))}
-          </g>
-          <line x1={X0} y1={Y1} x2={X1} y2={Y1} stroke="var(--border-strong)" strokeWidth="1.5" />
-          <g className="ro-tk" textAnchor="middle">
-            {Array.from({ length: HORIZON + 1 }, (_, i) => i)
-              .filter((i) => i % Math.ceil(HORIZON / 6) === 0)
-              .map((i) => (
-                <text key={i} x={xAt(i)} y={Y1 + 20}>{i === 0 ? 'today' : `${i} mo`}</text>
-              ))}
-          </g>
-          {futures.map((f) => {
-            const offChart = f.months > HORIZON;
-            // A line that outlives the chart leaves the right edge part-way up
-            // rather than being bent down to zero.
-            const endY = offChart ? yAt(cash * (1 - HORIZON / f.months)) : Y1;
-            const endX = offChart ? X1 : xAt(f.months);
+
+          {futures.map((f, i) => {
+            const y = TOP + i * ROW_H;
+            const endless = !Number.isFinite(f.months);
+            const w = endless ? LANE_W : wAt(f.months);
+            const gained = Number.isFinite(f.months) && Number.isFinite(base) ? gainWords(f.months - base) : null;
+            const date = runOutDate(f.months);
             return (
-              <g key={f.key}>
-                <path className="ro-serie" stroke={f.color}
-                      d={`M${X0},${yAt(cash)} L${endX},${endY}`} />
-                {!offChart && (
-                  <circle cx={endX} cy={endY} r="4.5" fill={f.color}
-                          stroke="var(--bg-card)" strokeWidth="2" />
+              <g key={f.key} className="ro-runrow">
+                <title>
+                  {f.label}: {endless ? 'does not run out' : `${runwayWords(f.months)}, around ${date}`}
+                </title>
+
+                <text className="ro-runname" x={LANE_X - 16} y={y + 15} textAnchor="end">
+                  {f.label}
+                </text>
+                <text className="ro-runnote" x={LANE_X - 16} y={y + 31} textAnchor="end">
+                  {f.note}
+                </text>
+
+                {/* The track shows how little of the axis each bar wins. */}
+                <rect className="ro-runtrack" x={LANE_X} y={y} width={LANE_W} height={BAR_H} rx="5" />
+                <rect x={LANE_X} y={y} width={w} height={BAR_H} rx="5" fill={RAMP[i]} />
+
+                {endless ? (
+                  // Inline, not a fill attribute: .ro-runval sets fill in CSS, and a
+                  // class beats a presentation attribute, so the attribute was being
+                  // ignored and this label printed dark on the darkest bar.
+                  <text
+                    className="ro-runval"
+                    x={LANE_X + LANE_W - 10}
+                    y={y + 17}
+                    textAnchor="end"
+                    style={{ fill: '#fcfaf5' }}
+                  >
+                    does not run out
+                  </text>
+                ) : (
+                  <>
+                    <text className="ro-runval" x={LANE_X + w + 11} y={y + 17}>
+                      {runwayWords(f.months)}
+                    </text>
+                    {i > 0 && gained && (
+                      <text className="ro-rungain" x={LANE_X + w + 11} y={y + 31}>
+                        +{gained}
+                      </text>
+                    )}
+                  </>
                 )}
               </g>
             );
           })}
-          {futures.map((f, i) => {
-            const offChart = f.months > HORIZON;
-            const endY = offChart ? yAt(cash * (1 - HORIZON / f.months)) : Y1;
-            const endX = offChart ? X1 : xAt(f.months);
-            return (
-              <text key={f.key} className="ro-dl" fill={f.color}
-                    x={endX + 7}
-                    y={offChart ? endY + 4 : endY - 9}
-                    textAnchor="start">
-                {Number.isFinite(f.months) ? runwayWords(f.months) : 'holds'}
+
+          {/* Axis last so its ticks read over the track. */}
+          <line
+            x1={LANE_X}
+            y1={TOP + futures.length * ROW_H - 12}
+            x2={LANE_X + LANE_W}
+            y2={TOP + futures.length * ROW_H - 12}
+            stroke="var(--border-strong)"
+            strokeWidth="1.5"
+          />
+          <g className="ro-tk" textAnchor="middle">
+            {ticks.map((m, i) => (
+              <text key={i} x={LANE_X + (LANE_W / tickCount) * i} y={TOP + futures.length * ROW_H + 8}>
+                {tickText(m)}
               </text>
-            );
-          })}
+            ))}
+          </g>
         </svg>
       </div>
 

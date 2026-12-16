@@ -67,7 +67,7 @@ export function exportAsCsv({ simData }) {
     ['Money Lost to Returns & RTO', 'money_lost_to_returns'],
     ['Card & Platform Fees', 'card_and_platform_fees'],
     ['Actual Sales Kept', 'actual_sales_kept'],
-    ['Ad Spend', 'ad_spend'],
+    ['Marketing Spend', 'ad_spend'],
     ['Product Costs (COGS)', 'product_costs'],
     ['Forward Shipping', 'forward_shipping_total'],
     ['Return Handling', 'return_handling_total'],
@@ -157,7 +157,7 @@ export function exportPrintableReport({ simData, messages }) {
       <tr><td>Orders Shipped</td><td>${baseline.orders_shipped}</td><td>${market_average.orders_shipped}</td><td>${stressed.orders_shipped}</td></tr>
       <tr><td>Gross Sales</td><td>${esc(fmtMoney(baseline.gross_sales, curr))}</td><td>${esc(fmtMoney(market_average.gross_sales, curr))}</td><td>${esc(fmtMoney(stressed.gross_sales, curr))}</td></tr>
       <tr><td>Returns & RTO Loss</td><td>-${esc(fmtMoney(baseline.money_lost_to_returns, curr))}</td><td>-${esc(fmtMoney(market_average.money_lost_to_returns, curr))}</td><td>-${esc(fmtMoney(stressed.money_lost_to_returns, curr))}</td></tr>
-      <tr><td>Ad Spend</td><td>${esc(fmtMoney(baseline.ad_spend, curr))}</td><td>${esc(fmtMoney(market_average.ad_spend, curr))}</td><td>${esc(fmtMoney(stressed.ad_spend, curr))}</td></tr>
+      <tr><td>Marketing Spend</td><td>${esc(fmtMoney(baseline.ad_spend, curr))}</td><td>${esc(fmtMoney(market_average.ad_spend, curr))}</td><td>${esc(fmtMoney(stressed.ad_spend, curr))}</td></tr>
       <tr><td>Total Expenses</td><td>${esc(fmtMoney(baseline.total_monthly_expenses, curr))}</td><td>${esc(fmtMoney(market_average.total_monthly_expenses, curr))}</td><td>${esc(fmtMoney(stressed.total_monthly_expenses, curr))}</td></tr>
       <tr><td><strong>Net Monthly Profit</strong></td><td><strong>${esc(fmtMoney(baseline.net_monthly_profit, curr))}</strong></td><td><strong>${esc(fmtMoney(market_average.net_monthly_profit, curr))}</strong></td><td><strong>${esc(fmtMoney(stressed.net_monthly_profit, curr))}</strong></td></tr>
       <tr><td>Cash Runway</td><td>${baseline.cash_runway_months >= 999 ? 'Infinite' : baseline.cash_runway_months + ' mos'}</td><td>${market_average.cash_runway_months >= 999 ? 'Infinite' : market_average.cash_runway_months + ' mos'}</td><td>${stressed.cash_runway_months >= 999 ? 'Infinite' : stressed.cash_runway_months + ' mos'}</td></tr>

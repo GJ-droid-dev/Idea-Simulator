@@ -18,7 +18,7 @@ import { fmtMoney } from '../api';
 
 const ROWS = [
   { key: 'average_order_value', label: 'A typical order is worth', money: true },
-  { key: 'customer_acquisition_cost', label: 'Ads cost, to win one customer', money: true },
+  { key: 'customer_acquisition_cost', label: 'Marketing, to win one customer', money: true },
   { key: 'monthly_visitors', label: 'Visitors a month' },
   { key: 'site_conversion_rate', label: 'Visitors who actually buy', pct: true },
   { key: 'return_rate', label: 'Orders that come back', pct: true },
