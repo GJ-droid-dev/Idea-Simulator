@@ -463,38 +463,38 @@ def build_experiments(
         if "UNVALIDATED_DEMAND" in twin.qualitative_risk_flags:
             primary = ValidationExperiment(
                 priority=1,
-                title="Run a Pre-Order / Landing Page Smoke Test",
-                badge="PRIORITY #1 PRE-LAUNCH VALIDATION TEST",
-                assumption_tested="Will target customers actually pay your planned price before you buy inventory?",
-                method="Launch a 1-page product site with a ₹199/$10 refundable pre-order or Waitlist + $50/₹3,000 targeted ad test.",
+                title="Take pre-orders before you buy any stock",
+                badge="TEST THIS FIRST",
+                assumption_tested="Will people actually pay your price?",
+                method="Put up a one-page site with a refundable ₹199 / $10 pre-order, and spend a little on ads pointing at it.",
                 test_cost=50.0 if curr == CurrencyCode.USD else 3000.0,
                 expected_monthly_savings=round(twin.startup_costs.initial_inventory, 2),
-                pass_fail_threshold="≥ 2.0% checkout intent & CAC within 1.2x market average",
-                time_to_payback="7 Days (Before Inventory Spend)",
+                pass_fail_threshold="At least 2 in every 100 visitors try to buy, and each one costs no more than most sellers pay.",
+                time_to_payback="A week — before you spend on stock",
             )
         elif twin.cod_ratio >= 0.30:
             primary = ValidationExperiment(
                 priority=1,
-                title="Test WhatsApp OTP + 5% UPI Prepaid Incentive",
-                badge="PRIORITY #1 PRE-LAUNCH VALIDATION TEST",
-                assumption_tested="Can you keep COD RTO cancellations below 15% at launch?",
-                method="Configure WhatsApp order confirmation & instant 5% UPI discount on your checkout prototype for the first 50 orders.",
+                title="Confirm orders on WhatsApp, and reward paying upfront",
+                badge="TEST THIS FIRST",
+                assumption_tested="Can you keep cash-on-delivery orders from coming back?",
+                method="Confirm every order on WhatsApp, and give 5% off for paying by UPI. Do it for your first 50 orders.",
                 test_cost=25.0 if curr == CurrencyCode.USD else 1500.0,
                 expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
-                pass_fail_threshold="≥ 65% prepaid share or RTO ≤ 14%",
-                time_to_payback="First 50 Orders",
+                pass_fail_threshold="At least 65 in every 100 orders paid upfront, or under 14 in 100 coming back.",
+                time_to_payback="Your first 50 orders",
             )
         else:
             primary = ValidationExperiment(
                 priority=1,
-                title="Validate Unit Margin with a Small Batch + Sizing Quiz",
-                badge="PRIORITY #1 PRE-LAUNCH VALIDATION TEST",
-                assumption_tested=f"Can you hold {top_lever.label.lower()} ({top_lever.improved_value_display}) from Day 1?",
-                method="Pre-sell a micro-batch of 50 units with an embedded 3-question fit/preference quiz before scaling marketing spend.",
+                title="Sell a small batch before you make a big one",
+                badge="TEST THIS FIRST",
+                assumption_tested=f"Can you hold {top_lever.label.lower()} at {top_lever.improved_value_display} from day one?",
+                method="Sell 50 units first, with a three-question quiz at checkout, before you spend on marketing.",
                 test_cost=99.0 if curr == CurrencyCode.USD else 2500.0,
                 expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
-                pass_fail_threshold=f"{top_lever.label} target hit: {top_lever.improved_value_display}",
-                time_to_payback="14 Days",
+                pass_fail_threshold=f"{top_lever.label} reaches {top_lever.improved_value_display}.",
+                time_to_payback="Two weeks",
             )
     else:
         # Running Business -> Quick Win turnaround test
@@ -502,38 +502,38 @@ def build_experiments(
             primary = ValidationExperiment(
                 priority=1,
                 title="Add a Sizing & Fit Quiz",
-                badge="QUICK WIN · RECOMMENDED TEST",
-                assumption_tested=f"Can a pre-purchase sizing quiz drop returns from {top_lever.current_value_display} to {top_lever.improved_value_display}?",
-                method="Embed a 3-question sizing recommendation widget on your product pages for the next 200 orders.",
+                badge="START HERE",
+                assumption_tested=f"Will asking about size before they buy bring returns down from {top_lever.current_value_display} to {top_lever.improved_value_display}?",
+                method="Put a three-question size helper on your product pages, and leave it there for 200 orders.",
                 test_cost=99.0 if curr == CurrencyCode.USD else 2999.0,
                 expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
-                pass_fail_threshold=f"Return rate ≤ {top_lever.improved_value_display} across 200 units",
-                time_to_payback="18 Hours After Launch",
+                pass_fail_threshold=f"Returns fall to {top_lever.improved_value_display} or lower across those 200 orders.",
+                time_to_payback="Under a day of trading",
             )
         else:
             primary = ValidationExperiment(
                 priority=1,
                 title=f"2-Week Sprint: {top_lever.label}",
-                badge="QUICK WIN · RECOMMENDED TEST",
+                badge="START HERE",
                 assumption_tested=f"Can you move {top_lever.label.lower()} from {top_lever.current_value_display} to {top_lever.improved_value_display}?",
-                method=f"Run a controlled 14-day A/B test focused on: {top_lever.description}.",
+                method=f"Change one thing for two weeks and watch what happens: {top_lever.description}.",
                 test_cost=150.0 if curr == CurrencyCode.USD else 5000.0,
                 expected_monthly_savings=round(top_lever.extra_monthly_cash, 2),
-                pass_fail_threshold=f"Metric reaches {top_lever.improved_value_display}",
-                time_to_payback="5 Days",
+                pass_fail_threshold=f"{top_lever.label} reaches {top_lever.improved_value_display}.",
+                time_to_payback="Five days",
             )
 
     secondary = [
         ValidationExperiment(
             priority=2,
-            title="UGC Ad Creative Refresh to Lower CAC",
-            badge="PAID ACQUISITION",
-            assumption_tested="Can 4 creator-style videos reduce marketing cost per customer by 10–15%?",
-            method="Test 4 short-form UGC hooks with a capped daily test budget.",
+            title="Shoot four new ads and keep the one that works",
+            badge="MARKETING",
+            assumption_tested="Will fresh creator-style videos cut what you pay to win a customer by a tenth?",
+            method="Run four short videos against each other on a small daily budget, then put everything behind the winner.",
             test_cost=250.0 if curr == CurrencyCode.USD else 8000.0,
             expected_monthly_savings=round(levers[1].extra_monthly_cash if len(levers) > 1 else 1200.0, 2),
-            pass_fail_threshold="Blended CAC drops ≥ 10% over 7 days",
-            time_to_payback="7 Days",
+            pass_fail_threshold="What you pay to win a customer falls at least 10% inside a week.",
+            time_to_payback="A week",
         )
     ]
     return primary, secondary
@@ -613,29 +613,29 @@ def build_plain_summary(
         )
     if twin.cod_ratio >= 0.30:
         suggestions.append(
-            "Incentivize UPI/prepaid checkout (e.g., 5% instant discount) and add WhatsApp COD confirmation to cut RTO losses."
+            "Give 5% off for paying by UPI, and confirm every cash-on-delivery order on WhatsApp, so fewer parcels come back."
         )
     if baseline.bottleneck_hit:
         suggestions.append(
             f"Pause extra marketing spend or expand daily packing capacity above {int(twin.daily_packing_limit.nominal)} boxes/day before scaling traffic."
         )
     if twin.customer_acquisition_cost.nominal > market_average.ad_spend / max(1, market_average.orders_placed):
-        suggestions.append("Refresh ad creatives (UGC hooks) or raise AOV via 2-pack bundles so marketing spend stays profitable.")
+        suggestions.append("Shoot fresh ads, or sell in two-packs so each order is worth more, so that marketing pays for itself.")
     if not suggestions:
         suggestions.append(f"Focus on {top_lever.label.lower()} ({top_lever.current_value_display} → {top_lever.improved_value_display}) to add +{_fmt_money(top_lever.extra_monthly_cash, curr)}/mo.")
 
     # Tailored Next Action Steps
     if is_new:
         next_steps = [
-            f"Run the pre-launch test first: {primary_exp.title} ({primary_exp.pass_fail_threshold}).",
-            "Verify your unit margin in Profit Forecast under 'Real Market Average' before buying bulk inventory.",
-            "Click 'Export Results' below to save your launch feasibility report before spending capital.",
+            f"Start with one test: {primary_exp.title.lower()}.",
+            "Check what you keep on one order against the market average, on Profit Forecast, before you buy stock in bulk.",
+            "Save the report below, so you have today's numbers to compare against later.",
         ]
     else:
         next_steps = [
-            f"Launch the 14-day quick win: {primary_exp.title} (expected +{_fmt_money(primary_exp.expected_monthly_savings, curr)}/mo).",
-            "Re-allocate budget away from unfulfillable clicks if you are hitting your packing cap.",
-            "After 14 days, open 'What to Fix' and log your live store results to measure Before-vs-After turnaround.",
+            f"Start with one change: {primary_exp.title.lower()} (worth about +{_fmt_money(primary_exp.expected_monthly_savings, curr)} a month).",
+            "If you cannot pack what you already sell, stop paying for more traffic until you can.",
+            "Come back in two weeks with your real numbers, and see what actually moved.",
         ]
 
     return SimpleFindingsSummary(

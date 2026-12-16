@@ -400,7 +400,7 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
                     x={LANE_X + LANE_W - 10}
                     y={y + 17}
                     textAnchor="end"
-                    style={{ fill: '#fcfaf5' }}
+                    style={{ fill: 'var(--bg-card)' }}
                   >
                     does not run out
                   </text>

@@ -58,21 +58,21 @@ export default function Screen4WhatToFix({
       <div className="page-header">
         <div>
           <h1 className="page-title">
-            {isNew ? 'What to Validate & Fix First' : 'What to Fix First & Live Results'}
+            {isNew ? 'What to Test First' : 'What to Fix First'}
           </h1>
           <p className="page-subtitle">
             {isNew
-              ? 'Ranked profit levers and your #1 low-cost validation test before committing launch capital.'
-              : 'Top turnaround levers paired with real-world Before vs. After store results.'}
+              ? 'What each change is worth, and the one cheap test to run before you spend anything.'
+              : 'What each change is worth, ranked, and the one to start with.'}
           </p>
         </div>
         {!isNew && (
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <span className={`pill ${simData.baseline.is_profitable ? 'pill-green' : 'pill-amber'}`}>
-              Store Status: {simData.baseline.is_profitable ? 'Profitable' : 'Turnaround Active'}
-            </span>
-            <button type="button" className="btn-primary" onClick={() => setModalOpen(true)}>
-              <RefreshCw size={14} /> Update Forecast with Live Store Data
+            {/* Entering real numbers is something a founder does weeks later, after
+                trying a change - not the first thing to reach for on arriving. It stays
+                available, quietly, instead of as the loudest control on the page. */}
+            <button type="button" className="btn-secondary" onClick={() => setModalOpen(true)}>
+              <RefreshCw size={14} /> I have real numbers to enter
             </button>
           </div>
         )}
@@ -86,15 +86,15 @@ export default function Screen4WhatToFix({
             <div style={{ fontSize: 21, fontWeight: 700, lineHeight: 1.3 }}>{headline_takeaway}</div>
             <p className="text-muted" style={{ fontSize: 13, margin: '6px 0 0 0' }}>
               {stillShort > 0
-                ? 'Work down this list by all means, but it is the shape of the business that decides this one, not the tuning.'
-                : 'Fixing your highest-leverage unit bottleneck protects margin faster than simply buying cheaper ad clicks.'}
+                ? 'Work down the list by all means, but no amount of tuning closes a gap this size. The price, the product cost or the channel is what has to change.'
+                : 'Start at the top. The first change is worth more than the rest put together, and costs least to try.'}
             </p>
           </div>
           <div className="card-muted" style={{ textAlign: 'right', minWidth: 150 }}>
             <div className="section-label" style={{ marginBottom: 2 }}>
               {stillShort > 0 ? 'Still Short By' : 'Impact Multiplier'}
             </div>
-            <div className="tnum" style={{ fontSize: 28, fontWeight: 700, color: stillShort > 0 ? '#b45309' : 'var(--brand-accent)' }}>
+            <div className="tnum" style={{ fontSize: 28, fontWeight: 700, color: stillShort > 0 ? 'var(--amber)' : 'var(--brand-accent)' }}>
               {stillShort > 0 ? fmtMoney(stillShort, curr) : `${impact_multiplier}x`}
             </div>
             <div className="text-muted" style={{ fontSize: 11 }}>
@@ -140,16 +140,16 @@ export default function Screen4WhatToFix({
                   {idx === 0 && !stillShort && <span className="pill pill-green" style={{ fontSize: 10 }}>Top Pick</span>}
                   {idx === 0 && stillShort > 0 && <span className="pill pill-amber" style={{ fontSize: 10 }}>Biggest of these</span>}
                 </span>
-                <span className="tnum" style={{ color: idx === 0 && !stillShort ? '#0e9f6e' : 'var(--brand-accent)' }}>
+                <span className="tnum" style={{ color: idx === 0 && !stillShort ? 'var(--emerald)' : 'var(--brand-accent)' }}>
                   +{fmtMoney(lv.extra_monthly_cash, curr)}/mo
                 </span>
               </div>
-              <div style={{ height: 22, background: '#f0f3f8', borderRadius: 4, overflow: 'hidden' }}>
+              <div style={{ height: 22, background: 'var(--bg-muted)', borderRadius: 4, overflow: 'hidden' }}>
                 <div
                   style={{
                     width: `${Math.max(8, lv.profit_boost_pct)}%`,
                     height: '100%',
-                    background: idx === 0 && !stillShort ? '#0e9f6e' : idx === 1 || idx === 0 ? 'var(--brand-accent)' : 'var(--border-strong)',
+                    background: idx === 0 && !stillShort ? 'var(--emerald)' : idx === 1 || idx === 0 ? 'var(--brand-accent)' : 'var(--border-strong)',
                   }}
                 />
               </div>
@@ -166,7 +166,7 @@ export default function Screen4WhatToFix({
             <span className="pill pill-green">
               <Zap size={12} /> {recommended_experiment.badge}
             </span>
-            <span className="mono text-muted" style={{ fontSize: 11 }}>HIGHEST ROI TEST</span>
+            <span className="mono text-muted" style={{ fontSize: 11 }}>CHEAPEST WAY TO FIND OUT</span>
           </div>
           <h2 style={{ margin: '6px 0', fontSize: 20 }}>{recommended_experiment.title}</h2>
           <p className="text-muted" style={{ fontSize: 13, margin: '0 0 14px 0', lineHeight: 1.45 }}>
@@ -180,8 +180,8 @@ export default function Screen4WhatToFix({
                 {fmtMoney(recommended_experiment.test_cost, curr)}
               </div>
             </div>
-            <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 6, padding: 14 }}>
-              <div className="section-label" style={{ color: '#065f46' }}>Expected Savings</div>
+            <div style={{ background: 'var(--emerald-soft)', border: '1px solid var(--emerald-soft)', borderRadius: 6, padding: 14 }}>
+              <div className="section-label" style={{ color: 'var(--emerald)' }}>Expected Savings</div>
               <div className="tnum text-green" style={{ fontSize: 20 }}>
                 +{fmtMoney(recommended_experiment.expected_monthly_savings, curr)}/mo
               </div>
@@ -189,9 +189,9 @@ export default function Screen4WhatToFix({
           </div>
 
           <div style={{ fontSize: 12.5, lineHeight: 1.7 }}>
-            <div><strong>Assumption Tested:</strong> {recommended_experiment.assumption_tested}</div>
-            <div><strong>Pass/Fail Threshold:</strong> {recommended_experiment.pass_fail_threshold}</div>
-            <div><strong>Time to Payback:</strong> {recommended_experiment.time_to_payback}</div>
+            <div><strong>What you are testing:</strong> {recommended_experiment.assumption_tested}</div>
+            <div><strong>It worked if:</strong> {recommended_experiment.pass_fail_threshold}</div>
+            <div><strong>Pays for itself in:</strong> {recommended_experiment.time_to_payback}</div>
           </div>
         </div>
       </div>
@@ -204,7 +204,7 @@ export default function Screen4WhatToFix({
           style={{
             borderStyle: 'dashed',
             borderColor: 'var(--text-muted)',
-            background: '#f8fafc',
+            background: 'var(--bg-muted)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -244,25 +244,25 @@ export default function Screen4WhatToFix({
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <div>
-              <span className="pill pill-blue">Step 2 · Live Proof</span>
-              <h2 style={{ margin: '6px 0 0 0', fontSize: 20 }}>Before vs. After: Real Store Results</h2>
+              <span className="pill pill-blue">Later</span>
+              <h2 style={{ margin: '6px 0 0 0', fontSize: 20 }}>What actually happened</h2>
             </div>
             <span className="pill pill-green">
-              <CheckCircle2 size={12} /> Version {twin.version}
+              <CheckCircle2 size={12} /> Nothing logged yet
             </span>
           </div>
 
           {!obsResult ? (
             <div className="card" style={{ textAlign: 'center', padding: 28 }}>
               <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 6 }}>
-                Ready to measure your real-world turnaround?
+                Been trying a change? Put your real numbers in.
               </div>
               <p className="text-muted" style={{ fontSize: 13, maxWidth: 520, margin: '0 auto 16px auto' }}>
-                Enter your latest 14-day or 30-day store &amp; ad metrics after applying the fix above to compute your
-                Before vs. After profit delta.
+                Enter what your store and your ads actually did over the last few weeks,
+                and the forecast is rebuilt on your own numbers instead of ours.
               </p>
               <button type="button" className="btn-primary" onClick={() => setModalOpen(true)}>
-                <RefreshCw size={14} /> Log Live Store Results (Before vs. After)
+                <RefreshCw size={14} /> Enter my real numbers
               </button>
             </div>
           ) : (
@@ -286,8 +286,8 @@ export default function Screen4WhatToFix({
                     </span>
                   </div>
                 </div>
-                <div className="card" style={{ background: '#ecfdf5', borderColor: '#a7f3d0' }}>
-                  <div className="section-label" style={{ color: '#065f46' }}>Monthly Cash Left Over</div>
+                <div className="card" style={{ background: 'var(--emerald-soft)', borderColor: 'var(--emerald-soft)' }}>
+                  <div className="section-label" style={{ color: 'var(--emerald)' }}>Monthly Cash Left Over</div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
                     <span className="text-red tnum">{fmtMoney(obsResult.summary_cards.profit_before, curr)} →</span>
                     <span className="text-green tnum" style={{ fontSize: 22 }}>
@@ -301,8 +301,8 @@ export default function Screen4WhatToFix({
               </div>
 
               <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-                <div style={{ padding: '14px 18px', borderBottom: '1px solid #dfe4ec', fontWeight: 700 }}>
-                  Forecast vs. Actual Store Results ({obsResult.previous_version} → {obsResult.new_version})
+                <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border)', fontWeight: 700 }}>
+                  What we forecast, against what you actually did
                 </div>
                 <table className="data-table">
                   <thead>
@@ -355,7 +355,7 @@ export default function Screen4WhatToFix({
           <form className="modal-card" onSubmit={handleObservationSubmit}>
             <h2 style={{ margin: '0 0 6px 0', fontSize: 18 }}>Update Forecast with Live Store Data</h2>
             <p className="text-muted" style={{ fontSize: 13, margin: '0 0 16px 0' }}>
-              Enter your realized numbers after running your test to measure Before vs. After turnaround.
+              Put in what really happened, and the forecast is rebuilt on your own numbers.
             </p>
 
             <div style={{ display: 'grid', gap: 12, marginBottom: 18 }}>
@@ -412,7 +412,7 @@ export default function Screen4WhatToFix({
                 Cancel
               </button>
               <button type="submit" className="btn-primary" disabled={submitting}>
-                {submitting ? 'Recalculating...' : 'Apply & Measure Turnaround'}
+                {submitting ? 'Working it out…' : 'See what changed'}
               </button>
             </div>
           </form>
