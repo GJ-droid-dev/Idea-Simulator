@@ -64,6 +64,11 @@ PURCHASES_PER_YEAR: Dict[str, float] = {
     "quarterly": 2.0,
     "yearly": 1.0,
     "one_time": 1.0,
+    # The subscription card calls once a year "annual" where the frequency card calls it
+    # "yearly". Same business, different spelling, and the id that was missing here fell
+    # through to the category benchmark - so an annual membership, which by the horizon
+    # below has no repeats at all, was handed a repeat rate as though it billed monthly.
+    "annual": 1.0,
 }
 
 

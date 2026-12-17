@@ -1,0 +1,132 @@
+---
+name: venturesim-financial-model
+description: Rules the VentureSim P&L engine must obey. Read before changing server/app/engine/unit_economics.py, calculator.py, working_capital.py, projections.py, server/app/questionnaire/mapper.py, the BusinessDigitalTwin or ScenarioMetrics schemas, or adding a questionnaire card. Covers landed cost vs price, which orders owe which fee, GST, double-counting, and the rule that a question must be wired to the engine before it is asked.
+---
+
+# VentureSim financial model
+
+`docs/FINANCIAL_CALCULATIONS.md` is the long-form reference. This file is the short list
+of rules that have each already been broken once, with the test that stops it recurring.
+
+## Where things live
+
+| Concern | File |
+|---|---|
+| One month's unit economics and P&L | `server/app/engine/unit_economics.py` |
+| Scenarios, levers, break-even path, observations | `server/app/engine/calculator.py` |
+| Cash tied up in stock and receivables | `server/app/engine/working_capital.py` |
+| Multi-month projection | `server/app/engine/projections.py` |
+| Benchmark vs stated inputs, provenance | `server/app/engine/assumptions.py` |
+| Answers to `BusinessDigitalTwin` | `server/app/questionnaire/mapper.py` |
+
+`run_full_simulation(twin)` is the entry point, not `run_simulation`.
+
+## The invariants
+
+### 1. Landed cost does not follow the price
+
+A supplier does not charge more because a higher price went on the shelf.
+`twin.landed_unit_cost` holds the rupee cost per unit; `cogs_percentage` is only a
+fallback way of expressing it.
+
+When a scenario raises the price on the *same goods*, pass `hold_unit_cost=True`
+(`resolve_unit_landed_cost`, `unit_economics.py:49`). The break-even solver and the price
+lever both do. Two callers deliberately do **not**: the basket lever (*Increase Order Size
+by 10%*), because more goods per order really does cost more to fill, and the
+market-average column, where a benchmark's cost share belongs to that benchmark's own
+order value.
+
+> Held as a share of price, the solver had to outrun a cost rising beneath it: it reported
+> a break-even price of **+121.8% and called it unviable** where the honest answer is
+> **+25.8% and viable**. The overstatement was `1/(1-cogs)`, so thin margins were misled
+> worst. Tests: `test_product_cost_per_order_does_not_follow_the_price`,
+> `test_a_bigger_basket_still_costs_more_to_fill`.
+
+### 2. Each cost is charged to the orders that actually incur it
+
+Before adding a cost line, say out loud **which orders owe it**:
+
+| Cost | Charged on |
+|---|---|
+| Forward shipping | every shipped order, **including** COD orders later refused |
+| Reverse shipping | returned prepaid orders |
+| COD RTO | refused COD orders, **reverse leg only** - the forward leg is already billed above |
+| COD handling fee | all COD orders |
+| Payment gateway (MDR) | **collected prepaid value only** - cash never touches a gateway |
+| Marketplace take | **ex-GST delivered revenue** - reversed when goods come back |
+| CAC | new customers who arrived through a paid channel |
+
+> The RTO line used to add the forward leg a second time, on exactly the orders that
+> earned nothing. Fees were charged on gross, billing a 25% commission on parcels refused
+> at the door and a gateway fee on cash - about 36,000 a month on the worked example.
+> See `unit_economics.py:192` and `:229`.
+
+### 3. Tax collected for the government is not revenue
+
+`twin.gst_rate_pct` with `twin.price_includes_gst`. Indian prices are usually quoted
+inclusive, so the order value contains the tax and `resolve_ex_gst_unit_price`
+(`unit_economics.py:36`) divides it back out. Outside India the rate is zero: a US sales
+tax sits *on top of* the price, so dividing it out would be wrong.
+
+- Revenue and product cost are **ex-tax** - a registered seller claims input credit.
+- The **gateway fee stays on collected cash**, tax included, because that is what the
+  customer actually paid.
+- `gst_collected` is reported so a founder can see why net revenue is below the money that
+  arrived.
+
+### 4. Nothing is counted twice
+
+A returned unit that goes back on the shelf is **inventory, not an expense**. The revenue
+is already gone via the returns line, so writing off its product cost as well charges the
+business twice for one failed sale. `restock_recovery_prepaid` and `restock_recovery_rto`
+carry separate rates because a refused COD parcel comes back sealed and a prepaid return
+does not.
+
+Working capital has the same trap: stock counted in `working_capital.py` must not also be
+deducted from the cash schedule.
+
+When you add a line, grep for the quantity it is built from and check nothing already
+charges it.
+
+### 5. Say what the model does not do
+
+It is a deterministic month, projected forward, not a dated cash schedule. Do not add
+anything implying a day-level timeline without reading `projections.py` first. If opening
+cash is unknown, make no runway claim.
+
+## The questionnaire rule
+
+**Only add a question if you also wire its answer into the twin.**
+
+Asking a founder something and discarding the answer is friction spent for nothing, and
+this codebase shipped exactly that five times. Before adding a card, name the field in
+`BusinessDigitalTwin` it will set, or the reality check it will raise.
+
+Mechanics:
+
+- `CORE_SEQUENCE` (`catalog.py`) does **not** gate what is asked - it only sets display
+  order. A card missing from it gets `order=500` and is asked last within its stage.
+  `_pick_next_question` walks every non-follow-up card, so **anything you add is asked.**
+- A follow-up needs `is_follow_up=True`, `parent_question_id`, and a `trigger_option_id`
+  in `DEFAULT_TRIGGER_MAP` (`store.py`). The trigger accepts **several values separated by
+  commas** - "already selling" is two options on the stage card, and India is three on the
+  geography card.
+- Gate by what a founder can actually know. A running store knows its returns, rent and ad
+  spend; an idea cannot, and a benchmark is the honest answer there.
+- Do not ask for two figures that over-determine each other. Stated orders are back-solved
+  into traffic through the conversion rate, so asking for conversion as well leaves the
+  model with two sources for one number.
+
+To check nothing has rotted, count consumers per question id across `mapper.py`, `engine/`
+and `agents/`. A card with zero is asked and discarded.
+
+## Before claiming a number is right
+
+- Run the suite: `cd server && .venv/bin/python3 -m pytest -q`.
+- **Exercise the engine rather than reading it.** Several of the bugs above are invisible
+  in the source and obvious in a worked example.
+- `POST /api/v1/simulate` takes the twin **unwrapped**, not under a `twin` key. Build the
+  payload from a real twin: `build_twin_from_state(...)` then `.model_dump_json()`.
+- A probe run from outside `server/` needs `PYTHONPATH=server`.
+- `server/app/data/questions.json` is local runtime data rewritten on reload. Keep it
+  unstaged; never `git add server/app` wholesale.

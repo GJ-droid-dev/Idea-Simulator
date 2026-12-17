@@ -888,3 +888,81 @@ def test_the_higher_the_product_cost_the_more_the_old_answer_was_wrong():
     dear = run_full_simulation(_loss_twin(s5_margin_range="20_35")).breakeven_path
     if cheap.price_only_pct and dear.price_only_pct:
         assert dear.price_only_pct < 121.8  # what it used to report
+
+
+# --- the last two answers nothing was acting on ---------------------------
+
+
+def test_a_marketplace_whose_sellers_ship_pays_no_delivery():
+    """The one option on that card nothing consumed. An operator whose sellers
+    arrange their own delivery was still charged full forward shipping, which is a
+    cost from somebody else's balance sheet."""
+    operator = _twin(
+        answers={
+            "s1_category": ["Home"],
+            "s1_geography": "pan_india",
+            "s1_stage": "already_selling",
+            "s1_fu_marketplace": "seller_ships",
+        }
+    )
+    assert operator.forward_shipping_cost == 0.0
+
+    ships_for_them = _twin(
+        answers={
+            "s1_category": ["Home"],
+            "s1_geography": "pan_india",
+            "s1_stage": "already_selling",
+            "s1_fu_marketplace": "platform_ships",
+        }
+    )
+    assert ships_for_them.forward_shipping_cost > 0.0
+
+
+def test_an_annual_membership_has_no_repeats_inside_the_year():
+    """The subscription card spells once-a-year "annual"; PURCHASES_PER_YEAR spelled
+    it "yearly". The id that was missing fell through to the category benchmark, so a
+    membership billed once was handed a repeat rate as though it billed monthly."""
+    from app.engine.benchmark_sql import repeat_order_share_from_frequency
+
+    assert repeat_order_share_from_frequency("annual", 0.30) == 0.0
+
+    # Repeat share is zero for a new idea by definition, so this needs a running store.
+    from app.models.schemas import BusinessMode
+
+    def sub(billing):
+        return _twin(
+            answers={
+                "s1_category": ["Home"],
+                "s1_geography": "pan_india",
+                "s1_fu_subscription": billing,
+            },
+            mode=BusinessMode.RUNNING_BUSINESS,
+        )
+
+    annual, monthly = sub("annual"), sub("monthly")
+    assert annual.repeat_order_share == 0.0
+    assert monthly.repeat_order_share > annual.repeat_order_share
+
+
+def test_every_option_on_the_sourcing_cards_reaches_something():
+    """The rule this codebase keeps breaking: a question whose answer nothing reads is
+    friction spent for nothing. Checked per option, not per card - a card can be wired
+    and still have a dead option, which is exactly how both of the above survived."""
+    import re
+    from pathlib import Path
+
+    from app.questionnaire.catalog import QUESTION_CATALOG
+
+    engine_src = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in sorted(Path("app").rglob("*.py"))
+        if "questionnaire/catalog.py" not in p.as_posix()
+    )
+    dead = []
+    for qid in ("s1_fu_direct", "s1_fu_marketplace", "s1_fu_subscription"):
+        for opt in QUESTION_CATALOG[qid].options:
+            if opt.is_not_sure:
+                continue
+            if not re.search(rf'["\']{re.escape(opt.id)}["\']', engine_src):
+                dead.append(f"{qid}.{opt.id}")
+    assert not dead, f"asked and discarded: {dead}"
