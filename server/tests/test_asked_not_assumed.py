@@ -259,7 +259,12 @@ def test_the_reported_kitchen_storage_case():
     assert twin.starting_cash == 200000.0
     assert twin.paid_traffic_share == 0.0
     assert twin.cod_ratio == 0.75
-    assert twin.assumed_fields == []
+    # The GST slab is the one thing left here that is ours rather than theirs,
+    # and deliberately so: nobody is asked to classify their own product against
+    # a tax schedule when the category and the price already settle it. It is
+    # marked assumed so the confirm screen can say we chose it and let them
+    # change it - see test_demo_run_fixes.py.
+    assert twin.assumed_fields == ["gst_rate_pct"]
 
     result = run_full_simulation(twin)
     assert result.baseline.ad_spend == 0.0
