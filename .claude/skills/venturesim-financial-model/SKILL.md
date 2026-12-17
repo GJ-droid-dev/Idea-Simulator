@@ -74,6 +74,25 @@ tax sits *on top of* the price, so dividing it out would be wrong.
 - `gst_collected` is reported so a founder can see why net revenue is below the money that
   arrived.
 
+**`gross_sales` is not revenue.** It is the top of the funnel - every shipped order at
+full price, before discounts, before returns, and tax-inclusive where prices include GST.
+Reach for `net_revenue_ex_gst` when you mean revenue. The exposed chain, which reconciles
+exactly, on a worked Home/India example:
+
+```
+gross_sales            599,400   orders_shipped x aov
+- discounts_total            0
+- money_lost_to_returns 117,482   returned and refused orders never invoice
+= delivered             481,918
+/ (1 + gst)                       18%
+= net_revenue_ex_gst    408,405   <- revenue
+- card_and_platform_fees  8,969
+= actual_sales_kept     399,435
+```
+
+Note `gst_collected` (73,513) is charged on *delivered* sales, not on everything shipped -
+a parcel refused at the door raises no invoice and owes no tax.
+
 ### 4. Nothing is counted twice
 
 A returned unit that goes back on the shelf is **inventory, not an expense**. The revenue
