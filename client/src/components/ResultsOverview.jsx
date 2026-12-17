@@ -4,7 +4,7 @@ import { fmtMoney } from '../api';
 import Projection12MPanel from './Projection12MPanel';
 
 /* Rounds a month count to something a person would actually say out loud. */
-function runwayWords(months, { cash = 1, isProfitable = false, netProfit = -1 } = {}) {
+export function runwayWords(months, { cash = 1, isProfitable = false, netProfit = -1 } = {}) {
   if (months >= 999) {
     if (!isProfitable && Math.abs(netProfit) < 0.01) return 'breaking even';
     return 'not running out';
@@ -24,7 +24,7 @@ function runwayWords(months, { cash = 1, isProfitable = false, netProfit = -1 } 
    futures that land within a day of each other it would promise an extra week that
    is not there, which is exactly the pair a reader most needs the truth about.
    Below half a week there is nothing worth claiming, so the label is dropped. */
-function gainWords(months) {
+export function gainWords(months) {
   if (!Number.isFinite(months) || months < 0.115) return null;
   if (months < 4) {
     const w = Math.round(months * 4.3);
