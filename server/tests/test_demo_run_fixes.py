@@ -155,6 +155,40 @@ def test_the_order_question_asks_what_a_customer_pays():
     assert "cost" not in prompt
 
 
+def test_a_reworded_prompt_reaches_a_store_that_already_had_the_question(tmp_path):
+    """Existing cards are left exactly as they are so an admin's wording is never
+    trampled - which also meant a question that asked for the wrong figure went on
+    asking for it in every environment that had booted once, production included."""
+    import json
+
+    path = tmp_path / "questions.json"
+    QuestionStore(path=path)
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    old = "What does a typical order come to? Enter your actual price if you know it."
+    for q in raw["questions"]:
+        if q["question_id"] == "s5_exact_aov":
+            q["prompt"] = old
+    path.write_text(json.dumps(raw), encoding="utf-8")
+
+    assert "customer pay" in QuestionStore(path=path).as_dict()["s5_exact_aov"].prompt
+
+
+def test_a_prompt_someone_rewrote_on_purpose_is_left_alone(tmp_path):
+    """The correction is keyed on the old text, so it only replaces that."""
+    import json
+
+    path = tmp_path / "questions.json"
+    QuestionStore(path=path)
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    mine = "Apna average order value batao"
+    for q in raw["questions"]:
+        if q["question_id"] == "s5_exact_aov":
+            q["prompt"] = mine
+    path.write_text(json.dumps(raw), encoding="utf-8")
+
+    assert QuestionStore(path=path).as_dict()["s5_exact_aov"].prompt == mine
+
+
 def test_the_cost_question_still_asks_for_cost():
     assert "cost" in QUESTION_CATALOG["s5_landed_unit_cost"].prompt.lower()
 
