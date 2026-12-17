@@ -114,6 +114,11 @@ class BusinessDigitalTwin(BaseModel):
     # single-month P&L constrains demand, so this does not change the forecast - it is
     # what lets the app notice that the month it just modelled would eat the entire
     # market inside a year.
+    # GST is collected from the customer on the government's behalf and handed over.
+    # It was never the seller's money, so it does not belong in revenue. Indian prices
+    # are quoted inclusive, so the order value a founder types already contains it.
+    # Zero outside India, where the engine makes no tax claim at all.
+    gst_rate: float = 0.0
     market_size_estimate: Optional[float] = None
     qualitative_risk_flags: List[str] = Field(default_factory=list)
     questionnaire_answers: Dict[str, Any] = Field(default_factory=dict)
@@ -146,6 +151,9 @@ class ScenarioMetrics(BaseModel):
     repeat_orders: int = 0
     wasted_ad_spend: float
     gross_sales: float
+    # What of the customer's payment was tax, shown rather than silently dropped so a
+    # founder can see why net revenue is below the money that arrived.
+    gst_collected: float = 0.0
     money_lost_to_returns: float
     # Product cost of returned stock that went back on the shelf instead of being
     # written off. Already netted out of product_costs below.

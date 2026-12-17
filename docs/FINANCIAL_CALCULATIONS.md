@@ -429,6 +429,25 @@ into the market gives the months before it is exhausted. Under 12 raises
 number in the forecast** — a vague answer to a vague question should not move a P&L —
 it only says how long the P&L can be believed.
 
+## 8.4 Findings resolved since the audit
+
+| Finding | Status |
+|---|---|
+| COGS as a share of price inflated every price rise | **Fixed** — unit cost held fixed; +121.8% unviable → +25.8% viable |
+| COD forward leg charged twice | **Fixed** — RTO line adds the reverse leg only (~₹4,000/mo) |
+| Fees charged on gross, refunds and refusals included | **Fixed** — gateway on prepaid, commission on delivered-and-kept (₹167,233 → ₹130,909) |
+| GST neither modelled nor excluded | **Fixed** — `twin.gst_rate` by category/geography; revenue and cost ex-tax, fees inclusive, `gst_collected` reported |
+| `actual_orders_shipped` accepted and never read | **Fixed** — pins conversion and lifts the packing gate |
+| Five questions asked and discarded | **Fixed** — two wired to the engine, three wired to stock cash, shipping ownership and repeat share |
+
+Net effect on the worked example (Amazon India, AOV ₹1,850): the month moves from
+**−₹269,503 to −₹246,822**. Revenue falls by the GST that was never the seller's, and
+costs fall further because the fees and the doubled shipping leg were overstated.
+
+The invariants behind these are written down as a skill at
+`.claude/skills/venturesim-financial-model/SKILL.md`, so the next change to the engine
+has them to hand.
+
 ## 9. Gaps, ranked
 
 **Actually wrong — worth fixing**

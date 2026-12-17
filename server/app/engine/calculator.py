@@ -120,9 +120,35 @@ def simulate_scenario(
     total_lost_orders = returned_prepaid + rto_cod_orders
     successful_orders = max(0.0, orders_shipped - total_lost_orders)
 
-    gross_sales = orders_shipped * aov
-    money_lost_to_returns = total_lost_orders * aov
-    card_and_platform_fees = gross_sales * (twin.payment_gateway_fee_pct + twin.marketplace_take_rate_pct)
+    # GST is collected from the customer and handed to the government. It never
+    # belonged to the seller, so it is not revenue - the spec is explicit that taxes
+    # collected on another party's behalf are excluded. Indian prices are quoted
+    # inclusive, so the order value the founder typed contains it and has to be
+    # divided back out. Reporting the inclusive figure as revenue overstated the top
+    # line by the GST rate: 5% to 18% depending on the category.
+    #
+    # Fees below deliberately stay on the inclusive amount, because a gateway and a
+    # marketplace both charge on the total the customer actually paid, tax included.
+    gst = max(0.0, min(0.5, twin.gst_rate))
+    net_aov = aov / (1.0 + gst)
+    gst_collected = orders_shipped * (aov - net_aov)
+
+    gross_sales = orders_shipped * net_aov
+    money_lost_to_returns = total_lost_orders * net_aov
+    # Fees follow the money, not the order count, and the two fees follow it
+    # differently. A card or UPI payment is processed the moment a prepaid order is
+    # placed and the processor keeps its cut even if the order is later refunded, so
+    # its base is prepaid orders. Cash on delivery never touches a gateway at all -
+    # its cost is the COD handling fee below. Marketplace commission is charged on a
+    # completed sale and reversed when the goods come back, so its base is orders
+    # that were delivered and kept.
+    #
+    # Charging both on gross billed a seller a 25% commission on parcels that were
+    # refused at the door and never earned a rupee, and a gateway fee on cash.
+    card_and_platform_fees = (
+        prepaid_orders * aov * twin.payment_gateway_fee_pct
+        + successful_orders * aov * twin.marketplace_take_rate_pct
+    )
     actual_sales_kept = gross_sales - money_lost_to_returns - card_and_platform_fees
 
     # 4. Expenses
@@ -150,7 +176,10 @@ def simulate_scenario(
     # off its product cost as well charges the business twice for one failed sale.
     # A refused COD parcel comes back sealed and recovers far more than an opened return,
     # so the two carry separate rates. Both default to 0, which is a full write-off.
-    unit_product_cost = aov * cogs_pct
+    # The supplier charges GST too, and a registered seller claims it back as input
+    # credit, so the cost that actually lands is the ex-tax one. Using the inclusive
+    # price here while revenue was ex-tax would have charged a tax nobody pays.
+    unit_product_cost = net_aov * cogs_pct
     restock_prepaid = (
         restock_prepaid_override
         if restock_prepaid_override is not None
@@ -166,8 +195,13 @@ def simulate_scenario(
     product_costs = max(0.0, orders_shipped * unit_product_cost - returned_stock_recovered)
     forward_shipping_total = orders_shipped * twin.forward_shipping_cost * cost_stress_mult
     return_handling_total = returned_prepaid * twin.reverse_shipping_cost * cost_stress_mult
+    # A refused COD parcel travels out and back, and both legs cost money - but the
+    # outbound leg is already in forward_shipping_total, which bills every shipped
+    # order including this one. Adding it again here charged the forward leg twice on
+    # exactly the orders that earned nothing. The prepaid path next to it has always
+    # added only the reverse leg for the same reason; this now matches it.
     cod_rto_loss_total = (
-        rto_cod_orders * (twin.forward_shipping_cost + twin.reverse_shipping_cost) * cost_stress_mult
+        rto_cod_orders * twin.reverse_shipping_cost * cost_stress_mult
         + cod_orders * twin.cod_handling_fee
     )
 
@@ -229,6 +263,7 @@ def simulate_scenario(
         repeat_orders=int(round(repeat_orders)),
         wasted_ad_spend=round(wasted_ad_spend, 2),
         gross_sales=round(gross_sales, 2),
+        gst_collected=round(gst_collected, 2),
         money_lost_to_returns=round(money_lost_to_returns, 2),
         returned_stock_recovered=round(returned_stock_recovered, 2),
         card_and_platform_fees=round(card_and_platform_fees, 2),
@@ -927,6 +962,28 @@ def compute_observation_delta(twin: BusinessDigitalTwin, obs: ObservationInput) 
     if obs.actual_fixed_bills is not None:
         updated_twin.fixed_monthly_bills.nominal = float(obs.actual_fixed_bills)
         updated_twin.fixed_monthly_bills.provenance = ProvenanceSource.ACTUAL_30D
+
+    # The founder's actual order count. This field has been on the form since the
+    # form existed and nothing read it, so the "what actually happened" column was
+    # modelled from traffic like every other column - the one number the founder
+    # knows for certain was the one number the page ignored.
+    #
+    # Orders are visitors times conversion, so a real order count pins conversion
+    # against whatever traffic figure now stands: their own if they gave one, the
+    # modelled figure otherwise. Capacity has to admit it too - a store that shipped
+    # five hundred orders demonstrably had the capacity for five hundred, whatever
+    # the benchmark packing limit says, and leaving that gate in place would have
+    # thrown away the very orders the founder just reported.
+    if obs.actual_orders_shipped is not None and obs.actual_orders_shipped > 0:
+        shipped = float(obs.actual_orders_shipped)
+        visitors_now = updated_twin.monthly_visitors.nominal
+        if visitors_now > 0:
+            updated_twin.site_conversion_rate.nominal = min(1.0, shipped / visitors_now)
+            updated_twin.site_conversion_rate.provenance = ProvenanceSource.ACTUAL_30D
+        needed_daily = shipped / 30.0
+        if updated_twin.daily_packing_limit.nominal < needed_daily:
+            updated_twin.daily_packing_limit.nominal = needed_daily
+            updated_twin.daily_packing_limit.provenance = ProvenanceSource.ACTUAL_30D
 
     after_sim = run_full_simulation(updated_twin)
     after = after_sim.baseline

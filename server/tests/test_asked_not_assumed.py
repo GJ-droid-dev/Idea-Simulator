@@ -888,3 +888,162 @@ def test_the_higher_the_product_cost_the_more_the_old_answer_was_wrong():
     dear = run_full_simulation(_loss_twin(s5_margin_range="20_35")).breakeven_path
     if cheap.price_only_pct and dear.price_only_pct:
         assert dear.price_only_pct < 121.8  # what it used to report
+
+
+# --- the five audit findings ----------------------------------------------
+
+
+def _india_twin(**extra):
+    return _twin(
+        answers={
+            "s1_category": ["Home"],
+            "s1_geography": "pan_india",
+            "s1_channel": "existing_platforms",
+            "s5_exact_aov": 1850,
+            "s5_margin_range": "20_35",
+            "s6_starting_capital": 500000,
+            **extra,
+        }
+    )
+
+
+def test_a_refused_cod_parcel_pays_its_outbound_leg_once():
+    """forward_shipping_total already bills every shipped order, this one included.
+    The RTO line adding the forward leg again charged it twice on exactly the orders
+    that earned nothing. The prepaid path has always added only the reverse leg."""
+    from app.engine.calculator import simulate_scenario
+
+    twin = _india_twin()
+    twin.cod_ratio = 1.0
+    twin.return_rate.nominal = 0.0
+    s = simulate_scenario(twin, "cod", "")
+    rto_orders = s.orders_shipped * max(twin.return_rate.nominal, twin.cod_rto_rate)
+    expected = (
+        rto_orders * twin.reverse_shipping_cost + s.orders_shipped * twin.cod_handling_fee
+    )
+    assert s.cod_rto_loss_total == pytest.approx(expected, rel=1e-6)
+
+
+def test_no_gateway_fee_on_cash_and_no_commission_on_a_refusal():
+    """A refused COD parcel never collected a rupee, so it owes a marketplace
+    nothing. Cash never touches a payment gateway at all."""
+    from app.engine.calculator import simulate_scenario
+
+    twin = _india_twin()
+    twin.cod_ratio = 1.0  # all cash: no gateway fee is payable on any of it
+    s = simulate_scenario(twin, "cod", "")
+    aov = twin.average_order_value.nominal
+    assert s.card_and_platform_fees == pytest.approx(
+        s.orders_shipped
+        * (1 - max(twin.return_rate.nominal, twin.cod_rto_rate))
+        * aov
+        * twin.marketplace_take_rate_pct,
+        rel=1e-6,
+    )
+
+
+def test_fees_are_lower_than_charging_everything_on_gross():
+    twin = _india_twin()
+    from app.engine.calculator import simulate_scenario
+
+    s = simulate_scenario(twin, "base", "")
+    on_gross = (
+        s.orders_shipped
+        * twin.average_order_value.nominal
+        * (twin.payment_gateway_fee_pct + twin.marketplace_take_rate_pct)
+    )
+    assert s.card_and_platform_fees < on_gross
+
+
+def test_gst_is_not_revenue():
+    """Tax collected on the government's behalf was never the seller's money. An
+    Indian price is quoted inclusive, so it has to be divided back out."""
+    from app.engine.calculator import simulate_scenario
+
+    twin = _india_twin()
+    assert twin.gst_rate == 0.18
+    s = simulate_scenario(twin, "base", "")
+    paid_by_customers = s.orders_shipped * twin.average_order_value.nominal
+    assert s.gross_sales == pytest.approx(paid_by_customers / 1.18)
+    assert s.gst_collected == pytest.approx(paid_by_customers - s.gross_sales)
+
+
+def test_gst_rate_follows_the_goods_and_stops_at_the_border():
+    """Rates differ by what is being sold, and outside India the engine makes no
+    tax claim at all - a US sales tax sits on top of the price, not inside it."""
+    assert _twin(answers={"s1_category": ["Food"], "s1_geography": "pan_india"}).gst_rate == 0.05
+    assert _twin(answers={"s1_category": ["Apparel"], "s1_geography": "pan_india"}).gst_rate == 0.12
+    assert _twin(answers={"s1_category": ["Home"], "s1_geography": "international"}).gst_rate == 0.0
+
+
+def test_input_credit_means_product_cost_is_also_ex_tax():
+    """A registered seller claims the GST their supplier charged. Taxing the cost
+    while revenue was ex-tax would charge a tax nobody actually pays."""
+    from app.engine.calculator import simulate_scenario
+
+    twin = _india_twin()
+    s = simulate_scenario(twin, "base", "")
+    net_aov = twin.average_order_value.nominal / 1.18
+    # Returned units that go back on the shelf are still inventory, so add that
+    # recovery back to get the cost of the goods that actually went out.
+    gross_product_cost = s.product_costs + s.returned_stock_recovered
+    assert gross_product_cost == pytest.approx(
+        s.orders_shipped * net_aov * twin.cogs_percentage.nominal, rel=1e-6
+    )
+
+
+def test_the_order_count_a_founder_reports_is_the_order_count_used():
+    """This field was on the form since the form existed and nothing read it, so the
+    'what actually happened' column was modelled like every other column."""
+    from app.models.schemas import BusinessMode, ObservationInput
+    from app.engine.calculator import compute_observation_delta, run_full_simulation
+
+    twin = _india_twin()
+    twin.mode = BusinessMode.RUNNING_BUSINESS
+    modelled = run_full_simulation(twin).baseline.orders_shipped
+    assert round(modelled) != 512
+    after = compute_observation_delta(twin, ObservationInput(actual_orders_shipped=512))
+    assert round(after.updated_simulation.baseline.orders_shipped) == 512
+
+
+def test_a_reported_order_count_is_not_thrown_away_by_the_packing_gate():
+    """A store that shipped 900 orders demonstrably had the capacity for 900,
+    whatever the category benchmark says it could pack."""
+    from app.models.schemas import BusinessMode, ObservationInput
+    from app.engine.calculator import compute_observation_delta
+
+    twin = _india_twin()
+    twin.mode = BusinessMode.RUNNING_BUSINESS
+    twin.daily_packing_limit.nominal = 15.0  # would gate at 450 a month
+    after = compute_observation_delta(twin, ObservationInput(actual_orders_shipped=900))
+    assert round(after.updated_simulation.baseline.orders_shipped) == 900
+
+
+@pytest.mark.parametrize("billing,share", [("monthly", 0.75), ("quarterly", 0.45), ("annual", 0.15)])
+def test_a_billing_cycle_says_how_often_someone_buys(billing, share):
+    """The billing cycle is the purchase, so it knows this better than any guess at
+    frequency - and it has to beat that guess where both were answered."""
+    twin = _india_twin(s1_fu_subscription=billing, s3_frequency="rare")
+    assert twin.repeat_order_share == share
+
+
+def test_sourcing_decides_cash_tied_up_in_stock_not_unit_cost():
+    """How goods are obtained decides how much cash sits in stock before a sale -
+    not what each unit costs, which the founder stated and a sourcing guess has no
+    business overriding."""
+    made = _india_twin(s1_fu_direct="own_mfg")
+    resold = _india_twin(s1_fu_direct="reselling")
+    assert made.startup_costs.initial_inventory > resold.startup_costs.initial_inventory
+    assert made.cogs_percentage.nominal == resold.cogs_percentage.nominal
+
+
+def test_a_marketplace_is_not_charged_for_stock_it_never_owns():
+    """Charging an operator for a month of inventory its sellers hold, and for
+    delivery they arrange, invents costs from somebody else's balance sheet."""
+    operator = _india_twin(s1_fu_marketplace="seller_ships")
+    assert operator.startup_costs.initial_inventory == 0.0
+    assert operator.forward_shipping_cost == 0.0
+
+    ships_for_them = _india_twin(s1_fu_marketplace="platform_ships")
+    assert ships_for_them.startup_costs.initial_inventory == 0.0
+    assert ships_for_them.forward_shipping_cost > 0.0

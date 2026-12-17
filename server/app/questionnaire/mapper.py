@@ -555,6 +555,23 @@ def build_twin_from_state(
     }
     market_size = market_size_map.get(answers.get("s2_market_size"))
 
+    # GST rates as they apply to these goods sold to a consumer. Outside India the
+    # engine makes no tax claim at all rather than guessing at a regime it does not
+    # model - a US seller's sales tax is charged on top of the price, not inside it,
+    # so dividing it back out of the order value would be wrong.
+    gst_by_category = {
+        "Food": 0.05,
+        "Apparel": 0.12,
+        "Health": 0.12,
+        "Handicrafts": 0.12,
+        "Beauty": 0.18,
+        "Home": 0.18,
+        "Electronics": 0.18,
+        "Pet": 0.18,
+        "Digital": 0.18,
+    }
+    gst_rate = gst_by_category.get(category, 0.18) if geography == "India" else 0.0
+
     risk_flags: List[str] = []
     if crowding == "saturated":
         risk_flags.append("SATURATED_MARKET")
@@ -594,8 +611,31 @@ def build_twin_from_state(
     }.get(channel, 0.20)
     month_of_bills = bills.nominal
 
+    # How a business gets its goods decides how much cash sits in stock before a
+    # single sale - not what each unit costs, which the founder told us directly and
+    # a sourcing guess has no business overriding. Making your own means raw
+    # materials and finished stock and the longest wait between paying and selling;
+    # buying to resell as orders arrive is the shortest.
+    sourcing_stock_multiplier = {
+        "own_mfg": 1.50,
+        "third_party": 1.25,
+        "reselling": 0.60,
+    }
+    stock_mult = sourcing_stock_multiplier.get(answers.get("s1_fu_direct"), 1.0)
+
+    # A marketplace operator does not own what it lists. Charging it for a month of
+    # stock it never buys, and for delivery its sellers arrange themselves, invented
+    # costs that belong to somebody else's balance sheet.
+    marketplace_model = answers.get("s1_fu_marketplace")
+    if marketplace_model == "seller_ships":
+        stock_mult = 0.0
+    elif marketplace_model == "platform_ships":
+        stock_mult = 0.0
+    elif marketplace_model == "hybrid_warehouse":
+        stock_mult = min(stock_mult, 0.5)
+
     startup_costs = StartupCosts(
-        initial_inventory=round(monthly_orders * unit_cost, 2),
+        initial_inventory=round(monthly_orders * unit_cost * stock_mult, 2),
         store_and_tech_setup=round(month_of_bills * platform_setup, 2),
         creative_and_samples=round(unit_cost * 6 + month_of_bills * 0.15, 2),
         launch_marketing_test=round(cac.nominal * 30, 2),
@@ -676,6 +716,17 @@ def build_twin_from_state(
         repeat_share = float(bench.get("repeat_order_share", 0.0))
         repeat_share_is_assumed = repeat_share > 0.0
 
+    # A subscription says how often a customer buys more exactly than any guess at
+    # purchase frequency can, because the billing cycle is the purchase. Monthly
+    # replenishment is a business almost entirely of repeat orders; an annual
+    # membership bills once and has to win its customer again each year. This beats
+    # the frequency answer where both exist, which is why it sits after it.
+    subscription_repeat = {"monthly": 0.75, "quarterly": 0.45, "annual": 0.15}
+    sub_share = subscription_repeat.get(answers.get("s1_fu_subscription"))
+    if sub_share is not None:
+        repeat_share = sub_share
+        repeat_share_is_assumed = False
+
     # A seller knows what they spend on ads in a month; nobody knows their cost per
     # customer off the top of their head. So ask the figure they have and divide it by
     # the customers it actually buys - orders, less the ones from people who already
@@ -720,7 +771,11 @@ def build_twin_from_state(
         average_order_value=aov,
         cogs_percentage=cogs,
         return_rate=ret_rate,
-        forward_shipping_cost=float(bench["forward_shipping_cost"]),
+        # Sellers arrange their own delivery on this kind of marketplace, so the
+        # operator carries no forward shipping cost of its own.
+        forward_shipping_cost=(
+            0.0 if marketplace_model == "seller_ships" else float(bench["forward_shipping_cost"])
+        ),
         reverse_shipping_cost=float(bench["reverse_shipping_cost"]),
         fixed_monthly_bills=bills,
         marketplace_take_rate_pct=mkt_fee,
@@ -747,6 +802,7 @@ def build_twin_from_state(
         cod_handling_fee=cod_fee,
         starting_cash=max(0.0, starting_cash),
         startup_costs=startup_costs,
+        gst_rate=gst_rate,
         market_size_estimate=market_size,
         qualitative_risk_flags=risk_flags,
         questionnaire_answers=answers,
