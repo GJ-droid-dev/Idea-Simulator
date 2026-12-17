@@ -1,11 +1,16 @@
 import React, { useState } from 'react';
 import { fmtMoney } from '../api';
+import FieldHelp from './FieldHelp';
 
 export default function Projection12MPanel({ simData }) {
   const projections = simData?.projections_12m;
   const curr = simData?.twin?.currency || 'INR';
   const [selectedKey, setSelectedKey] = useState('baseline');
   const [viewMode, setViewMode] = useState('pnl'); // 'pnl' | 'cash'
+  // A launch plan ramps; a trading store starts where it already is. The
+  // difference is the single most confusing thing on this table, because month 1
+  // comes out below the figure the founder typed in and nothing said why.
+  const isLaunch = simData?.twin?.mode === 'new_idea';
 
   if (!projections || !projections.baseline) return null;
 
@@ -42,7 +47,9 @@ export default function Projection12MPanel({ simData }) {
         <div>
           <h2 className="ro-h2" style={{ marginBottom: 4 }}>12-Month P&amp;L &amp; Cash Flow Schedule</h2>
           <p className="ro-hint" style={{ margin: 0 }}>
-            Month-by-month projection factoring ramp, repeat cohort buildup, inventory replenishment, payout delays, and GST.
+            {isLaunch
+              ? 'Twelve months from launch. A new store is not assumed to hit its full rate in month one - see Orders Shipped below.'
+              : 'Twelve months from today, carrying your current run-rate forward.'}
           </p>
         </div>
 
@@ -186,8 +193,8 @@ export default function Projection12MPanel({ simData }) {
         </div>
         <span className="text-muted" style={{ fontSize: 11.5 }}>
           {active.mode === 'new_idea'
-            ? 'Pre-Revenue model: 35%→60%→85%→100% ramp, cohort repeat buildup, setup capex in M1'
-            : 'Existing Store model: 100% starting run-rate, active repeat base & steady-state AR/AP'}
+            ? 'Launch plan: builds up to your full rate over four months, repeat buyers appear from month 2, setup costs land in month 1'
+            : 'Trading store: starts at your current rate, with the repeat customers you already have'}
         </span>
       </div>
 
@@ -205,7 +212,17 @@ export default function Projection12MPanel({ simData }) {
             {viewMode === 'pnl' ? (
               <>
                 <tr>
-                  <td>Orders Shipped</td>
+                  <td>
+                    Orders Shipped
+                    <FieldHelp
+                      label="Orders Shipped"
+                      text={
+                        isLaunch
+                          ? 'A shop that opens on the first of the month does not sell at its full rate on the first day. We build up to the figure you gave us - 35% of it in month 1, then 60%, 85%, and the full rate from month 4, growing after that. So month 1 is meant to be below your number.'
+                          : 'Orders that actually left the door, after your packing limit is applied. It can be lower than orders placed.'
+                      }
+                    />
+                  </td>
                   {months.map((r) => <td key={r.month}>{r.orders_shipped.toLocaleString()}</td>)}
                 </tr>
                 <tr>

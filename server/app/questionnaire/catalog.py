@@ -279,7 +279,7 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
         question_id="s5_exact_aov",
         stage=5,
         stage_title="Business & Revenue Model",
-        prompt="What does a typical order come to? Enter your actual price if you know it.",
+        prompt="What does a customer pay for one typical order? The price on the label - GST included, before any discount.",
         selection_type="numeric",
         numeric_unit="currency",
         numeric_min=1,
@@ -317,23 +317,6 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
             OptionItem(id="not_sure", label="Not sure yet", is_not_sure=True),
         ],
         order=104,
-    ),
-    "s5_gst_rate": InteractivePromptCard(
-        question_id="s5_gst_rate",
-        stage=5,
-        stage_title="GST & Tax",
-        prompt="Which GST slab applies to your product? (Shelf prices in India usually include GST.)",
-        selection_type="single_choice",
-        is_follow_up=True,
-        parent_question_id="s1_geography",
-        options=[
-            OptionItem(id="gst_0", label="0% (Exempt)"),
-            OptionItem(id="gst_5", label="5% GST"),
-            OptionItem(id="gst_12", label="12% GST"),
-            OptionItem(id="gst_18", label="18% GST"),
-            OptionItem(id="not_sure", label="Not sure (use category slab)", is_not_sure=True),
-        ],
-        order=106,
     ),
     "s6_starting_capital": InteractivePromptCard(
         question_id="s6_starting_capital",
@@ -481,6 +464,20 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
         ],
     ),
 }
+
+# Questions this app used to ask and no longer should.
+#
+# Dropping a card from QUESTION_CATALOG is not enough: the store only ever *adds*
+# what the catalog has gained, so an environment that has booted once keeps asking
+# a question forever after it is deleted here. These ids are removed from the store
+# on load and remembered, so reconciling cannot bring them back.
+#
+# s5_gst_rate: the slab follows from what is being sold and what it costs, and
+# default_gst_rate_india() has always known it. Asking a founder to classify their
+# own product against a tax schedule is work we can do for them - and work most of
+# them will get wrong.
+RETIRED_QUESTION_IDS: set[str] = {"s5_gst_rate"}
+
 
 # Ordered core questions to surface selectively when not yet covered by user text
 CORE_SEQUENCE: List[str] = [

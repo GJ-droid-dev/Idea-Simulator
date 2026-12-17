@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.agents.gemini_client import answer_post_unlock_question, extract_slots_with_gemini
@@ -192,6 +194,113 @@ def _collect_inferred(
     return out
 
 
+_NUM_IN_TEXT = re.compile(r"-?\d[\d,]*\.?\d*")
+
+
+def _numbers_in(text: str) -> List[float]:
+    out: List[float] = []
+    for raw in _NUM_IN_TEXT.findall(text or ""):
+        try:
+            out.append(float(raw.replace(",", "")))
+        except ValueError:
+            continue
+    return out
+
+
+def _band_contains(option_id: str, value: float) -> bool:
+    """Whether a banded option id covers a number.
+
+    Option ids carry their own range: "under_20", "20_35", "above_35",
+    "1000_2500". A founder who types "20%" at a margin question has answered it,
+    and should not be asked again just because they typed instead of tapping.
+    """
+    parts = option_id.split("_")
+    nums = [float(p) for p in parts if p.replace(".", "", 1).isdigit()]
+    if not nums:
+        return False
+    if parts[0] == "under":
+        return value < nums[0]
+    if parts[0] in ("above", "over"):
+        return value > nums[0]
+    if len(nums) >= 2:
+        return nums[0] <= value <= nums[1]
+    return False
+
+
+def _bind_free_text(card: InteractivePromptCard, message: str):
+    """What a typed reply means for the question on screen, or None.
+
+    Typing an answer rather than tapping one used to bind to nothing: the message
+    went to slot extraction, matched no slot, and the same question came back with
+    no explanation of why. Anything a founder plainly means here should count.
+    """
+    text = (message or "").strip()
+    if not text:
+        return None
+    lowered = text.lower()
+
+    if card.selection_type == "numeric":
+        nums = _numbers_in(text)
+        if not nums:
+            return None
+        value = nums[0]
+        if value < (card.numeric_min or 0):
+            return None
+        if card.numeric_max is not None and value > card.numeric_max:
+            return None
+        return value
+
+    options = [o for o in (card.options or []) if not o.is_not_sure]
+
+    def pick(opt):
+        return [opt.id] if card.selection_type == "multi_choice" else opt.id
+
+    # An exact id or label, however they capitalised it.
+    for opt in options:
+        if lowered == opt.id.lower() or lowered == (opt.label or "").lower():
+            return pick(opt)
+
+    # Numbers are matched before words. "3" is a substring of the label "About 20
+    # to 35", so a founder typing their actual 3% return rate was being recorded as
+    # 20-35% - a wrong answer is worse than no answer, because nothing on the
+    # screen afterwards admits it was a guess.
+    typed = _numbers_in(text)
+    if typed:
+        # Both edges of a band, as in "20 to 35".
+        for opt in options:
+            edges = [
+                float(part)
+                for part in opt.id.split("_")
+                if part.replace(".", "", 1).isdigit()
+            ]
+            if len(edges) >= 2 and typed[:2] == edges[:2]:
+                return pick(opt)
+        for value in typed:
+            for opt in options:
+                if _band_contains(opt.id, value):
+                    return pick(opt)
+
+    # Their words inside the label, or the label inside their words. Only for
+    # something long enough to mean it: a stray character matches far too much.
+    if any(ch.isalpha() for ch in lowered) and len(lowered) >= 3:
+        for opt in options:
+            label = (opt.label or "").lower()
+            if label and (lowered in label or label in lowered):
+                return pick(opt)
+    return None
+
+
+def _currency_hint(payload: ChatMessageInput) -> CurrencyCode:
+    if payload.current_twin is not None:
+        return payload.current_twin.currency
+    return CurrencyCode.INR
+
+
+def _looks_like_a_reply(message: str) -> bool:
+    """Short enough to be an attempt at the question, not a new description."""
+    return len(message.strip().split()) <= 8
+
+
 def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
     """Evaluates a user message or chip click and asks only the direct hierarchy question (no AI commentary)."""
     answers = dict(payload.answers)
@@ -295,6 +404,27 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
                 answers[qid] = val
                 sources[qid] = INFERRED
 
+    # A typed reply to the question on screen. Nothing above binds to the card the
+    # founder is actually looking at: the message goes to slot extraction, matches
+    # no slot, and the same question comes back with no word about why. Typing
+    # "20%" at a margin question, or "about 40" at a numeric one, is an answer.
+    unmatched_reply = False
+    # Only once a card has actually been on screen. The opening message of a
+    # conversation answers nothing - it describes the business - and telling a
+    # founder their first sentence could not be matched is a poor hello.
+    if payload.message.strip() and not payload.selected_question_id and payload.answers:
+        pending = _pick_next_question(dict(payload.answers), _currency_hint(payload))
+        if pending is not None and pending.question_id not in answers:
+            bound = _bind_free_text(pending, payload.message)
+            if bound is not None:
+                answers[pending.question_id] = bound
+                sources[pending.question_id] = SELECTED
+            elif _looks_like_a_reply(payload.message) and not extracted:
+                # Said nothing this question wanted, and nothing any other did
+                # either. If the message taught the model something, it was not a
+                # failed answer and deserves no complaint.
+                unmatched_reply = True
+
     fresh_guesses = {
         qid for qid, src in sources.items() if src == INFERRED and qid not in inferred_before
     }
@@ -305,7 +435,14 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
         base_twin=payload.current_twin,
         mode_override=payload.mode_override,
     )
-    if payload.message.strip():
+    # The founder's description of their business, set once from the message that
+    # gave it. This used to take *every* message, so typing "20%" at a pending
+    # question replaced "a luxury candle business, selling on Instagram and at
+    # offline stalls" with "20%" - and that line is what the summary page shows
+    # back to them under the heading "Here is what we understood". A reply to a
+    # question is not a new description of the business. To change it deliberately
+    # there is the Edit button on that panel, which routes through onProfileChange.
+    if payload.message.strip() and not (twin.idea_summary or "").strip():
         twin.idea_summary = payload.message.strip()
 
     # Post-unlock continuous chat Q&A / live what-if parameter tuning
@@ -393,6 +530,13 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
         route = "path_b_guided_chips"
         # Ask the question directly with zero AI filler commentary
         msg = ""
+        if unmatched_reply and next_card is not None:
+            # Repeating the question with no comment reads as though the app ignored
+            # them, which is how a founder learns to distrust it.
+            msg = (
+                "I could not match that to this question - tap one of the options "
+                "below, or type it a different way."
+            )
 
     return ChatIntakeResponse(
         assistant_message=msg,

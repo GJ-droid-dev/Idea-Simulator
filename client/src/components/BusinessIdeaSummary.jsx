@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pencil, Check, X } from 'lucide-react';
+import FieldHelp from './FieldHelp';
 
 /* Values arrive from the mapper as slugs like "own_website". Nothing on this
    screen should read like a database field. */
@@ -91,15 +92,40 @@ export default function BusinessIdeaSummary({ twin, onProfileChange }) {
           runway headline was drawn straight from it. */}
       <div className="bis-grid">
         {[
-          { k: 'category', label: 'What you sell' },
-          { k: 'geography', label: 'Where you sell it' },
-          { k: 'business_type', label: 'How you sell it' },
-          { k: 'primary_channel', label: 'Where customers find you' },
-        ].map(({ k, label }) => (
+          {
+            k: 'category',
+            label: 'What you sell',
+            help: 'The closest bucket to your product. It picks which set of industry averages fills in any figure you have not given us, so it is worth being right even when nothing fits exactly.',
+          },
+          {
+            k: 'geography',
+            label: 'Where you sell it',
+            help: 'How far your orders travel. It sets delivery cost, how much of it is cash on delivery, and whether GST applies at all.',
+          },
+          {
+            k: 'business_type',
+            label: 'How you sell it',
+            help: 'Your own store, a marketplace, a subscription, or direct to the buyer. It decides which fees come off each order.',
+          },
+          {
+            k: 'primary_channel',
+            label: 'Where customers find you',
+            help: 'The route most buyers arrive by. It sets what winning a new customer is assumed to cost.',
+          },
+        ].map(({ k, label, help }) => (
           <div key={k} className="bis-cell">
             <p className="bis-k">
               {label}
-              {assumed.has(k) && <span className="bis-chip bis-chip-guess">we assumed this</span>}
+              <FieldHelp text={help} label={label} />
+              {assumed.has(k) && (
+                <span className="bis-chip bis-chip-guess">
+                  we assumed this
+                  <FieldHelp
+                    label="we assumed this"
+                    text="You did not tell us this one, so we picked the most common answer for a business like yours. Change it if it is wrong - the forecast moves straight away."
+                  />
+                </span>
+              )}
             </p>
             {editing ? (
               <input type="text" value={draft[k]} onChange={set(k)} />

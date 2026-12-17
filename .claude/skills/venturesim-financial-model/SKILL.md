@@ -139,6 +139,35 @@ Mechanics:
 To check nothing has rotted, count consumers per question id across `mapper.py`, `engine/`
 and `agents/`. A card with zero is asked and discarded.
 
+### Removing a question needs more than deleting it
+
+Deleting a card from `QUESTION_CATALOG` does **not** stop it being asked. The store
+reconciles by *adding* what the catalog has gained and never removing what it has lost,
+so every environment that has booted once goes on asking a deleted question forever,
+including production. Put the id in `RETIRED_QUESTION_IDS` (`catalog.py`) as well; the
+store drops it on load.
+
+Before retiring one, check what the mapper does when the answer is absent. `s5_gst_rate`
+could go because `default_gst_rate_india(category, aov)` already derived the slab and the
+question only overrode it - a founder classifying their own product against a tax
+schedule is work the app can do, and most will get it wrong.
+
+### Do not make a founder type the option back
+
+Typing an answer rather than tapping one has to count. `_bind_free_text` (`tracker.py`)
+binds a typed reply to the card on screen: a number for a numeric card, an id or label
+match, or a number that lands inside a banded option id like `10_20` or `under_5`.
+
+Two traps, both of which this code fell into:
+
+- **Match numbers before words.** `"3"` is a substring of the label `"About 20 to 35"`, so
+  a founder's real 3% return rate was recorded as 20-35%. A wrong answer is worse than no
+  answer, because nothing downstream admits it was invented.
+- **Do not treat every message as a new description.** `twin.idea_summary` is set from the
+  message that gave it and not overwritten, or typing `"20%"` at a question replaces the
+  founder's own account of their business - and that line is what the summary page reads
+  back to them.
+
 ## Before claiming a number is right
 
 - Run the suite: `cd server && .venv/bin/python3 -m pytest -q`.
