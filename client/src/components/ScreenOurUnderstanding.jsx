@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Wand2, ArrowRight, ChevronDown, ChevronUp 
 import { fmtMoney } from '../api';
 import BusinessIdeaSummary from './BusinessIdeaSummary';
 import AssumptionsVsAverage from './AssumptionsVsAverage';
+import FieldHelp from './FieldHelp';
 
 /**
  * Our Understanding - what the app believes about this business, shown before any
@@ -17,6 +18,10 @@ import AssumptionsVsAverage from './AssumptionsVsAverage';
  * So it is its own tab, it comes first, and the four result tabs stay shut until
  * the founder has said these numbers look right.
  */
+// The rates a seller in India will recognise. Anything else is typed in, so an
+// unusual slab is still reachable without making the common case a free-text box.
+const GST_SLABS = [0, 5, 12, 18, 28];
+
 export default function ScreenOurUnderstanding({
   simData,
   onParamChange,
@@ -40,6 +45,9 @@ export default function ScreenOurUnderstanding({
   const fromFounder = (param) =>
     ['FOUNDER_ESTIMATE', 'ACTUAL_30D', 'IMPORTED_CSV'].includes(param?.provenance);
   const rowLabel = (param, mine, typical) => (fromFounder(param) ? mine : typical);
+
+  const gstPct = Math.round((twin.gst_rate_pct || 0) * 100);
+  const gstIsOurs = (twin.assumed_fields || []).includes('gst_rate_pct');
 
   const provenanceBadge = (param) => {
     if (param.is_unknown || param.provenance === 'UNKNOWN') {
@@ -470,28 +478,57 @@ export default function ScreenOurUnderstanding({
 
                 <div className="card-muted">
                   <div className="section-label" style={{ marginBottom: 6 }}>
-                    GST / Tax Rate %
-                  </div>
-                  <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
-                    <input
-                      type="number"
-                      step="1"
-                      min="0"
-                      max="40"
-                      value={Math.round((twin.gst_rate_pct || 0) * 100)}
-                      onChange={(e) =>
-                        onParamChange('gst_rate_pct', Math.max(0, Math.min(0.5, Number(e.target.value) / 100)))
-                      }
+                    GST slab
+                    <FieldHelp
+                      label="GST slab"
+                      text="We work this out from what you sell and what it costs, so you are not asked to classify your own product against a tax schedule. If your product sits in a different slab, set it here - it changes the revenue every other figure is taken from."
                     />
-                    <span>%</span>
+                    {gstIsOurs && <span className="pill pill-amber" style={{ marginLeft: 6 }}>We worked this out</span>}
                   </div>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, marginTop: 6, color: 'var(--text-secondary)', cursor: 'pointer' }}>
+
+                  <div className="gst-slabs" role="group" aria-label="GST slab">
+                    {GST_SLABS.map((slab) => (
+                      <button
+                        key={slab}
+                        type="button"
+                        className={`gst-slab${gstPct === slab ? ' gst-slab-on' : ''}`}
+                        aria-pressed={gstPct === slab}
+                        onClick={() => onParamChange('gst_rate_pct', slab / 100)}
+                      >
+                        {slab}%
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* A slab the standard rates do not cover still has to be settable. */}
+                  {!GST_SLABS.includes(gstPct) && (
+                    <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between', marginTop: 6 }}>
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="40"
+                        aria-label="GST rate"
+                        value={gstPct}
+                        onChange={(e) =>
+                          onParamChange('gst_rate_pct', Math.max(0, Math.min(0.5, Number(e.target.value) / 100)))
+                        }
+                      />
+                      <span>%</span>
+                    </div>
+                  )}
+
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, marginTop: 8, color: 'var(--text-secondary)', cursor: 'pointer' }}>
                     <input
                       type="checkbox"
                       checked={twin.price_includes_gst !== false}
                       onChange={(e) => onParamChange('price_includes_gst', e.target.checked)}
                     />
-                    Shelf price includes GST
+                    My price already includes GST
+                    <FieldHelp
+                      label="price includes GST"
+                      text="Shelf prices in India usually do include it. If yours does, the tax is taken out of the price you gave us rather than added on top - so your revenue is lower than the price suggests, and the tax is never yours to keep."
+                    />
                   </label>
                 </div>
               </div>

@@ -205,3 +205,150 @@ def test_a_reply_to_a_question_is_not_a_new_description_of_the_business():
 
 def test_the_opening_description_is_still_captured():
     assert "candle" in _open().twin.idea_summary.lower()
+
+
+# --- the slab is ours to work out, and theirs to correct -------------------
+
+def test_an_inferred_slab_is_marked_as_ours():
+    """It drives the revenue every other line is taken from, so a founder has to
+    be able to see we chose it rather than them."""
+    from app.questionnaire.mapper import build_twin_from_state
+
+    twin, _ = build_twin_from_state(
+        {"s1_category": ["Home"], "s1_geography": "pan_india", "s5_exact_aov": 1200}, {}
+    )
+    assert twin.gst_rate_pct > 0
+    assert "gst_rate_pct" in twin.assumed_fields
+
+
+def test_no_gst_abroad_is_a_fact_and_not_a_guess():
+    from app.questionnaire.mapper import build_twin_from_state
+
+    twin, _ = build_twin_from_state(
+        {"s1_category": ["Home"], "s1_geography": "international", "s5_exact_aov": 1200}, {}
+    )
+    assert twin.gst_rate_pct == 0.0
+    assert "gst_rate_pct" not in twin.assumed_fields
+
+
+def test_a_slab_the_founder_set_stops_being_marked_as_ours():
+    """Editing it on the confirm screen drops it from assumed_fields, and that
+    has to survive the next trip through the mapper."""
+    from app.questionnaire.mapper import build_twin_from_state
+
+    answers = {"s1_category": ["Home"], "s1_geography": "pan_india", "s5_exact_aov": 1200}
+    twin, _ = build_twin_from_state(answers, {})
+    twin.gst_rate_pct = 0.12
+    twin.assumed_fields = [f for f in twin.assumed_fields if f != "gst_rate_pct"]
+
+    again, _ = build_twin_from_state(answers, {}, base_twin=twin)
+    assert again.gst_rate_pct == 0.12
+    assert "gst_rate_pct" not in again.assumed_fields
+
+
+def test_changing_the_slab_moves_revenue_and_tax_the_right_way():
+    """A shelf price that includes GST holds more tax at a higher slab, so the
+    revenue underneath it is smaller - the price does not rise to cover it."""
+    from app.engine.calculator import run_full_simulation
+    from app.questionnaire.mapper import build_twin_from_state
+
+    base, _ = build_twin_from_state(
+        {
+            "s1_category": ["Home"],
+            "s1_geography": "pan_india",
+            "s5_exact_aov": 1200,
+            "s1_stage": "already_selling",
+            "s2_actual_orders": 300,
+        },
+        {},
+    )
+    assert base.price_includes_gst is True
+
+    out = {}
+    for pct in (0.05, 0.18):
+        twin = base.model_copy(deep=True)
+        twin.gst_rate_pct = pct
+        out[pct] = run_full_simulation(twin).baseline
+
+    assert out[0.18].net_revenue_ex_gst < out[0.05].net_revenue_ex_gst
+    assert out[0.18].gst_collected > out[0.05].gst_collected
+    assert out[0.18].net_monthly_profit < out[0.05].net_monthly_profit
+
+    # The two halves still add back up to the one price.
+    gross = out[0.05].net_revenue_ex_gst + out[0.05].gst_collected
+    assert abs(gross - (out[0.18].net_revenue_ex_gst + out[0.18].gst_collected)) < 1.0
+
+
+def test_a_price_that_excludes_gst_leaves_revenue_alone():
+    """Tax goes on top instead of coming out, so the slab must not touch what
+    the business actually earns."""
+    from app.engine.calculator import run_full_simulation
+    from app.questionnaire.mapper import build_twin_from_state
+
+    base, _ = build_twin_from_state(
+        {
+            "s1_category": ["Home"],
+            "s1_geography": "pan_india",
+            "s5_exact_aov": 1200,
+            "s1_stage": "already_selling",
+            "s2_actual_orders": 300,
+        },
+        {},
+    )
+    rows = {}
+    for pct in (0.0, 0.18):
+        twin = base.model_copy(deep=True)
+        twin.gst_rate_pct = pct
+        twin.price_includes_gst = False
+        rows[pct] = run_full_simulation(twin).baseline
+
+    assert abs(rows[0.0].net_revenue_ex_gst - rows[0.18].net_revenue_ex_gst) < 1.0
+    assert rows[0.18].gst_collected > 0
+
+
+def test_a_slab_we_worked_out_is_worked_out_again_when_the_category_changes():
+    """What it was derived *from* can change underneath it. A category guessed as
+    Apparel at a 1,750 order gives 12%; correcting it to home decor has to give
+    18%, or the screen says "we worked this out" beside a rate that no longer
+    follows from anything on it."""
+    from app.questionnaire.mapper import build_twin_from_state
+
+    answers = {"s1_geography": "pan_india", "s5_exact_aov": 1750, "s1_category": ["Apparel"]}
+    guessed, _ = build_twin_from_state(answers, {})
+    assert guessed.gst_rate_pct == 0.12
+
+    corrected, _ = build_twin_from_state(
+        dict(answers, s1_category=["Home"]), {}, base_twin=guessed
+    )
+    assert corrected.gst_rate_pct == 0.18
+
+
+def test_a_slab_the_founder_picked_survives_a_category_change():
+    """Theirs is theirs. Re-deriving over the top would quietly undo the edit."""
+    from app.questionnaire.mapper import build_twin_from_state
+
+    answers = {"s1_geography": "pan_india", "s5_exact_aov": 1750, "s1_category": ["Apparel"]}
+    twin, _ = build_twin_from_state(answers, {})
+    twin.gst_rate_pct = 0.05
+    twin.assumed_fields = [f for f in twin.assumed_fields if f != "gst_rate_pct"]
+
+    after, _ = build_twin_from_state(dict(answers, s1_category=["Home"]), {}, base_twin=twin)
+    assert after.gst_rate_pct == 0.05
+    assert "gst_rate_pct" not in after.assumed_fields
+
+
+def test_the_price_re_derives_the_slab_too():
+    """Apparel crosses from 5% to 12% at 1,000, so the order value moves it."""
+    from app.questionnaire.mapper import build_twin_from_state
+
+    cheap, _ = build_twin_from_state(
+        {"s1_geography": "pan_india", "s5_exact_aov": 800, "s1_category": ["Apparel"]}, {}
+    )
+    assert cheap.gst_rate_pct == 0.05
+
+    dearer, _ = build_twin_from_state(
+        {"s1_geography": "pan_india", "s5_exact_aov": 1750, "s1_category": ["Apparel"]},
+        {},
+        base_twin=cheap,
+    )
+    assert dearer.gst_rate_pct == 0.12

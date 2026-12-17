@@ -152,6 +152,20 @@ could go because `default_gst_rate_india(category, aov)` already derived the sla
 question only overrode it - a founder classifying their own product against a tax
 schedule is work the app can do, and most will get it wrong.
 
+### A figure the app derives has two obligations
+
+Anything the app works out in a founder's place must go in `assumed_fields`, or the
+confirm screen shows a number with nothing to say whose it is - and for GST that number
+sets the revenue every other line is taken from.
+
+It must also be **re-derived whenever its inputs change**, and only stop being re-derived
+once the founder has set it themselves. The mapper's carry-forward branch is keyed on
+`"gst_rate_pct" not in base_twin.assumed_fields` for exactly this: a category guessed as
+Apparel at a 1,750 order gives 12%, and correcting it to home decor has to give 18%.
+Carrying the old figure left the screen saying "we worked this out" beside a rate that
+followed from nothing on it. Editing it on the confirm screen drops the field from
+`assumed_fields` (`handleParamChange` in `App.jsx`), which is what makes it stick.
+
 ### Do not make a founder type the option back
 
 Typing an answer rather than tapping one has to count. `_bind_free_text` (`tracker.py`)

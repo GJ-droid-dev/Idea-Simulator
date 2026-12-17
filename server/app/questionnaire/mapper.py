@@ -679,15 +679,35 @@ def build_twin_from_state(
         discount_rate_pct = 0.0
 
     gst_map = {"gst_0": 0.0, "gst_5": 0.05, "gst_12": 0.12, "gst_18": 0.18}
+    # Nobody is asked which slab applies - the category and the price decide it.
+    # Whether we worked it out or the founder set it has to be recorded, or the
+    # confirm screen shows a tax rate with nothing to say where it came from, and
+    # a figure that drives every line below it looks like something they chose.
     gst_ans = answers.get("s5_gst_rate")
     if gst_ans in gst_map:
         gst_rate_pct = gst_map[gst_ans]
-    elif base_twin is not None and not currency_changed and gst_ans != "not_sure":
+        gst_is_assumed = False
+    elif (
+        base_twin is not None
+        and not currency_changed
+        and gst_ans != "not_sure"
+        # Only a slab the founder settled on is carried forward. One we worked out
+        # has to be worked out again, because what it was worked out *from* can
+        # change underneath it: a category guessed as Apparel at a 1,750 order
+        # gives 12%, and correcting it to home decor has to give 18%. Carrying the
+        # old figure left the confirm screen saying "we worked this out" beside a
+        # rate that no longer followed from anything on the page.
+        and "gst_rate_pct" not in (base_twin.assumed_fields or [])
+    ):
         gst_rate_pct = base_twin.gst_rate_pct
+        gst_is_assumed = False
     elif geography == "India":
         gst_rate_pct = default_gst_rate_india(category, aov.nominal)
+        gst_is_assumed = True
     else:
+        # Outside India there is no GST to assume; zero is a fact, not a guess.
         gst_rate_pct = 0.0
+        gst_is_assumed = False
     price_includes_gst = base_twin.price_includes_gst if base_twin is not None else (geography == "India")
 
     ex_gst_price = max(
@@ -890,6 +910,7 @@ def build_twin_from_state(
                 ("paid_traffic_share", paid_traffic_share_is_assumed),
                 ("repeat_order_share", repeat_share_is_assumed),
                 ("cod_ratio", cod_ratio_is_assumed),
+                ("gst_rate_pct", gst_is_assumed),
             )
             if assumed
         ],

@@ -2380,3 +2380,53 @@ input[type='range'] {
 @media (prefers-reduced-motion: reduce) {
   .fh-mark { transition: none; }
 }
+
+/* ------------------------------------------------------------------
+   GST slab picker
+   ------------------------------------------------------------------
+   Five fixed rates rather than a number box: a seller knows which slab
+   their product is in, and typing "18" to mean 18% is a step that only
+   invites a typo in a figure every other line is taken from.
+*/
+.gst-slabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.gst-slab {
+  flex: 1 1 auto;
+  min-width: 46px;
+  padding: 6px 4px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary, #78716c);
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, #e7e2da);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+.gst-slab:hover {
+  color: var(--ink, #1c1917);
+  border-color: var(--text-secondary, #a8a29e);
+}
+
+.gst-slab-on,
+.gst-slab-on:hover {
+  color: #fdfcfa;
+  background: #4a3728;
+  border-color: #4a3728;
+}
+
+.gst-slab:focus-visible {
+  outline: 2px solid var(--accent, #8a5410);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gst-slab { transition: none; }
+}
