@@ -9,6 +9,7 @@ import {
   logout,
   runSimulation,
   saveChatHistory,
+  switchTwinCurrency,
 } from './api';
 import AuthScreen from './components/AuthScreen';
 import TopNav from './components/TopNav';
@@ -282,26 +283,148 @@ function Workspace({ user, onSignedOut }) {
   function handleToggleCurrency() {
     if (!simData) return;
     const nextCurr = simData.twin.currency === 'USD' ? 'INR' : 'USD';
-    fetchDefaultTwin(simData.twin.mode, simData.twin.category, nextCurr)
+    switchTwinCurrency(simData.twin, nextCurr, answers)
       .then(setSimData)
       .catch((err) => setError(err.message));
   }
 
-  function handleParamChange(field, numericVal) {
-    if (!simData || !Number.isFinite(numericVal) || numericVal < 0) return;
-    // A number typed into a box is the founder telling us, not the founder measuring.
-    // Stamping a running business's manual edits ACTUAL_30D put "your last 30 days"
-    // over a figure they had just guessed at, which is the same lie the mapper used to
-    // tell with untouched benchmarks. ACTUAL_30D belongs to the observation and CSV
-    // paths, where the number really did come from the store.
-    const prov = 'FOUNDER_ESTIMATE';
-    const updatedTwin = {
-      ...simData.twin,
-      [field]: {
-        ...simData.twin[field],
-        nominal: numericVal,
-        provenance: prov,
+  function handleParamChange(field, value) {
+    if (!simData) return;
+    if (typeof value === 'number' && (!Number.isFinite(value) || value < 0)) return;
+    const twin = simData.twin;
+    const current = twin[field];
+    const isBool = typeof current === 'boolean';
+    const isScalar = typeof current === 'number' || isBool;
+    const nextAssumed = (twin.assumed_fields || []).filter((f) => f !== field);
+
+    let updatedTwin = {
+      ...twin,
+      assumed_fields: nextAssumed,
+      [field]: isScalar
+        ? value
+        : {
+            ...(current || {}),
+            nominal: value,
+            provenance: 'FOUNDER_ESTIMATE',
+            is_unknown: false,
+          },
+    };
+
+    const computeExGst = (t) => {
+      const aov = t.average_order_value?.nominal || 1;
+      const codRatio = t.is_physical === false ? 0 : (t.cod_ratio || 0);
+      const disc = Math.min(0.8, (t.discount_rate_pct || 0) + (1 - codRatio) * (t.prepaid_discount_pct || 0));
+      const netPrice = aov * (1 - disc);
+      const gst = t.gst_rate_pct || 0;
+      return Math.max(1, gst > 0 && t.price_includes_gst !== false ? netPrice / (1 + gst) : netPrice);
+    };
+
+    if (field === 'landed_unit_cost') {
+      const exGst = computeExGst(updatedTwin);
+      const share = Math.max(0.01, Math.min(0.95, value / exGst));
+      updatedTwin.landed_unit_cost = {
+        ...(twin.landed_unit_cost || { min_val: value * 0.85, max_val: value * 1.15 }),
+        nominal: value,
+        min_val: Number((value * 0.85).toFixed(2)),
+        max_val: Number((value * 1.15).toFixed(2)),
+        provenance: 'FOUNDER_ESTIMATE',
+        source_note: 'Landed unit cost you entered',
         is_unknown: false,
+      };
+      updatedTwin.landed_cost_breakdown = {
+        base_product_cost: Number(value.toFixed(2)),
+        inbound_freight_per_unit: 0,
+        customs_duty_per_unit: 0,
+        packaging_kitting_per_unit: 0,
+      };
+      updatedTwin.cogs_percentage = {
+        ...twin.cogs_percentage,
+        nominal: Number(share.toFixed(4)),
+        provenance: 'FOUNDER_ESTIMATE',
+        is_unknown: false,
+      };
+    } else if (field === 'cogs_percentage') {
+      const exGst = computeExGst(updatedTwin);
+      const lcVal = Number((exGst * value).toFixed(2));
+      updatedTwin.landed_unit_cost = {
+        ...(twin.landed_unit_cost || {}),
+        nominal: lcVal,
+        min_val: Number((lcVal * 0.85).toFixed(2)),
+        max_val: Number((lcVal * 1.15).toFixed(2)),
+        provenance: 'FOUNDER_ESTIMATE',
+        source_note: 'Derived from COGS %',
+        is_unknown: false,
+      };
+    } else if (
+      ['average_order_value', 'gst_rate_pct', 'discount_rate_pct', 'prepaid_discount_pct', 'price_includes_gst'].includes(field) &&
+      updatedTwin.landed_unit_cost
+    ) {
+      const exGst = computeExGst(updatedTwin);
+      const share = Math.max(0.01, Math.min(0.95, updatedTwin.landed_unit_cost.nominal / exGst));
+      updatedTwin.cogs_percentage = {
+        ...updatedTwin.cogs_percentage,
+        nominal: Number(share.toFixed(4)),
+      };
+    }
+
+    setSimData((prev) => (prev ? { ...prev, twin: updatedTwin } : prev));
+    refreshSim(updatedTwin);
+  }
+
+  function handleLandedBreakdownChange(partKey, numericVal) {
+    if (!simData || !Number.isFinite(numericVal) || numericVal < 0) return;
+    const twin = simData.twin;
+    const curBreakdown = twin.landed_cost_breakdown || {
+      base_product_cost: twin.landed_unit_cost?.nominal || 0,
+      inbound_freight_per_unit: 0,
+      customs_duty_per_unit: 0,
+      packaging_kitting_per_unit: 0,
+    };
+    const nextBreakdown = { ...curBreakdown, [partKey]: numericVal };
+    const totalLanded =
+      (nextBreakdown.base_product_cost || 0) +
+      (nextBreakdown.inbound_freight_per_unit || 0) +
+      (nextBreakdown.customs_duty_per_unit || 0) +
+      (nextBreakdown.packaging_kitting_per_unit || 0);
+    const aov = twin.average_order_value?.nominal || 1;
+    const codRatio = twin.is_physical === false ? 0 : (twin.cod_ratio || 0);
+    const disc = Math.min(0.8, (twin.discount_rate_pct || 0) + (1 - codRatio) * (twin.prepaid_discount_pct || 0));
+    const netPrice = aov * (1 - disc);
+    const gst = twin.gst_rate_pct || 0;
+    const exGst = Math.max(1, gst > 0 && twin.price_includes_gst !== false ? netPrice / (1 + gst) : netPrice);
+    const share = Math.max(0.01, Math.min(0.95, totalLanded / exGst));
+
+    const updatedTwin = {
+      ...twin,
+      landed_cost_breakdown: nextBreakdown,
+      landed_unit_cost: {
+        ...(twin.landed_unit_cost || {}),
+        nominal: Number(totalLanded.toFixed(2)),
+        min_val: Number((totalLanded * 0.85).toFixed(2)),
+        max_val: Number((totalLanded * 1.15).toFixed(2)),
+        provenance: 'FOUNDER_ESTIMATE',
+        source_note: 'Sum of landed unit cost breakdown',
+        is_unknown: false,
+      },
+      cogs_percentage: {
+        ...twin.cogs_percentage,
+        nominal: Number(share.toFixed(4)),
+        provenance: 'FOUNDER_ESTIMATE',
+        is_unknown: false,
+      },
+    };
+    setSimData((prev) => (prev ? { ...prev, twin: updatedTwin } : prev));
+    refreshSim(updatedTwin);
+  }
+
+  function handleWorkingCapitalChange(wcKey, numericVal) {
+    if (!simData || !Number.isFinite(numericVal)) return;
+    const twin = simData.twin;
+    const updatedTwin = {
+      ...twin,
+      working_capital: {
+        ...(twin.working_capital || {}),
+        [wcKey]: numericVal,
       },
     };
     setSimData((prev) => (prev ? { ...prev, twin: updatedTwin } : prev));
@@ -438,6 +561,8 @@ function Workspace({ user, onSignedOut }) {
             simData={simData}
             onParamChange={handleParamChange}
             onStartupCostChange={handleStartupCostChange}
+            onLandedBreakdownChange={handleLandedBreakdownChange}
+            onWorkingCapitalChange={handleWorkingCapitalChange}
             onProfileChange={handleProfileChange}
             isConfirmed={isUnderstandingConfirmed}
             onBackToChat={() => setActiveTab('idea')}

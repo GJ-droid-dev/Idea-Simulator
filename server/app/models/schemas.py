@@ -50,6 +50,54 @@ class StartupCosts(BaseModel):
         )
 
 
+class LandedUnitCostBreakdown(BaseModel):
+    """Per-unit landed cost components in the store's currency (independent of selling price)."""
+
+    base_product_cost: float = Field(default=0.0, ge=0)
+    inbound_freight_per_unit: float = Field(default=0.0, ge=0)
+    customs_duty_per_unit: float = Field(default=0.0, ge=0)
+    packaging_kitting_per_unit: float = Field(default=0.0, ge=0)
+
+    @property
+    def total(self) -> float:
+        return (
+            self.base_product_cost
+            + self.inbound_freight_per_unit
+            + self.customs_duty_per_unit
+            + self.packaging_kitting_per_unit
+        )
+
+
+class WorkingCapitalConfig(BaseModel):
+    """Inventory cover, collection timing, supplier credit terms, and growth rate."""
+
+    target_inventory_days: int = Field(default=30, ge=0, le=365)
+    opening_inventory_units: Optional[int] = Field(default=None, ge=0)
+    supplier_lead_time_days: int = Field(default=14, ge=0, le=180)
+    prepaid_settlement_days: int = Field(default=2, ge=0, le=60)
+    cod_remittance_days: int = Field(default=10, ge=0, le=90)
+    marketplace_payout_days: int = Field(default=14, ge=0, le=90)
+    supplier_credit_days: int = Field(default=0, ge=0, le=120)
+    monthly_growth_rate_pct: float = Field(default=0.05, ge=-0.5, le=1.0)
+
+
+class AssumptionEntry(BaseModel):
+    """Single auditable assumption or benchmark entry behind a Digital Twin."""
+
+    key: str
+    label: str
+    category: str
+    value_display: str
+    numeric_value: Optional[float] = None
+    unit: str = ""
+    provenance: str
+    source_name: str
+    data_vintage: str = "2024–2025"
+    rationale: str = ""
+    is_assumed: bool = True
+    editable_field: Optional[str] = None
+
+
 class BusinessDigitalTwin(BaseModel):
     """Unified Business Digital Twin state across New Idea and Running Business modes."""
 
@@ -61,6 +109,8 @@ class BusinessDigitalTwin(BaseModel):
     category: str = "Apparel"
     business_type: str = "Direct online selling of products"
     primary_channel: str = "Own website"
+    is_physical: bool = True
+    fulfillment_model: str = "default"
 
     # Information Flow (Marketing & Funnel)
     monthly_visitors: ParameterValue
@@ -73,7 +123,13 @@ class BusinessDigitalTwin(BaseModel):
 
     # Cash Flow (Pricing, Costs & Returns)
     average_order_value: ParameterValue
-    cogs_percentage: ParameterValue  # decimal e.g. 0.35 = 35%
+    cogs_percentage: ParameterValue  # decimal e.g. 0.35 = 35% (derived from landed cost when set)
+    landed_unit_cost: Optional[ParameterValue] = None
+    landed_cost_breakdown: Optional[LandedUnitCostBreakdown] = None
+    discount_rate_pct: float = Field(default=0.0, ge=0.0, le=0.75)
+    prepaid_discount_pct: float = Field(default=0.0, ge=0.0, le=0.50)
+    gst_rate_pct: float = Field(default=0.0, ge=0.0, le=0.50)
+    price_includes_gst: bool = True
     return_rate: ParameterValue  # decimal e.g. 0.22 = 22%
     forward_shipping_cost: float = Field(default=6.5, ge=0)
     reverse_shipping_cost: float = Field(default=6.5, ge=0)
@@ -89,6 +145,7 @@ class BusinessDigitalTwin(BaseModel):
     # Which figures the app supplied because nobody told it otherwise. The forecast is
     # only as good as these, so the UI is expected to say which ones are guesses.
     assumed_fields: List[str] = Field(default_factory=list)
+    assumptions_ledger: List[AssumptionEntry] = Field(default_factory=list)
 
     # Share of a returned unit's product cost recovered by reselling it. Two rates, because
     # a parcel refused at the door comes back sealed while a customer return has been
@@ -108,6 +165,7 @@ class BusinessDigitalTwin(BaseModel):
     # Capital & Startup
     starting_cash: float = Field(default=30000.0, ge=0)
     startup_costs: StartupCosts = Field(default_factory=StartupCosts)
+    working_capital: WorkingCapitalConfig = Field(default_factory=WorkingCapitalConfig)
 
     # Qualitative flags gathered from Dynamic Questionnaire
     # Roughly how many customers exist to be won, as the founder sees it. Nothing in a
@@ -146,7 +204,11 @@ class ScenarioMetrics(BaseModel):
     repeat_orders: int = 0
     wasted_ad_spend: float
     gross_sales: float
+    discounts_total: float = 0.0
+    gst_collected: float = 0.0
+    net_revenue_ex_gst: float = 0.0
     money_lost_to_returns: float
+    unit_landed_cost: float = 0.0
     # Product cost of returned stock that went back on the shelf instead of being
     # written off. Already netted out of product_costs below.
     returned_stock_recovered: float = 0.0
@@ -161,6 +223,7 @@ class ScenarioMetrics(BaseModel):
     total_monthly_expenses: float
     net_monthly_profit: float
     profit_per_order: float
+    unit_contribution: float = 0.0
     breakeven_orders: int
     # The runway headline is cash minus launch costs, divided by the monthly burn. All
     # three were invisible, so a founder could not tell why 8.5 months was shown as 6.
@@ -238,6 +301,77 @@ class BreakevenPath(BaseModel):
     combo_price_pct: Optional[float] = None
 
 
+class MonthlyProjectionRow(BaseModel):
+    """Single month in a 12-month accrual P&L and cash-flow schedule."""
+
+    month: int
+    label: str
+    ramp_factor: float = 1.0
+    visitors: int
+    orders_placed: int
+    orders_shipped: int
+    unfulfilled_orders: int
+    stockout_unfulfilled_orders: int = 0
+    delivered_orders: int
+    new_customer_orders: int
+    repeat_orders: int
+    repeat_order_share_effective: float = 0.0
+    gross_mrp_sales: float
+    discounts_total: float
+    returns_and_rto_revenue_loss: float
+    gst_output_collected: float
+    net_revenue_ex_gst: float
+    landed_cogs_sold: float
+    returned_stock_recovered: float
+    gross_profit: float
+    ad_spend: float
+    fulfillment_and_rto_logistics: float
+    channel_and_gateway_fees: float
+    fixed_bills: float
+    total_operating_expenses: float
+    ebitda_net_profit: float
+    opening_inventory_units: int
+    units_purchased: int
+    ending_inventory_units: int
+    ending_inventory_value: float
+    accounts_receivable: float
+    accounts_payable: float
+    gst_payable: float
+    working_capital_balance: float
+    opening_cash: float
+    cash_collections_inflow: float
+    inventory_cash_outflow: float
+    capex_setup_outflow: float
+    operating_cash_outflow: float
+    gst_cash_outflow: float
+    net_cash_flow: float
+    ending_cash: float
+
+
+class ScenarioProjection12M(BaseModel):
+    """12-month P&L, cash flow, peak funding, and runway summary for one scenario."""
+
+    scenario_key: Literal["baseline", "market_average", "stressed"]
+    scenario_name: str
+    mode: BusinessMode
+    months: List[MonthlyProjectionRow]
+    total_12m_gross_sales: float
+    total_12m_discounts: float
+    total_12m_gst: float
+    total_12m_net_revenue: float
+    total_12m_cogs: float
+    total_12m_net_profit: float
+    total_12m_cash_flow: float
+    ending_cash_month_12: float
+    peak_funding_need: float
+    lowest_cash_balance: float
+    lowest_cash_month: int
+    cash_runway_months: float
+    breakeven_month: Optional[int] = None
+    cash_positive_month: Optional[int] = None
+    ending_working_capital: float
+
+
 class SimulationResponse(BaseModel):
     twin: BusinessDigitalTwin
     baseline: ScenarioMetrics
@@ -254,6 +388,7 @@ class SimulationResponse(BaseModel):
     # the average it was compared against. Already loaded to build market_average.
     category_benchmark: Dict[str, Any] = Field(default_factory=dict)
     breakeven_path: Optional[BreakevenPath] = None
+    projections_12m: Dict[str, ScenarioProjection12M] = Field(default_factory=dict)
 
 
 class ObservationInput(BaseModel):

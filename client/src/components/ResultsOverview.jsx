@@ -1,10 +1,15 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import { fmtMoney } from '../api';
+import Projection12MPanel from './Projection12MPanel';
 
 /* Rounds a month count to something a person would actually say out loud. */
-function runwayWords(months) {
-  if (months >= 999) return 'not running out';
+function runwayWords(months, { cash = 1, isProfitable = false, netProfit = -1 } = {}) {
+  if (months >= 999) {
+    if (!isProfitable && Math.abs(netProfit) < 0.01) return 'breaking even';
+    return 'not running out';
+  }
+  if (cash <= 0 && netProfit < 0) return '0 days';
   if (months < 4) {
     const w = Math.max(1, Math.round(months * 4.3));
     return `${w} week${w === 1 ? '' : 's'}`;
@@ -39,22 +44,34 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
   // nineteen-month first bar directly under a ten-month headline.
   const cash = baseline.available_cash;
   const spentUpFront = baseline.starting_cash - baseline.available_cash;
+  const assumedCash = (twin.assumed_fields || []).includes('starting_cash');
   const money = (v) => fmtMoney(v, curr);
 
   const orders = baseline.orders_shipped || 1;
   const perOrder = Math.abs(baseline.profit_per_order);
   const price = baseline.gross_sales / orders;
+  const recoveredStock = baseline.returned_stock_recovered || 0;
+  const grossProductCost = baseline.product_costs + recoveredStock;
+  const netReturnsRto = Math.max(
+    0,
+    baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total - recoveredStock,
+  );
+  const discountsPerOrder = (baseline.discounts_total || 0) / orders;
+  const gstPerOrder = (baseline.gst_collected || 0) / orders;
+  const proj12mBase = simData.projections_12m?.baseline;
 
   // One order, broken into what it costs. A profitable store needs this at least as
   // much as a failing one: it is the whole answer to "where is my money going", and
   // the profitable screen used to show nothing at all.
   const perOrderCosts = [
-    { label: 'Product', v: baseline.product_costs / orders, c: 'var(--c6)' },
+    { label: 'Product', v: grossProductCost / orders, c: 'var(--c6)' },
     { label: 'Marketing', v: baseline.ad_spend / orders, c: 'var(--c5)' },
-    { label: 'Returns', v: (baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total) / orders, c: 'var(--c4)' },
+    { label: 'Returns', v: netReturnsRto / orders, c: 'var(--c4)' },
     { label: 'Shipping', v: baseline.forward_shipping_total / orders, c: 'var(--c3)' },
     { label: 'Bills', v: baseline.monthly_bills / orders, c: 'var(--c2)' },
     { label: 'Card fees', v: baseline.card_and_platform_fees / orders, c: 'var(--c1)' },
+    ...(discountsPerOrder > 0 ? [{ label: 'Discounts', v: discountsPerOrder, c: 'var(--amber)' }] : []),
+    ...(gstPerOrder > 0 ? [{ label: 'GST', v: gstPerOrder, c: 'var(--brand-accent)' }] : []),
   ].filter((d) => d.v > 0);
   const totalCost = perOrderCosts.reduce((a, d) => a + d.v, 0);
   const BAR_X = 150, BAR_W = 520;
@@ -244,6 +261,8 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
             See where cash is going <ArrowRight size={14} />
           </button>
         </div>
+
+        <Projection12MPanel simData={simData} />
       </div>
     );
   }
@@ -313,11 +332,22 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
           <span className="ro-badge-ico">&#10022;</span>
           <span>{String(twin.category || 'STORE').toUpperCase()} &middot; {orders} ORDERS A MONTH</span>
         </div>
-        <h1 className="ro-h1">Your money runs out in {runwayWords(baseline.cash_runway_months)}.</h1>
+        <h1 className="ro-h1">
+          {cash <= 0 && gap > 0
+            ? 'You have no trading cash left after setup.'
+            : `Your money runs out in ${runwayWords(baseline.cash_runway_months, {
+                cash,
+                isProfitable: baseline.is_profitable,
+                netProfit: baseline.net_monthly_profit,
+              })}.`}
+        </h1>
         <p className="ro-lede">
           You have <b>{money(cash)}</b> and lose <b>{money(gap)}</b> a month. That is{' '}
           <b>{money(perOrder)} gone on every order you ship</b> &mdash; so the more you sell, the
           faster it goes.
+          {assumedCash && (
+            <> (Starting cash of {money(baseline.starting_cash)} was assumed &mdash; update it on Our Understanding.)</>
+          )}
         </p>
 
         <div className="ro-tiles">
@@ -335,13 +365,23 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
           </div>
           <div className="ro-tile">
             <p className="ro-k">RUNS OUT IN</p>
-            <p className="ro-v neg">{runwayWords(baseline.cash_runway_months)}</p>
-            <p className="ro-n">at this rate</p>
+            <p className="ro-v neg">
+              {runwayWords(baseline.cash_runway_months, {
+                cash,
+                isProfitable: baseline.is_profitable,
+                netProfit: baseline.net_monthly_profit,
+              })}
+            </p>
+            <p className="ro-n">{assumedCash ? 'against assumed starting cash' : 'at this rate'}</p>
           </div>
           <div className="ro-tile">
             <p className="ro-k">ORDERS A MONTH</p>
             <p className="ro-v">{orders}</p>
-            <p className="ro-n">{money(price)} each</p>
+            <p className="ro-n">
+              {proj12mBase && proj12mBase.peak_funding_need > 0
+                ? `12M peak shortfall ${money(proj12mBase.peak_funding_need)}`
+                : `${money(price)} each`}
+            </p>
           </div>
         </div>
       </section>
@@ -385,7 +425,7 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
             return (
               <g key={f.key} className="ro-runrow">
                 <title>
-                  {f.label}: {endless ? 'does not run out' : `${runwayWords(f.months)}, around ${date}`}
+                  {f.label}: {endless ? 'does not run out' : `${runwayWords(f.months, { cash, netProfit: -1 })} (${date ? `around ${date}` : 'today'})`}
                 </title>
 
                 <text className="ro-runname" x={LANE_X - 16} y={y + 15} textAnchor="end">
@@ -415,7 +455,7 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
                 ) : (
                   <>
                     <text className="ro-runval" x={LANE_X + w + 11} y={y + 17}>
-                      {runwayWords(f.months)}
+                      {runwayWords(f.months, { cash, netProfit: -1 })}
                     </text>
                     {i > 0 && gained && (
                       <text className="ro-rungain" x={LANE_X + w + 11} y={y + 31}>
@@ -512,12 +552,14 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
               <td className="bad">still {money(Math.abs(path.combo_net))} short</td>
             </tr>
             {path.price_only_breakeven && (
-              <tr>
+              <tr className={path.price_only_viable ? 'ro-win' : undefined}>
                 <td>
-                  Raise the price and change nothing else
+                  {path.price_only_viable ? <b>Raise the price and change nothing else</b> : 'Raise the price and change nothing else'}
                   <small>you would have to charge {money(path.price_only_breakeven)}</small>
                 </td>
-                <td className="bad">{Math.round(path.price_only_pct)}% more &mdash; not realistic</td>
+                <td className={path.price_only_viable ? 'ok' : 'bad'}>
+                  {Math.round(path.price_only_pct)}% more &mdash; {path.price_only_viable ? 'breaks even' : 'not realistic'}
+                </td>
               </tr>
             )}
             {path.combo_price_breakeven && (
@@ -531,12 +573,13 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
             )}
           </tbody>
         </table>
-        <p className="ro-note">
-          Raising the price alone needs <b>{Math.round(path.price_only_pct)}%</b> because your
-          product cost is a share of the price &mdash; put the price up and that cost rises with
-          it. Cut the costs first and the same break-even needs only{' '}
-          <b>{Math.round(path.combo_price_pct)}%</b>.
-        </p>
+        {path.price_only_pct != null && path.combo_price_pct != null && (
+          <p className="ro-note">
+            Holding supplier unit cost fixed, raising the price alone takes{' '}
+            <b>{Math.round(path.price_only_pct)}%</b> to break even. Cut the other costs first and
+            the same break-even needs only <b>{Math.round(path.combo_price_pct)}%</b>.
+          </p>
+        )}
       </div>
 
       <div className="ro-actions">
@@ -545,6 +588,8 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
           See where cash is going <ArrowRight size={14} />
         </button>
       </div>
+
+      <Projection12MPanel simData={simData} />
     </div>
   );
 }

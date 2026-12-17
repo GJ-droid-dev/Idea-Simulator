@@ -287,7 +287,53 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
         options=[
             OptionItem(id="not_sure", label="Not sure yet (use industry avg)", is_not_sure=True),
         ],
-        order=51,
+        order=95,
+    ),
+    "s5_landed_unit_cost": InteractivePromptCard(
+        question_id="s5_landed_unit_cost",
+        stage=5,
+        stage_title="Business & Revenue Model",
+        prompt="What is your landed cost per unit (product + inbound freight + packaging), if you know it?",
+        selection_type="numeric",
+        numeric_unit="currency",
+        numeric_min=0,
+        numeric_placeholder="e.g. 240",
+        options=[
+            OptionItem(id="not_sure", label="Not sure yet (derive from margin)", is_not_sure=True),
+        ],
+        order=102,
+    ),
+    "s5_discount_rate": InteractivePromptCard(
+        question_id="s5_discount_rate",
+        stage=5,
+        stage_title="Business & Revenue Model",
+        prompt="Do you plan to offer regular discounts or promo codes off the shelf price?",
+        selection_type="range_pills",
+        options=[
+            OptionItem(id="no_discount", label="No discounts (0%)"),
+            OptionItem(id="disc_5", label="Small promo (~5%)"),
+            OptionItem(id="disc_10", label="Moderate (~10%)"),
+            OptionItem(id="disc_20", label="Heavy promos (~20%)"),
+            OptionItem(id="not_sure", label="Not sure yet", is_not_sure=True),
+        ],
+        order=104,
+    ),
+    "s5_gst_rate": InteractivePromptCard(
+        question_id="s5_gst_rate",
+        stage=5,
+        stage_title="GST & Tax",
+        prompt="Which GST slab applies to your product? (Shelf prices in India usually include GST.)",
+        selection_type="single_choice",
+        is_follow_up=True,
+        parent_question_id="s1_geography",
+        options=[
+            OptionItem(id="gst_0", label="0% (Exempt)"),
+            OptionItem(id="gst_5", label="5% GST"),
+            OptionItem(id="gst_12", label="12% GST"),
+            OptionItem(id="gst_18", label="18% GST"),
+            OptionItem(id="not_sure", label="Not sure (use category slab)", is_not_sure=True),
+        ],
+        order=106,
     ),
     "s6_starting_capital": InteractivePromptCard(
         question_id="s6_starting_capital",
@@ -315,7 +361,7 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
         options=[
             OptionItem(id="not_sure", label="Not sure yet (use a category estimate)", is_not_sure=True),
         ],
-        order=61,
+        order=140,
     ),
     "s6_paid_traffic_share": InteractivePromptCard(
         question_id="s6_paid_traffic_share",

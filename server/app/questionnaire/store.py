@@ -24,10 +24,9 @@ DEFAULT_TRIGGER_MAP: Dict[str, str] = {
     "s2_actual_returns": "already_selling,existing_expanding",
     "s2_actual_marketing": "already_selling,existing_expanding",
     "s6_monthly_bills": "already_selling,existing_expanding",
-    # Cash on delivery is an India question. Elsewhere the engine switches the whole
-    # COD block off, so asking would be asking about nothing. Three of the five
-    # geography options are inside India, and all three of them pay cash.
+    # Cash on delivery and GST slabs are India-specific questions.
     "s1_cod_share": "local_india,multi_city_india,pan_india",
+    "s5_gst_rate": "local_india,multi_city_india,pan_india",
 }
 
 
@@ -50,7 +49,7 @@ def _build_seed_list() -> List[InteractivePromptCard]:
             d["order"] = follow_up_idx
             follow_up_idx += 10
         else:
-            d["order"] = order_lookup.get(qid, 500)
+            d["order"] = order_lookup.get(qid, card.order if card.order > 0 else 500)
         items.append(InteractivePromptCard(**d))
 
     items.sort(key=lambda x: (x.stage, x.is_follow_up, x.order, x.question_id))

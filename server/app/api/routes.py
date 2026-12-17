@@ -27,7 +27,7 @@ from app.models.schemas import (
     User,
 )
 from app.questionnaire.history_store import chat_history_store
-from app.questionnaire.mapper import build_twin_from_state
+from app.questionnaire.mapper import build_twin_from_state, rescale_twin_currency
 from app.questionnaire.store import question_store
 from app.questionnaire.tracker import process_chat_turn
 
@@ -38,6 +38,12 @@ class DefaultTwinRequest(BaseModel):
     mode: BusinessMode = BusinessMode.NEW_IDEA
     category: str = "Apparel"
     currency: CurrencyCode = CurrencyCode.INR
+
+
+class CurrencySwitchRequest(BaseModel):
+    twin: BusinessDigitalTwin
+    target_currency: CurrencyCode
+    answers: Dict[str, Any] = {}
 
 
 class ObservationRequest(BaseModel):
@@ -68,6 +74,13 @@ def create_default_twin(req: DefaultTwinRequest) -> SimulationResponse:
         extracted["geography"] = "India"
     twin, _ = build_twin_from_state(answers=answers, extracted_text=extracted, mode_override=req.mode)
     return run_full_simulation(twin)
+
+
+@router.post("/twin/switch-currency", response_model=SimulationResponse)
+def switch_twin_currency(req: CurrencySwitchRequest) -> SimulationResponse:
+    """Preserves the founder's active twin & inputs while rescaling monetary amounts."""
+    updated_twin = rescale_twin_currency(req.twin, req.target_currency)
+    return run_full_simulation(updated_twin)
 
 
 @router.post("/simulate", response_model=SimulationResponse)

@@ -7,11 +7,15 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
   const curr = twin.currency;
   const isNew = twin.mode === 'new_idea';
 
-  const totalLeaks =
-    baseline.money_lost_to_returns +
-    baseline.return_handling_total +
-    baseline.cod_rto_loss_total +
-    baseline.wasted_ad_spend;
+  const recoveredStock = baseline.returned_stock_recovered || 0;
+  const grossReturnsRto =
+    baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total;
+  const netReturnsRto = Math.max(0, grossReturnsRto - recoveredStock);
+  const grossProductCost = baseline.product_costs + recoveredStock;
+  const discountsAndGst =
+    (baseline.discounts_total || 0) +
+    (twin.price_includes_gst !== false ? (baseline.gst_collected || 0) : 0);
+  const totalLeaks = netReturnsRto + baseline.wasted_ad_spend;
 
   const dailyLoss = baseline.net_monthly_profit < 0 ? baseline.net_monthly_profit / 30 : 0;
 
@@ -19,22 +23,25 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
   const repeatOrders = baseline.repeat_orders;
   const orderCount = Math.round(baseline.orders_placed);
 
-  // The four cost buckets, exactly as the table below lists them, so a swatch on
+  // The cost buckets, exactly as the table below lists them, so a swatch on
   // each row ties it to its segment. Ranked largest first and shaded darkest first:
-  // the table already prints every figure, so the bar's job is the one thing a
-  // column of numbers does not give at a glance - which bucket is the big one.
+  // Net returns/RTO matches SimpleFindingsSummary while grossProductCost preserves
+  // totalCosts === gross_sales - net_monthly_profit.
   const costParts = [
-    { key: 'product', label: 'Product & shipping', v: baseline.product_costs + baseline.forward_shipping_total },
+    { key: 'product', label: 'Product & shipping', v: grossProductCost + baseline.forward_shipping_total },
     { key: 'marketing', label: 'Marketing', v: baseline.ad_spend },
     {
       key: 'returns',
       label: 'Returns & RTO',
-      v: baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total,
+      v: netReturnsRto,
     },
     { key: 'fees', label: 'Fees & bills', v: baseline.card_and_platform_fees + baseline.monthly_bills },
+    ...(discountsAndGst > 0
+      ? [{ key: 'taxdisc', label: 'Discounts & GST', v: discountsAndGst }]
+      : []),
   ];
   const ranked = [...costParts].sort((a, b) => b.v - a.v);
-  const COST_RAMP = ['var(--c6)', 'var(--c5)', 'var(--c4)', 'var(--c3)'];
+  const COST_RAMP = ['var(--c6)', 'var(--c5)', 'var(--c4)', 'var(--c3)', 'var(--c2)'];
   const shade = {};
   ranked.forEach((p, i) => {
     shade[p.key] = COST_RAMP[i];
@@ -129,10 +136,12 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
           </div>
           <div style={{ fontWeight: 700, fontSize: 16 }}>Returns &amp; RTO Losses</div>
           <div className="text-red tnum" style={{ fontSize: 24, margin: '6px 0' }}>
-            -{fmtMoney(baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total, curr)}/mo
+            -{fmtMoney(netReturnsRto, curr)}/mo
           </div>
           <div className="text-muted" style={{ fontSize: 12.5 }}>
-            Refunds, reverse shipping, and COD RTO penalties eat directly into gross margin.
+            {recoveredStock > 0
+              ? `Gross loss ${fmtMoney(grossReturnsRto, curr)}, less ${fmtMoney(recoveredStock, curr)} stock recovered back to shelf.`
+              : 'Refunds, reverse shipping, and COD RTO penalties eat directly into gross margin.'}
           </div>
         </div>
 
@@ -179,17 +188,23 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
 
         <div className="card" style={{ borderTop: '3px solid var(--brand-accent)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-            <span className="section-label">Cash Leak 03</span>
-            <span className="pill pill-blue">Max Capacity</span>
+            <span className="section-label">{twin.is_physical === false ? 'Delivery' : baseline.bottleneck_hit ? 'Cash Leak 03' : 'Fulfillment Capacity'}</span>
+            <span className={`pill ${baseline.bottleneck_hit ? 'pill-red' : 'pill-blue'}`}>
+              {twin.is_physical === false ? 'Digital / Service' : baseline.bottleneck_hit ? 'Bottleneck Hit' : 'Headroom'}
+            </span>
           </div>
-          <div style={{ fontWeight: 700, fontSize: 16 }}>Packing Limit</div>
+          <div style={{ fontWeight: 700, fontSize: 16 }}>
+            {twin.is_physical === false ? 'Digital / Service Delivery' : 'Packing Limit'}
+          </div>
           <div className="tnum" style={{ fontSize: 24, fontWeight: 700, margin: '6px 0' }}>
-            {baseline.packing_cap_monthly} Orders/mo
+            {twin.is_physical === false ? 'No Box Cap' : `${baseline.packing_cap_monthly} Orders/mo`}
           </div>
           <div className="text-muted" style={{ fontSize: 12.5 }}>
-            {baseline.bottleneck_hit
-              ? `Wasting ${fmtMoney(baseline.wasted_ad_spend, curr)}/mo on ads for ${baseline.unfulfilled_orders} unshippable orders.`
-              : `Packing ${baseline.orders_shipped} of ${baseline.packing_cap_monthly} monthly box capacity.`}
+            {twin.is_physical === false
+              ? 'Digital products and services incur no physical box packing cap.'
+              : baseline.bottleneck_hit
+                ? `Wasting ${fmtMoney(baseline.wasted_ad_spend, curr)}/mo on ads for ${baseline.unfulfilled_orders} unshippable orders.`
+                : `Packing ${baseline.orders_shipped} of ${baseline.packing_cap_monthly} monthly box capacity — no capacity leak.`}
           </div>
         </div>
       </div>
@@ -246,8 +261,8 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
             </tr>
             <tr>
               <td><span className="row-swatch" style={{ background: shade.product }} />Product &amp; Shipping Costs</td>
-              <td className="text-red">-{fmtMoney(baseline.product_costs + baseline.forward_shipping_total, curr)}</td>
-              <td className="text-muted">Manufacturing, packaging, and outbound courier</td>
+              <td className="text-red">-{fmtMoney(grossProductCost + baseline.forward_shipping_total, curr)}</td>
+              <td className="text-muted">Cost of shipped goods + outbound courier</td>
             </tr>
             <tr>
               <td><span className="row-swatch" style={{ background: shade.marketing }} />Marketing Spend</td>
@@ -257,15 +272,28 @@ export default function Screen3CashLeaks({ simData, onGoToFix, onGoToForecast })
             <tr>
               <td><span className="row-swatch" style={{ background: shade.returns }} />Returns, Restocking &amp; COD RTO</td>
               <td className="text-red">
-                -{fmtMoney(baseline.money_lost_to_returns + baseline.return_handling_total + baseline.cod_rto_loss_total, curr)}
+                -{fmtMoney(netReturnsRto, curr)}
               </td>
-              <td className="text-muted">Lost sales + reverse courier fees</td>
+              <td className="text-muted">
+                {recoveredStock > 0
+                  ? `Lost sales + reverse courier, net of ${fmtMoney(recoveredStock, curr)} stock recovered`
+                  : 'Lost sales + reverse courier fees'}
+              </td>
             </tr>
             <tr>
               <td><span className="row-swatch" style={{ background: shade.fees }} />Card, Platform &amp; Monthly Bills</td>
               <td className="text-red">-{fmtMoney(baseline.card_and_platform_fees + baseline.monthly_bills, curr)}</td>
               <td className="text-muted">Gateway/marketplace fees + fixed overhead</td>
             </tr>
+            {discountsAndGst > 0 && (
+              <tr>
+                <td><span className="row-swatch" style={{ background: shade.taxdisc }} />Discounts &amp; GST Carved Out</td>
+                <td className="text-red">-{fmtMoney(discountsAndGst, curr)}</td>
+                <td className="text-muted">
+                  Discounts ({fmtMoney(baseline.discounts_total || 0, curr)}) + GST collected ({fmtMoney(baseline.gst_collected || 0, curr)})
+                </td>
+              </tr>
+            )}
             <tr className="highlight-row">
               <td>{isNew ? 'Projected Cash Left Over' : 'Actual Cash Left Over'}</td>
               <td style={{ color: baseline.net_monthly_profit >= 0 ? 'var(--emerald-on-dark)' : 'var(--crimson-on-dark)' }}>

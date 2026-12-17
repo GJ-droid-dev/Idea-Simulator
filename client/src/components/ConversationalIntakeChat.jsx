@@ -217,7 +217,7 @@ export default function ConversationalIntakeChat({
       )}
 
       {/* Chat Stream */}
-      <div className="genai-messages" ref={scrollRef}>
+      <div className="genai-messages" ref={scrollRef} role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversation">
         {messages.map((m, idx) => (
           <div key={idx} className={`genai-turn ${m.role}`}>
             {m.role === 'bot' && (
@@ -394,7 +394,7 @@ export default function ConversationalIntakeChat({
         ))}
 
         {loading && (
-          <div className="genai-turn bot">
+          <div className="genai-turn bot" role="status" aria-live="polite">
             <div className="genai-avatar-sm">
               <Sparkles size={13} color="var(--brand-accent)" />
             </div>

@@ -18,21 +18,58 @@ from app.questionnaire.mapper import build_twin_from_state, infer_answers_from_t
 from app.questionnaire.store import question_store
 
 
-def _pick_next_question(answers: Dict[str, Any], currency: CurrencyCode) -> Optional[InteractivePromptCard]:
+def _is_non_physical_selection(answers: Dict[str, Any]) -> bool:
+    if answers.get("s1_business_type") in ("digital_products", "online_services"):
+        return True
+    cat = answers.get("s1_category")
+    if isinstance(cat, list) and cat and cat[0] == "Digital":
+        return True
+    if isinstance(cat, str) and cat == "Digital":
+        return True
+    return False
+
+
+def _should_skip_question(q, answers: Dict[str, Any], currency: CurrencyCode) -> bool:
+    if q.question_id == "s5_aov_range_inr" and currency != CurrencyCode.INR:
+        return True
+    if q.question_id == "s5_aov_range_usd" and currency != CurrencyCode.USD:
+        return True
+    # Running businesses have no pre-launch setup spend; don't ask what goes into
+    # "one-off setup before you sell anything".
+    if q.question_id == "s6_launch_spend" and answers.get("s1_stage") in ("already_selling", "existing_expanding"):
+        return True
+    # If the founder already entered an exact numeric price, don't ask the broad range pill.
+    exact_aov = answers.get("s5_exact_aov")
+    if q.question_id in ("s5_aov_range_inr", "s5_aov_range_usd") and isinstance(exact_aov, (int, float)) and exact_aov > 0:
+        return True
+    # Digital products and online services don't have physical box packing limits or COD.
+    if _is_non_physical_selection(answers) and q.question_id in ("s5_packing_capacity", "s1_cod_share"):
+        return True
+    # If exact landed unit cost was provided, skip broad gross-margin range pill.
+    landed = answers.get("s5_landed_unit_cost")
+    if q.question_id == "s5_margin_range" and isinstance(landed, (int, float)) and landed >= 0:
+        return True
+    # If margin range was already chosen, don't force an extra landed-cost question unless revisited.
+    if q.question_id == "s5_landed_unit_cost" and answers.get("s5_margin_range") not in (None, "not_sure"):
+        return True
+    return False
+
+
+def _pick_next_question(
+    answers: Dict[str, Any],
+    currency: CurrencyCode,
+    base_twin: Optional[Any] = None,
+) -> Optional[InteractivePromptCard]:
     """Strictly follows the Admin-configured hierarchy: triggered follow-ups first, then Stage/Order sequence."""
     all_questions = question_store.list_all()
 
     for q in all_questions:
         if not q.is_follow_up or q.question_id in answers:
             continue
+        if _should_skip_question(q, answers, currency):
+            continue
         if q.parent_question_id and q.parent_question_id in answers:
             parent_ans = answers[q.parent_question_id]
-            # A follow-up often belongs to several answers rather than one: the
-            # questions that ask a running store for its own figures are owed to
-            # anybody already selling, and "already selling" is two options on the
-            # stage card, not one. A comma-separated trigger means any of these,
-            # which keeps one card where there would otherwise have to be two
-            # identical ones. A single id still behaves exactly as before.
             wanted = [t.strip() for t in (q.trigger_option_id or "").split(",") if t.strip()]
             given = parent_ans if isinstance(parent_ans, list) else [parent_ans]
             matched = any(t in given for t in wanted)
@@ -42,9 +79,14 @@ def _pick_next_question(answers: Dict[str, Any], currency: CurrencyCode) -> Opti
     for q in all_questions:
         if q.is_follow_up:
             continue
-        if q.question_id == "s5_aov_range_inr" and currency != CurrencyCode.INR:
+        if _should_skip_question(q, answers, currency):
             continue
-        if q.question_id == "s5_aov_range_usd" and currency != CurrencyCode.USD:
+        if (
+            q.question_id == "s5_exact_aov"
+            and base_twin is not None
+            and getattr(getattr(base_twin, "average_order_value", None), "source_note", "")
+            in {"The price you entered", "Extracted from your description"}
+        ):
             continue
         if q.question_id not in answers:
             return q
@@ -83,9 +125,7 @@ def _count_applicable_roots(currency: CurrencyCode, answers: Optional[Dict[str, 
     answers = answers or {}
     count = 0
     for q in question_store.list_all():
-        if q.question_id == "s5_aov_range_inr" and currency != CurrencyCode.INR:
-            continue
-        if q.question_id == "s5_aov_range_usd" and currency != CurrencyCode.USD:
+        if _should_skip_question(q, answers, currency):
             continue
         if q.is_follow_up and not _follow_up_is_live(q, answers):
             continue
@@ -332,7 +372,7 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
         )
 
     # Path B: Strictly follow the Admin Question Hierarchy (skipping everything already answered)
-    next_card = forced_card or _pick_next_question(answers, twin.currency)
+    next_card = forced_card or _pick_next_question(answers, twin.currency, base_twin=twin)
     total_roots = _count_applicable_roots(twin.currency, answers)
     answered_count = len(answers)
     ready = next_card is None

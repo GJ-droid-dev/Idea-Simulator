@@ -40,38 +40,38 @@ model's boundary, and §9 separates them from things that are simply wrong.
 A running home-decor store in India selling on its own website:
 
 ```
-s1_stage=already_selling   s1_category=home        s1_geography=india
-s1_channel=own_website     s2_evidence=some_sales  s5_aov_range=1000_2500
+s1_stage=already_selling   s1_category=["Home"]    s1_geography=pan_india
+s1_channel=own_website     s2_evidence=actual_sales s5_aov_range_inr=1000_2500
 s5_margin_range=20_35      s6_paid_traffic_share=mostly_paid
 s6_starting_capital=500000
 ```
 
 ### 2.1 The inputs this produces — and where each came from
 
-**This is the table to review hardest. Of the eighteen numbers that drive the P&L,
-the founder is asked for four.**
+**Every input is tracked in `twin.assumptions_ledger`. Of the eighteen P&L numbers,
+this worked run asks four explicitly and fills the rest from category/India benchmarks:**
 
 | Input | Value | Where it comes from |
 |---|---:|---|
-| `average_order_value` | ₹1,850 | **Asked** (`s5_aov_range`), or parsed from their text |
-| `cogs_percentage` | 0.72 | **Asked** (`s5_margin_range` → `margin_to_cogs`, `mapper.py:416`) |
-| `paid_traffic_share` | 0.75 | **Asked** (`s6_paid_traffic_share`) |
-| `starting_cash` | ₹5,00,000 | **Asked** (`s6_starting_capital`); defaults to ₹5,00,000 if not |
+| `average_order_value` | ₹1,650 | **Asked** (`s5_aov_range_inr="1000_2500"` midpoint in `mapper.py`), or parsed from free text |
+| `cogs_percentage` | 0.72 | **Asked** (`s5_margin_range="20_35"` → `margin_to_cogs`) |
+| `paid_traffic_share` | 0.75 | **Asked** (`s6_paid_traffic_share="mostly_paid"`) |
+| `starting_cash` | ₹5,00,000 | **Asked** (`s6_starting_capital`) |
 | `monthly_visitors` | 18,000 | Category benchmark |
 | `site_conversion_rate` | 1.80% | Category benchmark |
 | `customer_acquisition_cost` | ₹610 | Category benchmark |
 | `return_rate` | 14.0% | Category benchmark |
 | `daily_packing_limit` | 15/day | Category benchmark |
 | `fixed_monthly_bills` | ₹48,000 | Category benchmark |
-| `forward_shipping_cost` | ₹110 | Category benchmark |
-| `reverse_shipping_cost` | ₹100 | Category benchmark |
-| `repeat_order_share` | 0.3961 | Benchmark — **the question that sets this is never asked** (§8) |
-| `restock_recovery_prepaid/rto` | 0.0 | Benchmark; 0.0 means a returned unit is a total write-off |
-| `cod_ratio` | 0.40 | **Hard-coded** `0.40 if geography == "India" else 0.0` (`mapper.py:433`) |
-| `cod_rto_rate` | 0.28 | **Hard-coded** `0.28 if India else 0.15` (`mapper.py:607`) |
-| `cod_handling_fee` | ₹35 | **Hard-coded** `35.0 if India else 0.0` (`mapper.py:434`) |
+| `forward_shipping_cost` | ₹110 | Category benchmark (editable on *Our Understanding*) |
+| `reverse_shipping_cost` | ₹100 | Category benchmark (editable on *Our Understanding*) |
+| `repeat_order_share` | 0.3961 | UCI category floor (or `s3_frequency` if answered) |
+| `restock_recovery_prepaid/rto` | 0.60 / 0.90 | Category rule (`RESTOCK_RECOVERY["Home"]`) |
+| `cod_ratio` | 0.40 | India default (`s1_cod_share` if answered; editable on *Our Understanding*) |
+| `cod_rto_rate` | 0.28 | Bain 2025 India default (editable on *Our Understanding*) |
+| `cod_handling_fee` | ₹35 | India COD default |
 | `marketplace_take_rate_pct` | 0.00 | From channel: 0.25 marketplace / 0.08 omnichannel / else 0 |
-| `payment_gateway_fee_pct` | 0.029 | **Schema default that nothing ever sets** |
+| `payment_gateway_fee_pct` | 0.029 | Default MDR on collected prepaid orders (editable on *Our Understanding*) |
 
 Only `startup_costs` and `repeat_order_share` are flagged to the founder as assumed
 (`twin.assumed_fields`). The other thirteen are presented without a provenance chip.
@@ -101,53 +101,41 @@ capacity overstated by about 15%.
 ### 4.1 Revenue
 
 ```python
-gross_sales            = orders_shipped * aov                           # :104
-money_lost_to_returns  = total_lost_orders * aov                        # :105
-card_and_platform_fees = gross_sales * (gateway_pct + marketplace_pct)  # :106
-actual_sales_kept      = gross_sales - money_lost_to_returns - card_fees # :107
+gross_sales            = orders_shipped * aov
+money_lost_to_returns  = total_lost_orders * aov
+prepaid_collected      = successful_prepaid * aov
+delivered_sales        = successful_orders * aov
+card_and_platform_fees = prepaid_collected * gateway_pct + delivered_sales * marketplace_pct
+actual_sales_kept      = gross_sales - money_lost_to_returns - card_and_platform_fees
 ```
 
-Failures are split by payment method first (`:91–101`): prepaid orders fail at
+Failures are split by payment method first: prepaid orders fail at
 `return_rate`; COD orders fail at `max(return_rate, cod_rto_rate)`.
 
-Worked: 194.4 prepaid × 14% = 27.2, plus 129.6 COD × 28% = 36.3 → **63.5 of 324
-orders fail (19.6%)**. Gross ₹5,99,400 − returns ₹1,17,482 − fees ₹17,383 =
-**₹4,64,535 kept**.
+Worked (`AOV = ₹1,650`): 194.4 prepaid × 14% = 27.216, plus 129.6 COD × 28% = 36.288 → **63.5 of 324
+orders fail (19.6%)**. Gross ₹5,34,600 − returns ₹1,04,781.60 − gateway fees on collected prepaid ₹7,999.75 =
+**₹4,21,818.65 kept**.
 
-Three gaps here, all confirmed by execution:
+*(Fixed in Phase 1: fees no longer charge gateway MDR on COD/uncollected orders or marketplace commission on returned/RTO orders.)*
+
+Two structural gaps remain for Phase 3:
 
 - **Discounts do not exist** — no field, no question, no term. Gross sales is always
-  orders × full price. This bites: the engine's own recommendation tells the founder
-  to "give 5% off for paying by UPI", and then cannot charge for it.
-- **GST is neither modelled nor excluded.** The founder's stated price is treated as
-  net revenue. An Indian seller typing ₹600 usually means the shelf price; at 5% net
-  revenue is really ₹571, at 18% it is ₹508. **Net revenue and margin are overstated
-  by the GST fraction, with no caveat anywhere.** This is the largest unstated
-  assumption in the model.
-- **Fees are charged on gross, including refunded and refused orders.** A 25%
-  marketplace take on an RTO parcel that never delivered is unambiguously wrong.
-  Audit measured ₹3,348/mo overstated on a 20%-return probe — 5.6% of gross sales.
+  orders × full price.
+- **GST is neither modelled nor excluded.** Shelf prices are treated as net revenue.
 
 ### 4.2 Cost of goods, and the returns question
 
 ```python
-unit_product_cost        = aov * cogs_pct                               # :134
+unit_product_cost        = aov * cogs_pct
 returned_stock_recovered = unit_product_cost * (
-      returned_prepaid * restock_prepaid + rto_cod_orders * restock_rto) # :143
+      returned_prepaid * restock_prepaid + rto_cod_orders * restock_rto)
 product_costs            = max(0, orders_shipped * unit_product_cost
-                                  - returned_stock_recovered)            # :147
+                                  - returned_stock_recovered)
 ```
 
-**Returns are not double-counted.** Audit traced it: the failed order's revenue is
-removed once at `:107`, its product cost is written off once at `:147`, and the
-`max(0.0, ...)` cannot go negative. That is a correct full-write-off.
-
-But the recovery rates sit at **0.0**, so every returned unit is a total loss of both
-revenue and cost — pessimistic for home decor, close to wrong for an unopened COD
-parcel. And `returned_stock_recovered` is **never displayed**, so the assumption is
-invisible. Worse, the server nets it out of the "Returns & RTO" figure
-(`calculator.py:586`) while `Screen3CashLeaks.jsx` does not, so **the same month's
-returns leak is quoted at two different values on two pages.**
+Worked: `324 × ₹1,188 = ₹3,84,912` gross COGS − `₹58,198.69` recovered (`60%` of prepaid returns + `90%` of sealed COD RTO) = **₹3,26,713.31**.
+`Screen3CashLeaks.jsx` and `SimpleFindingsSummary` now both quote the same net returns & RTO leak (**₹57,469.31/mo** = `₹1,04,781.60 + ₹2,721.60 + ₹8,164.80 − ₹58,198.69`).
 
 **Product cost is a percentage of selling price, not a landed unit cost** (`:134`).
 This is the divergence with the biggest consequence, because `_solve_breakeven_price`
@@ -185,62 +173,35 @@ the marketing lever is pure margin with no volume consequence.
 ### 4.4 Fulfilment and COD
 
 ```python
-forward_shipping_total = orders_shipped * forward_shipping_cost          # :148
-return_handling_total  = returned_prepaid * reverse_shipping_cost        # :149
-cod_rto_loss_total     = rto_cod_orders * (forward + reverse)
-                       + cod_orders * cod_handling_fee                   # :150
+forward_shipping_total = orders_shipped * forward_shipping_cost
+return_handling_total  = returned_prepaid * reverse_shipping_cost
+cod_rto_loss_total     = rto_cod_orders * reverse_shipping_cost
+                       + cod_orders * cod_handling_fee
 ```
 
-**The COD forward leg is charged twice.** `:148` charges every shipped order, then
-`:150` charges RTO parcels the forward leg again. Audit verified at 100% COD / 30%
-RTO / ₹50 forward: `forward_shipping_total = 5000` on 100 orders, and
-`cod_rto_loss_total` includes 30 × ₹50 of the same outbound legs — **₹1,500/mo
-phantom cost**. The prepaid path at `:149` charges the reverse leg only, which is
-correct, and is what proves the COD path is the error rather than a convention. On
-Apparel defaults it is about ₹8.40 per order.
+*(Fixed in Phase 1: `cod_rto_loss_total` charges only the reverse leg on refused COD parcels, because `forward_shipping_total` already covers outbound postage for all shipped orders.)*
+Worked: `324 × ₹110 = ₹35,640` forward + `27.216 × ₹100 = ₹2,721.60` prepaid return + `36.288 × ₹100 + 129.6 × ₹35 = ₹8,164.80` COD RTO.
 
 ### 4.5 Operating profit
 
 ```python
 total_monthly_expenses = ad_spend + product_costs + forward_shipping_total
-                       + return_handling_total + cod_rto_loss_total + bills  # :155
-net_monthly_profit     = actual_sales_kept - total_monthly_expenses          # :164
-profit_per_order       = net_monthly_profit / orders_shipped                 # :165
+                       + return_handling_total + cod_rto_loss_total + bills
+net_monthly_profit     = actual_sales_kept - total_monthly_expenses
+profit_per_order       = net_monthly_profit / orders_shipped
 ```
 
-Worked: ₹4,64,535 − ₹5,54,349 = **−₹89,814/mo**, or **−₹277/order**.
-
-Gross profit, contribution and operating profit are never named as separate outputs.
-`wasted_ad_spend` is a reporting subset of `ad_spend`, not an extra charge — audit
-confirmed the total adds up.
+Worked: `₹4,21,818.65 − ₹5,10,755.80 =` **−₹88,937.16/mo**, or **−₹274.50/order** (`unit_contribution = -₹126.35/order`).
 
 ### 4.6 Contribution and break-even
 
 ```python
-unit_contribution = unit_rev_kept - variable_cost_per_order              # :184
-breakeven_orders  = int(round(bills / unit_contribution))
-                    if unit_contribution > 0 else -1                     # :185
+unit_contribution = unit_rev_kept - variable_cost_per_order
+breakeven_orders  = int(math.ceil(bills / unit_contribution))
+                    if unit_contribution > 0 else -1
 ```
 
-On the spec's own reference case the engine returns contribution of exactly **₹220**
-(₹600 − ₹380) and a monthly loss of **−₹26,000** at 100 orders — both matching the
-spec's worked expectations exactly.
-
-Three problems:
-
-- **It rounds instead of rounding up.** 48,000 ÷ 220 = 218.18 → engine says **218**,
-  spec says **219**. At 218 orders the month still loses ₹40, so the number displayed
-  as break-even is reliably a loss-making volume.
-- **`unit_contribution` is a local variable never put on `ScenarioMetrics`**, so no
-  page shows contribution per order. `Screen2ProfitForecast.jsx` shows
-  `profit_per_order` instead, labelled "After ads, COGS, shipping & returns" — which
-  omits that fixed bills are in there too. On the reference case that reads −₹260 an
-  order where contribution is +₹220.
-- **Acquisition is charged on two different bases**: `ad_spend` on `orders_placed`,
-  the unit figure on `orders_shipped`. When the packing cap binds these disagree, and
-  break-even can come back as a volume the business physically cannot reach.
-
-No capacity bands: fixed costs never step with volume.
+*(Fixed in Phase 1: `breakeven_orders` rounds up via `math.ceil` and `unit_contribution` is exposed on `ScenarioMetrics` and shown on `Screen2ProfitForecast.jsx`.)*
 
 ---
 
@@ -268,7 +229,7 @@ cash_runway_months = round(available_cash / abs(net_monthly_profit), 1)
                      if net_monthly_profit < 0 else 999.0                # :195
 ```
 
-Worked: ₹5,00,000 ÷ ₹89,814 = **5.6 months**.
+Worked: `₹5,00,000 ÷ ₹88,937.16 =` **5.6 months**.
 
 **This is the model's largest divergence from the spec**, which asks for a dated cash
 schedule, a peak funding need, and runway as the first date cash goes negative. Here
@@ -298,9 +259,9 @@ Defects sitting on top of it:
 
 | Scenario | What changes | Worked net |
 |---|---|---:|
-| **Your Current Store** / Your Launch Plan | nothing | −₹89,814 |
-| **Real Market Average** | all eight benchmarks substituted, incl. repeat share | +₹32,291 |
-| **If Costs Rise 20%** | `cost_stress_mult=1.20`, return rate ×1.20 capped 0.65 | −₹1,41,385 |
+| **Your Current Store** | worked example inputs (`AOV ₹1,650`, `COGS 0.72`) | −₹88,937 |
+| **Real Market Average** | category benchmarks (`AOV ₹1,850`, `COGS 0.48`, repeat `0.3961`) | +₹44,696 |
+| **If Costs Rise 20%** | `cost_stress_mult=1.20`, return rate ×1.20 capped 0.65 | −₹1,36,874 |
 
 `cost_stress_mult` hits CAC, shipping and RTO at full strength but COGS at **quarter
 strength** (`:76`) — +5%, not +20%. Deliberate, but undocumented in the UI.
@@ -318,30 +279,22 @@ Four full re-simulations, each with one input changed, ranked by cash gained:
 
 | Lever | Change | Worth (worked) |
 |---|---|---:|
-| Lower Marketing Costs | CAC × 0.90 | +₹14,823 |
-| Increase Order Size | AOV × 1.10 | +₹9,822 |
-| Cut Returns | return rate × 0.80 | +₹6,264 |
+| Increase Order Size | AOV × 1.10 | +₹9,511 |
+| Lower Marketing Costs | CAC × 0.90 | +₹8,952 |
+| Cut Returns | return rate × 0.80 | +₹5,385 |
 | Get More Visitors to Buy | CVR × 1.10 | **+₹0** |
 
-The conversion lever is zero because at −₹277 an order selling more loses more;
-`max(0.0, ...)` at `:252` floors it. **That clamp hides every harmful lever** — the
-signal survives only via `growth_is_harmful` in the break-even path.
+The conversion lever is zero because at negative unit margin selling more loses more.
+*(Fixed in Phase 1: return lever never clamps upward below 2.5%, and `impact_multiplier` is no longer fabricated as `1.5` when the second lever is zero.)*
 
-Two bugs here. **The returns lever can propose making returns worse**: `ret_new =
-max(0.02, return_rate × 0.80)`, so any founder below 2.5% returns is shown
-"0.0% → 2.0%" as an improvement. And **`impact_multiplier` is fabricated** when the
-second lever is zero — `mult = ... if second.extra_monthly_cash > 0 else 1.5` — after
-which the headline states "1.5x more effective" as fact.
-
-### 7.2 Break-even path (`:678`)
+### 7.2 Break-even path
 
 Only when the baseline loses money; each line is a re-simulation.
 
-- **price-only break-even** — bisection. Worked: ₹4,647.56, **+151.2%**, not viable.
-  (Was inflated by the COGS-as-percentage issue; fixed — see §4.2.)
-- **growth test** — CVR × 1.30. Worked: **−₹30,158**: growing makes it worse.
-- **best single lever**: cut product cost 8 points, recovers ₹40,702, still ₹1,07,826 short.
-- **all three together**: recovers ₹87,216 to −₹61,312, then needs +39.7% on price.
+- **price-only break-even** — bisection holding unit cost fixed: **₹1,997.89 (+21.1%, viable)**.
+- **growth test** — CVR × 1.30: **−₹12,281**: growing makes it worse.
+- **best single lever**: Raise the price 20% recovers **₹84,364**, leaving **₹4,573** short.
+- **all three together**: recovers **₹68,746** to **−₹20,192**, then needs **+4.6%** on price (`₹1,725.10`).
 
 ### 7.3 The "real results" path
 
@@ -431,45 +384,24 @@ it only says how long the P&L can be believed.
 
 ## 9. Gaps, ranked
 
-**Actually wrong — worth fixing**
+**Fixed in Phase 1 & 2**
 
-1. **COD forward shipping charged twice** (`:148` vs `:150`). ~₹8.40/order on Apparel defaults.
-2. **Platform and gateway fees charged on gross**, including refunded and refused orders. 5.6% of gross in the audit probe.
-3. **`actual_orders_shipped` is accepted and discarded**; "actual results" are modelled, not measured.
-4. **The returns lever can propose a worse return rate** for any store under 2.5%.
-5. **`breakeven_orders` rounds to nearest** where it must round up, so the figure shown is a loss-making volume.
-6. **The CAC benchmark comparison uses the wrong denominator** — `market_average.ad_spend / orders_placed` is `(1−repeat)×paid×bench_cac`, not `bench_cac`. Audit measured the threshold at ₹277.79 against a ₹460 benchmark, so a founder paying exactly market rate is told their marketing does not pay.
-7. **`impact_multiplier` is fabricated as 1.5** when the second lever is zero, then stated as fact.
-8. **The returns leak is quoted at two different values** on two pages — the server nets out restock recovery, the client does not.
-9. ~~Chart and headline divided different cash.~~ **Fixed in this branch.**
+1. ~~**COD forward shipping charged twice**~~ — **Fixed** (outbound charged once in `forward_shipping_total`).
+2. ~~**Platform and gateway fees charged on gross**~~ — **Fixed** (gateway fee on collected prepaid; marketplace commission on delivered orders).
+3. ~~**`actual_orders_shipped` discarded**~~ — **Fixed** (`compute_observation_delta` reads `actual_orders_shipped`).
+4. ~~**Return lever can propose a worse return rate**~~ — **Fixed** (`ret * 0.80` without `0.02` upward clamp).
+5. ~~**`breakeven_orders` rounds to nearest**~~ — **Fixed** (`math.ceil`).
+6. ~~**CAC benchmark comparison denominator mismatch**~~ — **Fixed** (compares against `bench["customer_acquisition_cost"]`).
+7. ~~**`impact_multiplier` fabricated as 1.5**~~ — **Fixed** (`0.0` when second lever is zero; headline updated).
+8. ~~**Returns leak mismatch across screens**~~ — **Fixed** (`Screen3CashLeaks.jsx` and `SimpleFindingsSummary` both net `returned_stock_recovered`).
+9. ~~Chart and headline divided different cash.~~ **Fixed.**
+10. ~~COGS is a share of price, not a landed unit cost (for break-even price)~~ — **Fixed** (`hold_unit_cost` in break-even solver; full landed-cost model scheduled for Phase 3).
+11. ~~`unit_contribution` hidden, zero-cash `"1 week"`, zero-profit `"Infinite"`, hidden assumptions & Stage 1 follow-ups~~ — **Fixed** (`unit_contribution` on `ScenarioMetrics`, runway zero/break-even labels, `assumptions_ledger`, editable shipping/COD/MDR controls, Stage 1 follow-ups wired).
 
-**Material modelling divergence — changes the advice**
+**Remaining for Phases 3–6**
 
-10. ~~**COGS is a share of price, not a landed unit cost**~~ — **fixed** (§4.2). Unit cost is now held fixed across a price rise; the worked example went from +121.8% unviable to +25.8% viable.
-11. **GST absent** — not modelled, not excluded. Net revenue overstated 5–18% for Indian sellers.
-12. **Discounts absent**, while the app's own advice recommends them.
-13. **Inventory is paid for twice against cash** — once in startup costs, again in the monthly burn.
-14. **Launch marketing ignores `paid_traffic_share`**, charging an organic seller 30 × CAC they will never spend.
-
-**Defensible simplifications for a single-month model**
-
-15. No dated cash schedule, no peak funding need, no receivables or payables.
-16. No stock gate on shipments; no inventory position.
-17. Fixed costs cannot step up with capacity bands.
-18. 30 calendar days as the capacity base rather than working days.
-
-**Misleading as displayed**
-
-19. **Contribution per order is computed and never shown**; `profit_per_order` is labelled as though bills were excluded from it.
-20. **A runway headline is printed from an assumed opening balance** without the caveat the other screens carry.
-21. **`cash_runway_months = 0.0` renders as "1 week"** for a founder who cannot afford to start.
-22. **Zero profit renders as "Infinite" / "Self-Funded"** while `is_profitable` is false.
-23. **`returned_stock_recovered` is computed and never displayed**, hiding a full-write-off assumption.
-
-**Input coverage**
-
-24. **Four of eighteen P&L inputs are asked** (§8.2). Traffic, conversion, CAC, returns, packing capacity and bills are category averages — *including for a running store that knows its own numbers and has already said so*.
-25. **COD share, RTO rate and COD fee are hard-coded by country**, though COD alone destroys 36 of 324 orders in the worked example.
-26. **`payment_gateway_fee_pct` is a schema default nothing sets.**
-27. **Three questions are asked and discarded** (§8.1) — the sourcing and billing follow-ups. Friction spent for nothing.
-28. **`CORE_SEQUENCE` does not gate the flow**, so a card added to the catalog is asked whether or not anything consumes it.
+12. **GST absent** — not modelled, not excluded (Phase 3).
+13. **Discounts absent** (Phase 3).
+14. **Landed unit cost breakdown** (Phase 3).
+15. **Separate pre-revenue vs. existing business simulation pipelines & inventory not double-counted in cash** (Phase 4 & 5).
+16. **Working capital, dated 12-month cash flow schedule, stock gate, payment terms, peak funding need** (Phase 5 & 6).

@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import copy
+import math
 from typing import Any, Dict, List
 
+from app.engine.assumptions import build_assumptions_ledger
 from app.engine.benchmark_sql import benchmark_service
+from app.engine.projections import project_all_scenarios_12m
+from app.engine.unit_economics import compute_month_economics
 from app.models.schemas import (
     BreakevenPath,
     BusinessDigitalTwin,
@@ -69,188 +73,32 @@ def simulate_scenario(
     restock_prepaid_override: float | None = None,
     restock_rto_override: float | None = None,
     cost_stress_mult: float = 1.0,
+    gst_rate_override: float | None = None,
+    discount_rate_override: float | None = None,
+    prepaid_discount_override: float | None = None,
 ) -> ScenarioMetrics:
     """Runs pure deterministic multiplicative P&L, capacity gate, and COD-RTO losses."""
-    visitors = visitors_override if visitors_override is not None else twin.monthly_visitors.nominal
-    cvr = cvr_override if cvr_override is not None else twin.site_conversion_rate.nominal
-    cac = (cac_override if cac_override is not None else twin.customer_acquisition_cost.nominal) * cost_stress_mult
-    return_rate = return_rate_override if return_rate_override is not None else twin.return_rate.nominal
-    aov = aov_override if aov_override is not None else twin.average_order_value.nominal
-    cogs_pct = (cogs_pct_override if cogs_pct_override is not None else twin.cogs_percentage.nominal) * (
-        1.0 + (cost_stress_mult - 1.0) * 0.25
-    )
-    # Product cost is stored as a share of the order value, which is only a way of
-    # writing down a rupee cost per unit. The two come apart the moment the price
-    # moves: a supplier does not charge more because a higher price went on the shelf.
-    # Holding the share fixed made cost chase price upward, so the solver below had to
-    # raise the price to cover a cost that was rising with it - it reported +121.8% on
-    # a 72%-cost store where the honest answer is about +34%, and then called the
-    # result unviable. Re-express the share against the new price so the rupee cost per
-    # unit stays where it was.
-    #
-    # Only for a price rise on the same goods. A bigger basket really does carry more
-    # product cost, and a benchmark's cost share belongs to that benchmark's own order
-    # value, so both of those leave this alone.
-    if hold_unit_cost and aov_override is not None:
-        base_aov = twin.average_order_value.nominal
-        if base_aov > 0 and aov > 0:
-            cogs_pct = cogs_pct * (base_aov / aov)
-    daily_pack = packing_limit_override if packing_limit_override is not None else twin.daily_packing_limit.nominal
-    bills = bills_override if bills_override is not None else twin.fixed_monthly_bills.nominal
-
-    # 1. Information Flow -> Demand
-    orders_placed = visitors * cvr
-
-    # 2. Material Flow -> Packing Cap Gate
-    packing_cap_monthly = max(1, int(round(daily_pack * 30)))
-    orders_shipped = min(orders_placed, packing_cap_monthly)
-    unfulfilled_orders = max(0.0, orders_placed - packing_cap_monthly)
-    bottleneck_hit = orders_placed > packing_cap_monthly
-
-    # 3. Payment Split (Prepaid vs COD) & Returns / RTO
-    cod_ratio = twin.cod_ratio
-    prepaid_orders = orders_shipped * (1.0 - cod_ratio)
-    cod_orders = orders_shipped * cod_ratio
-
-    # Return rate applies to prepaid; COD experiences higher RTO rate (at least return_rate)
-    effective_cod_rto = max(return_rate, twin.cod_rto_rate) if cod_ratio > 0 else 0.0
-    returned_prepaid = prepaid_orders * return_rate
-    rto_cod_orders = cod_orders * effective_cod_rto
-
-    total_lost_orders = returned_prepaid + rto_cod_orders
-    successful_orders = max(0.0, orders_shipped - total_lost_orders)
-
-    gross_sales = orders_shipped * aov
-    money_lost_to_returns = total_lost_orders * aov
-    card_and_platform_fees = gross_sales * (twin.payment_gateway_fee_pct + twin.marketplace_take_rate_pct)
-    actual_sales_kept = gross_sales - money_lost_to_returns - card_and_platform_fees
-
-    # 4. Expenses
-    # CAC buys a customer, not an order. An order from someone already acquired costs
-    # nothing to win again, so only the new-customer share carries ad spend. With
-    # repeat_order_share at its default of 0 this is the original every-order charge.
-    repeat_share = (
-        repeat_share_override if repeat_share_override is not None else twin.repeat_order_share
-    )
-    new_customer_share = 1.0 - max(0.0, min(0.95, repeat_share))
-    new_customer_orders = orders_placed * new_customer_share
-    repeat_orders = orders_placed - new_customer_orders
-
-    # Only customers who came through an ad cost anything to acquire. A marketplace
-    # seller living off platform search pays no CAC at all, which the engine could not
-    # express while every order was charged for advertising.
-    paid_share = max(0.0, min(1.0, twin.paid_traffic_share))
-    paid_new_customer_orders = new_customer_orders * paid_share
-
-    ad_spend = paid_new_customer_orders * cac
-    # Demand beyond the packing cap still had to be bought, and is still wasted.
-    wasted_ad_spend = unfulfilled_orders * new_customer_share * paid_share * cac
-    # A returned unit that goes back on the shelf is still inventory, not an expense. The
-    # revenue from its order is gone either way (money_lost_to_returns above), but writing
-    # off its product cost as well charges the business twice for one failed sale.
-    # A refused COD parcel comes back sealed and recovers far more than an opened return,
-    # so the two carry separate rates. Both default to 0, which is a full write-off.
-    unit_product_cost = aov * cogs_pct
-    restock_prepaid = (
-        restock_prepaid_override
-        if restock_prepaid_override is not None
-        else twin.restock_recovery_prepaid
-    )
-    restock_rto = (
-        restock_rto_override if restock_rto_override is not None else twin.restock_recovery_rto
-    )
-    returned_stock_recovered = unit_product_cost * (
-        returned_prepaid * max(0.0, min(1.0, restock_prepaid))
-        + rto_cod_orders * max(0.0, min(1.0, restock_rto))
-    )
-    product_costs = max(0.0, orders_shipped * unit_product_cost - returned_stock_recovered)
-    forward_shipping_total = orders_shipped * twin.forward_shipping_cost * cost_stress_mult
-    return_handling_total = returned_prepaid * twin.reverse_shipping_cost * cost_stress_mult
-    cod_rto_loss_total = (
-        rto_cod_orders * (twin.forward_shipping_cost + twin.reverse_shipping_cost) * cost_stress_mult
-        + cod_orders * twin.cod_handling_fee
-    )
-
-    total_monthly_expenses = (
-        ad_spend
-        + product_costs
-        + forward_shipping_total
-        + return_handling_total
-        + cod_rto_loss_total
-        + bills
-    )
-
-    net_monthly_profit = actual_sales_kept - total_monthly_expenses
-    profit_per_order = net_monthly_profit / orders_shipped if orders_shipped > 0 else 0.0
-
-    # Unit contribution excluding fixed bills & unfulfilled ad waste
-    unit_rev_kept = actual_sales_kept / orders_shipped if orders_shipped > 0 else 0.0
-    variable_cost_per_order = (
-        (
-            product_costs
-            + forward_shipping_total
-            + return_handling_total
-            + cod_rto_loss_total
-            # Blended across shipped orders: repeat buyers and organic arrivals carry no
-            # acquisition cost, so unit contribution and breakeven_orders reflect the
-            # same mix as ad_spend.
-            + (orders_shipped * new_customer_share * paid_share * cac)
-        )
-        / orders_shipped
-        if orders_shipped > 0
-        else 0.0
-    )
-    unit_contribution = unit_rev_kept - variable_cost_per_order
-    breakeven_orders = int(round(bills / unit_contribution)) if unit_contribution > 0 else -1
-
-    # Startup payback & runway
-    startup_total = twin.startup_costs.total if twin.mode == BusinessMode.NEW_IDEA else 0.0
-    available_cash = max(0.0, twin.starting_cash - startup_total)
-    startup_payback_months = (
-        round(startup_total / net_monthly_profit, 1)
-        if (twin.mode == BusinessMode.NEW_IDEA and net_monthly_profit > 0 and startup_total > 0)
-        else None
-    )
-    cash_runway_months = (
-        round(available_cash / abs(net_monthly_profit), 1)
-        if net_monthly_profit < 0
-        else 999.0
-    )
-
-    return ScenarioMetrics(
+    return compute_month_economics(
+        twin=twin,
         scenario_name=scenario_name,
         subtitle=subtitle,
-        visitors=int(round(visitors)),
-        orders_placed=int(round(orders_placed)),
-        packing_cap_monthly=packing_cap_monthly,
-        orders_shipped=int(round(orders_shipped)),
-        unfulfilled_orders=int(round(unfulfilled_orders)),
-        new_customer_orders=int(round(new_customer_orders)),
-        repeat_orders=int(round(repeat_orders)),
-        wasted_ad_spend=round(wasted_ad_spend, 2),
-        gross_sales=round(gross_sales, 2),
-        money_lost_to_returns=round(money_lost_to_returns, 2),
-        returned_stock_recovered=round(returned_stock_recovered, 2),
-        card_and_platform_fees=round(card_and_platform_fees, 2),
-        actual_sales_kept=round(actual_sales_kept, 2),
-        ad_spend=round(ad_spend, 2),
-        product_costs=round(product_costs, 2),
-        forward_shipping_total=round(forward_shipping_total, 2),
-        return_handling_total=round(return_handling_total, 2),
-        cod_rto_loss_total=round(cod_rto_loss_total, 2),
-        monthly_bills=round(bills, 2),
-        total_monthly_expenses=round(total_monthly_expenses, 2),
-        net_monthly_profit=round(net_monthly_profit, 2),
-        profit_per_order=round(profit_per_order, 2),
-        breakeven_orders=breakeven_orders,
-        starting_cash=round(twin.starting_cash, 2),
-        startup_costs_total=round(startup_total, 2),
-        available_cash=round(available_cash, 2),
-        startup_payback_months=startup_payback_months,
-        cash_runway_months=cash_runway_months,
-        bottleneck_hit=bottleneck_hit,
-        is_profitable=net_monthly_profit > 0,
-    )
+        visitors_override=visitors_override,
+        cvr_override=cvr_override,
+        cac_override=cac_override,
+        return_rate_override=return_rate_override,
+        aov_override=aov_override,
+        hold_unit_cost=hold_unit_cost,
+        cogs_pct_override=cogs_pct_override,
+        packing_limit_override=packing_limit_override,
+        bills_override=bills_override,
+        repeat_share_override=repeat_share_override,
+        restock_prepaid_override=restock_prepaid_override,
+        restock_rto_override=restock_rto_override,
+        cost_stress_mult=cost_stress_mult,
+        gst_rate_override=gst_rate_override,
+        discount_rate_override=discount_rate_override,
+        prepaid_discount_override=prepaid_discount_override,
+    ).metrics
 
 
 def compute_sensitivity_levers(twin: BusinessDigitalTwin, base: ScenarioMetrics) -> List[SensitivityLever]:
@@ -258,10 +106,9 @@ def compute_sensitivity_levers(twin: BusinessDigitalTwin, base: ScenarioMetrics)
     curr = twin.currency
     levers_raw = []
 
-    # 1. Cut Returns by 10% relative (e.g. 22% -> 19.8% or 10% absolute improvement)
-    # Using relative 20% or 10-point improvement? Let's use 20% relative reduction in return rate for clear differentiation,
-    # or 10% improvement across all 4 levers so comparisons are apples-to-apples!
-    ret_new = max(0.02, twin.return_rate.nominal * 0.80)  # 20% relative reduction in returns (e.g. 22% -> 17.6%)
+    # 1. Cut Returns by 20% relative (never clamp upward when rate is already <= 2.5%)
+    ret_curr = max(0.0, twin.return_rate.nominal)
+    ret_new = round(ret_curr * 0.80, 4)
     s_ret = simulate_scenario(twin, "ret", "", return_rate_override=ret_new)
     levers_raw.append(
         SensitivityLever(
@@ -270,7 +117,7 @@ def compute_sensitivity_levers(twin: BusinessDigitalTwin, base: ScenarioMetrics)
             description="Saves return shipping & keeps inventory sellable",
             extra_monthly_cash=round(max(0.0, s_ret.net_monthly_profit - base.net_monthly_profit), 2),
             profit_boost_pct=0.0,
-            current_value_display=f"{twin.return_rate.nominal * 100:.1f}%",
+            current_value_display=f"{ret_curr * 100:.1f}%",
             improved_value_display=f"{ret_new * 100:.1f}%",
         )
     )
@@ -622,6 +469,7 @@ def build_plain_summary(
     market_average: ScenarioMetrics,
     levers: List[SensitivityLever],
     primary_exp: ValidationExperiment,
+    bench: Dict[str, Any] | None = None,
 ) -> SimpleFindingsSummary:
     """Builds plain-English 3-page findings, improvement suggestions, and next steps tailored to business state."""
     curr = twin.currency
@@ -696,7 +544,10 @@ def build_plain_summary(
         suggestions.append(
             f"Pause extra marketing spend or expand daily packing capacity above {int(twin.daily_packing_limit.nominal)} boxes/day before scaling traffic."
         )
-    if twin.customer_acquisition_cost.nominal > market_average.ad_spend / max(1, market_average.orders_placed):
+    bench_cac = float(bench["customer_acquisition_cost"]) if bench else (
+        market_average.ad_spend / max(1, market_average.new_customer_orders or market_average.orders_placed)
+    )
+    if twin.customer_acquisition_cost.nominal > bench_cac:
         suggestions.append("Shoot fresh ads, or sell in two-packs so each order is worth more, so that marketing pays for itself.")
     if not suggestions:
         suggestions.append(f"Focus on {top_lever.label.lower()} ({top_lever.current_value_display} → {top_lever.improved_value_display}) to add +{_fmt_money(top_lever.extra_monthly_cash, curr)}/mo.")
@@ -861,7 +712,7 @@ def run_full_simulation(twin: BusinessDigitalTwin) -> SimulationResponse:
 
     top = levers[0]
     second = levers[1] if len(levers) > 1 else levers[0]
-    mult = round(top.extra_monthly_cash / second.extra_monthly_cash, 2) if second.extra_monthly_cash > 0 else 1.5
+    mult = round(top.extra_monthly_cash / second.extra_monthly_cash, 2) if second.extra_monthly_cash > 0 else 0.0
     curr = twin.currency
     # The takeaway is the loudest line on What to Fix. Comparing two levers against each
     # other is only the right headline when the levers can get there. A store losing
@@ -878,12 +729,20 @@ def run_full_simulation(twin: BusinessDigitalTwin) -> SimulationResponse:
             f"{top.label} is the biggest of them, but the price, the product cost or "
             f"the channel is what has to change."
         )
-    else:
+    elif top.extra_monthly_cash <= 0:
+        headline = "No small tweak adds profit on these numbers — check unit cost, pricing, or channel fees first."
+    elif mult > 0:
         headline = f"{top.label} saves +{_fmt_money(top.extra_monthly_cash, curr)}/mo — {mult}x more effective than {second.label.lower()}."
-    plain_summary = build_plain_summary(twin, baseline, market_average, levers, primary_exp)
+    else:
+        headline = f"{top.label} saves +{_fmt_money(top.extra_monthly_cash, curr)}/mo — other volume levers don't add cash until unit margin is positive."
+    plain_summary = build_plain_summary(twin, baseline, market_average, levers, primary_exp, bench=bench)
+    projections_12m = project_all_scenarios_12m(twin, bench)
+    enriched_twin = twin.model_copy(
+        update={"assumptions_ledger": build_assumptions_ledger(twin, bench)}
+    )
 
     return SimulationResponse(
-        twin=twin,
+        twin=enriched_twin,
         baseline=baseline,
         market_average=market_average,
         stressed=stressed,
@@ -896,6 +755,7 @@ def run_full_simulation(twin: BusinessDigitalTwin) -> SimulationResponse:
         plain_summary=plain_summary,
         breakeven_path=compute_breakeven_path(twin, baseline),
         category_benchmark=bench,
+        projections_12m=projections_12m,
     )
 
 
@@ -915,6 +775,17 @@ def compute_observation_delta(twin: BusinessDigitalTwin, obs: ObservationInput) 
     if obs.actual_visitors is not None:
         updated_twin.monthly_visitors.nominal = float(obs.actual_visitors)
         updated_twin.monthly_visitors.provenance = ProvenanceSource.ACTUAL_30D
+    if obs.actual_orders_shipped is not None and obs.actual_orders_shipped >= 0:
+        shipped_obs = float(obs.actual_orders_shipped)
+        if obs.actual_visitors is not None and obs.actual_visitors > 0:
+            updated_twin.site_conversion_rate.nominal = min(0.5, shipped_obs / float(obs.actual_visitors))
+            updated_twin.site_conversion_rate.provenance = ProvenanceSource.ACTUAL_30D
+        elif updated_twin.site_conversion_rate.nominal > 0:
+            updated_twin.monthly_visitors.nominal = shipped_obs / updated_twin.site_conversion_rate.nominal
+            updated_twin.monthly_visitors.provenance = ProvenanceSource.ACTUAL_30D
+        if updated_twin.is_physical and shipped_obs > updated_twin.daily_packing_limit.nominal * 30:
+            updated_twin.daily_packing_limit.nominal = float(math.ceil(shipped_obs / 30.0))
+            updated_twin.daily_packing_limit.provenance = ProvenanceSource.ACTUAL_30D
     if obs.actual_cac is not None:
         updated_twin.customer_acquisition_cost.nominal = float(obs.actual_cac)
         updated_twin.customer_acquisition_cost.provenance = ProvenanceSource.ACTUAL_30D
@@ -932,49 +803,75 @@ def compute_observation_delta(twin: BusinessDigitalTwin, obs: ObservationInput) 
     after = after_sim.baseline
     curr = updated_twin.currency
 
-    ret_orders_before = int(round(before.orders_shipped * twin.return_rate.nominal))
-    ret_orders_after = int(round(after.orders_shipped * updated_twin.return_rate.nominal))
+    def _lost_orders(t: BusinessDigitalTwin, s: ScenarioMetrics) -> int:
+        if not t.is_physical or s.orders_shipped <= 0:
+            return 0
+        if t.average_order_value.nominal <= 0:
+            return 0
+        return int(round(s.money_lost_to_returns / t.average_order_value.nominal))
+
+    ret_orders_before = _lost_orders(twin, before)
+    ret_orders_after = _lost_orders(updated_twin, after)
     ret_order_diff = ret_orders_after - ret_orders_before
+    ship_cost_before = before.return_handling_total + before.cod_rto_loss_total
+    ship_cost_after = after.return_handling_total + after.cod_rto_loss_total
     profit_diff = after.net_monthly_profit - before.net_monthly_profit
 
-    delta_rows = [
-        ObservationDeltaRow(
-            metric="Returned Orders",
-            original_forecast=f"{ret_orders_before} orders",
-            actual_results=f"{ret_orders_after} orders",
-            difference=f"{ret_order_diff:+d} orders",
-            monthly_savings=_fmt_money(before.money_lost_to_returns - after.money_lost_to_returns, curr) + "/mo",
-            status="better" if ret_order_diff < 0 else ("worse" if ret_order_diff > 0 else "neutral"),
-            why_it_happened=obs.note or "Updated store return rate from live data.",
-        ),
-        ObservationDeltaRow(
-            metric="Return Shipping Costs",
-            original_forecast=_fmt_money(before.return_handling_total, curr),
-            actual_results=_fmt_money(after.return_handling_total, curr),
-            difference=_fmt_money(after.return_handling_total - before.return_handling_total, curr),
-            monthly_savings=_fmt_money(before.return_handling_total - after.return_handling_total, curr) + "/mo",
-            status="better" if after.return_handling_total < before.return_handling_total else "neutral",
-            why_it_happened="Fewer return labels and less warehouse sorting.",
-        ),
-        ObservationDeltaRow(
-            metric="Monthly Marketing Spend",
-            original_forecast=_fmt_money(before.ad_spend, curr),
-            actual_results=_fmt_money(after.ad_spend, curr),
-            difference=_fmt_money(after.ad_spend - before.ad_spend, curr),
-            monthly_savings=_fmt_money(before.ad_spend - after.ad_spend, curr) + "/mo",
-            status="better" if after.ad_spend < before.ad_spend else ("worse" if after.ad_spend > before.ad_spend else "neutral"),
-            why_it_happened="Live marketing cost per customer synced from store data.",
-        ),
-        ObservationDeltaRow(
-            metric="Monthly Cash Left Over",
-            original_forecast=_fmt_money(before.net_monthly_profit, curr),
-            actual_results=_fmt_money(after.net_monthly_profit, curr),
-            difference=_fmt_money(profit_diff, curr),
-            monthly_savings=_fmt_money(profit_diff, curr) + "/mo",
-            status="better" if profit_diff > 0 else ("worse" if profit_diff < 0 else "neutral"),
-            why_it_happened="Net impact on cash runway and store profitability.",
-        ),
-    ]
+    delta_rows: List[ObservationDeltaRow] = []
+    if obs.actual_orders_shipped is not None:
+        shipped_diff = after.orders_shipped - before.orders_shipped
+        delta_rows.append(
+            ObservationDeltaRow(
+                metric="Orders Shipped",
+                original_forecast=f"{before.orders_shipped} orders",
+                actual_results=f"{after.orders_shipped} orders",
+                difference=f"{shipped_diff:+d} orders",
+                monthly_savings=_fmt_money(after.actual_sales_kept - before.actual_sales_kept, curr) + "/mo",
+                status="better" if shipped_diff > 0 else ("worse" if shipped_diff < 0 else "neutral"),
+                why_it_happened=obs.note or "Updated shipped order volume from live store data.",
+            )
+        )
+
+    delta_rows.extend(
+        [
+            ObservationDeltaRow(
+                metric="Returned & RTO Orders",
+                original_forecast=f"{ret_orders_before} orders",
+                actual_results=f"{ret_orders_after} orders",
+                difference=f"{ret_order_diff:+d} orders",
+                monthly_savings=_fmt_money(before.money_lost_to_returns - after.money_lost_to_returns, curr) + "/mo",
+                status="better" if ret_order_diff < 0 else ("worse" if ret_order_diff > 0 else "neutral"),
+                why_it_happened=obs.note or "Updated store return rate from live data.",
+            ),
+            ObservationDeltaRow(
+                metric="Return & RTO Shipping Costs",
+                original_forecast=_fmt_money(ship_cost_before, curr),
+                actual_results=_fmt_money(ship_cost_after, curr),
+                difference=_fmt_money(ship_cost_after - ship_cost_before, curr),
+                monthly_savings=_fmt_money(ship_cost_before - ship_cost_after, curr) + "/mo",
+                status="better" if ship_cost_after < ship_cost_before else ("worse" if ship_cost_after > ship_cost_before else "neutral"),
+                why_it_happened="Fewer return labels, reverse RTO legs, and warehouse sorting.",
+            ),
+            ObservationDeltaRow(
+                metric="Monthly Marketing Spend",
+                original_forecast=_fmt_money(before.ad_spend, curr),
+                actual_results=_fmt_money(after.ad_spend, curr),
+                difference=_fmt_money(after.ad_spend - before.ad_spend, curr),
+                monthly_savings=_fmt_money(before.ad_spend - after.ad_spend, curr) + "/mo",
+                status="better" if after.ad_spend < before.ad_spend else ("worse" if after.ad_spend > before.ad_spend else "neutral"),
+                why_it_happened="Live marketing cost per customer synced from store data.",
+            ),
+            ObservationDeltaRow(
+                metric="Monthly Cash Left Over",
+                original_forecast=_fmt_money(before.net_monthly_profit, curr),
+                actual_results=_fmt_money(after.net_monthly_profit, curr),
+                difference=_fmt_money(profit_diff, curr),
+                monthly_savings=_fmt_money(profit_diff, curr) + "/mo",
+                status="better" if profit_diff > 0 else ("worse" if profit_diff < 0 else "neutral"),
+                why_it_happened="Net impact on cash runway and store profitability.",
+            ),
+        ]
+    )
 
     summary_cards = {
         "cac_before": twin.customer_acquisition_cost.nominal,

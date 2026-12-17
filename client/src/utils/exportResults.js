@@ -25,6 +25,7 @@ export function exportAsJson({ simData, messages, answers }) {
     sensitivity_levers: simData.sensitivity_levers,
     recommended_experiment: simData.recommended_experiment,
     reality_checks: simData.reality_checks,
+    projections_12m: simData.projections_12m || {},
     questionnaire_answers: answers,
     chat_history: messages.map((m) => ({ role: m.role, text: m.text || m.card?.prompt || '' })),
   };
@@ -88,6 +89,38 @@ export function exportAsCsv({ simData }) {
   sensitivity_levers.forEach((lv) => {
     rows.push([lv.label, lv.current_value_display, lv.improved_value_display, lv.extra_monthly_cash]);
   });
+
+  if (Array.isArray(twin.assumptions_ledger) && twin.assumptions_ledger.length > 0) {
+    rows.push([]);
+    rows.push(['ASSUMPTIONS & BENCHMARKS', 'Value', 'Origin', 'Source', 'Vintage', 'Rationale']);
+    twin.assumptions_ledger.forEach((a) => {
+      rows.push([
+        a.label,
+        a.value_display,
+        a.is_assumed ? 'Benchmark / Rule' : 'Your Input',
+        a.source_name,
+        a.data_vintage,
+        a.rationale,
+      ]);
+    });
+  }
+
+  const base12m = simData.projections_12m?.baseline;
+  if (base12m && Array.isArray(base12m.months) && base12m.months.length > 0) {
+    rows.push([]);
+    rows.push(['12-MONTH P&L & CASH FLOW (BASELINE)', ...base12m.months.map((m) => m.label)]);
+    rows.push(['Orders Shipped', ...base12m.months.map((m) => m.orders_shipped)]);
+    rows.push(['Gross MRP Sales', ...base12m.months.map((m) => m.gross_mrp_sales)]);
+    rows.push(['Discounts', ...base12m.months.map((m) => m.discounts_total)]);
+    rows.push(['GST Collected', ...base12m.months.map((m) => m.gst_output_collected)]);
+    rows.push(['Net Revenue (Ex-GST)', ...base12m.months.map((m) => m.net_revenue_ex_gst)]);
+    rows.push(['Landed COGS', ...base12m.months.map((m) => m.landed_cogs_sold)]);
+    rows.push(['Net Operating Profit', ...base12m.months.map((m) => m.ebitda_net_profit)]);
+    rows.push(['Cash Collections', ...base12m.months.map((m) => m.cash_collections_inflow)]);
+    rows.push(['Inventory Cash Paid', ...base12m.months.map((m) => m.inventory_cash_outflow)]);
+    rows.push(['Ending Cash Balance', ...base12m.months.map((m) => m.ending_cash)]);
+    rows.push(['Working Capital Balance', ...base12m.months.map((m) => m.working_capital_balance)]);
+  }
 
   rows.push([]);
   rows.push(['RECOMMENDED VALIDATION TEST', recommended_experiment.title, `Cost: ${recommended_experiment.test_cost}`, `Expected Savings: ${recommended_experiment.expected_monthly_savings}/mo`]);

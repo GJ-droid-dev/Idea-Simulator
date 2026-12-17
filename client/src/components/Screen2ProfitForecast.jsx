@@ -1,6 +1,7 @@
 import React from 'react';
 import { AlertTriangle, ArrowRight } from 'lucide-react';
 import { fmtMoney } from '../api';
+import Projection12MPanel from './Projection12MPanel';
 
 export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToIdea }) {
   const { twin, baseline, market_average, stressed } = simData;
@@ -61,9 +62,9 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span className="section-label" style={{ margin: 0 }}>
-              {isNew ? 'Breakeven & Startup Payback' : 'Profit Per Order'}
+              {isNew ? 'Breakeven & Unit Margin' : 'Profit & Margin Per Order'}
             </span>
-            <span className="pill pill-blue">{isNew ? 'Launch Target' : 'Net Cash / Order'}</span>
+            <span className="pill pill-blue">{isNew ? 'Launch Target' : 'Per Order'}</span>
           </div>
           {isNew ? (
             <>
@@ -71,7 +72,7 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
                 {baseline.breakeven_orders > 0 ? `${baseline.breakeven_orders} orders/mo` : 'Negative Unit Margin'}
               </div>
               <div className="text-muted" style={{ fontSize: 12 }}>
-                Startup Payback:{' '}
+                Unit Contribution: <strong>{fmtMoney(baseline.unit_contribution, curr)}</strong> · Startup Payback:{' '}
                 <strong>
                   {baseline.startup_payback_months ? `${baseline.startup_payback_months} months` : 'Not profitable yet'}
                 </strong>
@@ -86,7 +87,10 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
                 {fmtMoney(baseline.profit_per_order, curr)}
               </div>
               <div className="text-muted" style={{ fontSize: 12 }}>
-                After ads, COGS, shipping &amp; returns
+                Net after fixed bills · Unit contribution before bills:{' '}
+                <strong className={baseline.unit_contribution >= 0 ? 'text-green' : 'text-red'}>
+                  {fmtMoney(baseline.unit_contribution, curr)}/order
+                </strong>
               </div>
             </>
           )}
@@ -98,11 +102,21 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
               {isNew ? 'Pre-Launch Cash Runway' : 'Cash Runway'}
             </span>
             <span className={`pill ${baseline.cash_runway_months < 6 ? 'pill-red' : 'pill-green'}`}>
-              {baseline.cash_runway_months >= 999 ? 'Self-Funded' : `${baseline.cash_runway_months} mos`}
+              {baseline.cash_runway_months >= 999
+                ? baseline.is_profitable
+                  ? 'Self-Funded'
+                  : 'Break-Even'
+                : `${baseline.cash_runway_months} mos`}
             </span>
           </div>
           <div className="tnum" style={{ fontSize: 28, fontWeight: 700, margin: '8px 0 4px 0' }}>
-            {baseline.cash_runway_months >= 999 ? 'Infinite' : `${baseline.cash_runway_months} Months`}
+            {baseline.cash_runway_months >= 999
+              ? baseline.is_profitable
+                ? 'Self-Sustaining'
+                : 'Break-Even'
+              : baseline.available_cash <= 0 && baseline.net_monthly_profit < 0
+                ? '0 Days'
+                : `${baseline.cash_runway_months} Months`}
           </div>
           {/* The runway used to be a bare number: cash the founder had never entered,
               minus launch costs they were never shown. Both are spelled out now, so the
@@ -215,12 +229,12 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
             Side-by-side look at your plan, real market averages, and what happens if costs rise 20%.
           </div>
         </div>
-        <table className="data-table">
+        <table className="data-table scenario-table">
           <thead>
             <tr>
-              <th>Line Item / Business Metric</th>
+              <th scope="col">Line Item / Business Metric</th>
               {scenarios.map((s) => (
-                <th key={s.scenario_name}>
+                <th scope="col" key={s.scenario_name}>
                   <div>{s.scenario_name}</div>
                   <div style={{ fontWeight: 400, fontSize: 10 }}>{s.subtitle}</div>
                 </th>
@@ -229,49 +243,49 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
           </thead>
           <tbody className="tnum">
             <tr>
-              <td>Ad Clicks / Visitors</td>
-              {scenarios.map((s) => <td key={s.scenario_name}>{s.visitors.toLocaleString()}</td>)}
+              <td data-label="Metric">Ad Clicks / Visitors</td>
+              {scenarios.map((s) => <td data-label={s.scenario_name} key={s.scenario_name}>{s.visitors.toLocaleString()}</td>)}
             </tr>
             <tr>
-              <td>Orders Placed</td>
-              {scenarios.map((s) => <td key={s.scenario_name}>{s.orders_placed.toLocaleString()}</td>)}
+              <td data-label="Metric">Orders Placed</td>
+              {scenarios.map((s) => <td data-label={s.scenario_name} key={s.scenario_name}>{s.orders_placed.toLocaleString()}</td>)}
             </tr>
             <tr>
-              <td>Orders Shipped (Cap: {baseline.packing_cap_monthly})</td>
+              <td data-label="Metric">Orders Shipped (Cap: {baseline.packing_cap_monthly})</td>
               {scenarios.map((s) => (
-                <td key={s.scenario_name} className={s.bottleneck_hit ? 'text-red' : ''}>
+                <td data-label={s.scenario_name} key={s.scenario_name} className={s.bottleneck_hit ? 'text-red' : ''}>
                   {s.orders_shipped.toLocaleString()} {s.bottleneck_hit ? '(CAP HIT)' : ''}
                 </td>
               ))}
             </tr>
             <tr>
-              <td>Total Sales</td>
-              {scenarios.map((s) => <td key={s.scenario_name}>{fmtMoney(s.gross_sales, curr)}</td>)}
+              <td data-label="Metric">Total Sales</td>
+              {scenarios.map((s) => <td data-label={s.scenario_name} key={s.scenario_name}>{fmtMoney(s.gross_sales, curr)}</td>)}
             </tr>
             <tr>
-              <td>Money Lost to Returns &amp; RTO</td>
-              {scenarios.map((s) => <td key={s.scenario_name} className="text-red">-{fmtMoney(s.money_lost_to_returns, curr)}</td>)}
+              <td data-label="Metric">Money Lost to Returns &amp; RTO</td>
+              {scenarios.map((s) => <td data-label={s.scenario_name} key={s.scenario_name} className="text-red">-{fmtMoney(s.money_lost_to_returns, curr)}</td>)}
             </tr>
             <tr>
-              <td>Actual Sales Kept</td>
-              {scenarios.map((s) => <td key={s.scenario_name}><strong>{fmtMoney(s.actual_sales_kept, curr)}</strong></td>)}
+              <td data-label="Metric">Actual Sales Kept</td>
+              {scenarios.map((s) => <td data-label={s.scenario_name} key={s.scenario_name}><strong>{fmtMoney(s.actual_sales_kept, curr)}</strong></td>)}
             </tr>
             <tr>
-              <td>Marketing Spend</td>
-              {scenarios.map((s) => <td key={s.scenario_name}>{fmtMoney(s.ad_spend, curr)}</td>)}
+              <td data-label="Metric">Marketing Spend</td>
+              {scenarios.map((s) => <td data-label={s.scenario_name} key={s.scenario_name}>{fmtMoney(s.ad_spend, curr)}</td>)}
             </tr>
             <tr>
-              <td>Product Costs + Shipping + Bills</td>
+              <td data-label="Metric">Product Costs + Shipping + Bills</td>
               {scenarios.map((s) => (
-                <td key={s.scenario_name}>
+                <td data-label={s.scenario_name} key={s.scenario_name}>
                   {fmtMoney(s.total_monthly_expenses - s.ad_spend, curr)}
                 </td>
               ))}
             </tr>
             <tr className="highlight-row">
-              <td>NET MONTHLY PROFIT</td>
+              <td data-label="Metric">NET MONTHLY PROFIT</td>
               {scenarios.map((s) => (
-                <td key={s.scenario_name} style={{ color: s.net_monthly_profit >= 0 ? 'var(--emerald-on-dark)' : 'var(--crimson-on-dark)' }}>
+                <td data-label={s.scenario_name} key={s.scenario_name} style={{ color: s.net_monthly_profit >= 0 ? 'var(--emerald-on-dark)' : 'var(--crimson-on-dark)' }}>
                   {fmtMoney(s.net_monthly_profit, curr)}
                 </td>
               ))}
@@ -279,6 +293,8 @@ export default function Screen2ProfitForecast({ simData, onGoToLeaks, onBackToId
           </tbody>
         </table>
       </div>
+
+      <Projection12MPanel simData={simData} />
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
         <button type="button" className="btn-secondary" onClick={onBackToIdea}>

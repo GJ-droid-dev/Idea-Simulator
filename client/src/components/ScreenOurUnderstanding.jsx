@@ -1,5 +1,5 @@
-import React from 'react';
-import { AlertTriangle, CheckCircle2, Wand2, ArrowRight } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertTriangle, CheckCircle2, Wand2, ArrowRight, ChevronDown, ChevronUp } from 'lucide-react';
 import { fmtMoney } from '../api';
 import BusinessIdeaSummary from './BusinessIdeaSummary';
 import AssumptionsVsAverage from './AssumptionsVsAverage';
@@ -21,6 +21,8 @@ export default function ScreenOurUnderstanding({
   simData,
   onParamChange,
   onStartupCostChange,
+  onLandedBreakdownChange,
+  onWorkingCapitalChange,
   onProfileChange,
   onConfirm,
   isConfirmed,
@@ -29,6 +31,7 @@ export default function ScreenOurUnderstanding({
   const { twin, reality_checks, category_benchmark } = simData;
   const isNew = twin.mode === 'new_idea';
   const curr = twin.currency;
+  const [showBreakdown, setShowBreakdown] = useState(false);
 
   // The wording has to follow the figure, not the mode. These labels were picked by
   // isNew alone, so every running business was told "Actual Ad Cost per New Customer"
@@ -166,23 +169,17 @@ export default function ScreenOurUnderstanding({
                 />
               </div>
 
-              {/* What the product costs. Never asked outright - it is worked back from
-                  the gross-margin band, which is a wide guess - and after the duplicate
-                  numbers came off this screen there was nowhere at all to set it, while
-                  the forecast called it the biggest cost and What to Fix led with
-                  cutting it. Asked in money per unit here, because that is the figure a
-                  seller knows; the percentage follows from it and the price. */}
+              {/* Landed cost per unit: fixed in currency regardless of selling price changes. */}
               <div className="assumption-row">
                 <div className="assumption-top">
                   <div>
                     <div style={{ fontWeight: 600, fontSize: 14 }}>
-                      What one unit costs you{' '}
-                      {provenanceBadge(twin.cogs_percentage)}
+                      Landed Cost per Unit{' '}
+                      {provenanceBadge(twin.landed_unit_cost || twin.cogs_percentage)}
                     </div>
                     <div className="text-muted" style={{ fontSize: 12 }}>
-                      What you pay for the product itself &mdash;{' '}
-                      {(twin.cogs_percentage.nominal * 100).toFixed(0)}% of the{' '}
-                      {fmtMoney(twin.average_order_value.nominal, curr)} you charge
+                      Product + inbound freight + packaging &mdash;{' '}
+                      {(twin.cogs_percentage.nominal * 100).toFixed(0)}% of ex-GST net price (stays fixed when you change price)
                     </div>
                   </div>
                   <div className="num-input-box">
@@ -190,23 +187,62 @@ export default function ScreenOurUnderstanding({
                     <input
                       type="number"
                       step="1"
-                      value={Math.round(twin.average_order_value.nominal * twin.cogs_percentage.nominal)}
-                      onChange={(e) => {
-                        const price = twin.average_order_value.nominal || 1;
-                        const share = Number(e.target.value) / price;
-                        onParamChange('cogs_percentage', Math.max(0.01, Math.min(0.95, share)));
-                      }}
+                      value={Math.round(
+                        twin.landed_unit_cost?.nominal ??
+                          twin.average_order_value.nominal * twin.cogs_percentage.nominal
+                      )}
+                      onChange={(e) => onParamChange('landed_unit_cost', Number(e.target.value))}
                     />
                   </div>
                 </div>
                 <input
                   type="range"
                   min={1}
-                  max={95}
-                  step={1}
-                  value={Math.round(twin.cogs_percentage.nominal * 100)}
-                  onChange={(e) => onParamChange('cogs_percentage', Number(e.target.value) / 100)}
+                  max={Math.max(100, Math.round(twin.average_order_value.nominal * 1.2))}
+                  step={curr === 'INR' ? 10 : 1}
+                  value={Math.round(
+                    twin.landed_unit_cost?.nominal ??
+                      twin.average_order_value.nominal * twin.cogs_percentage.nominal
+                  )}
+                  onChange={(e) => onParamChange('landed_unit_cost', Number(e.target.value))}
                 />
+                {onLandedBreakdownChange && (
+                  <div style={{ marginTop: 8 }}>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ padding: '3px 8px', fontSize: 11.5 }}
+                      onClick={() => setShowBreakdown((v) => !v)}
+                    >
+                      {showBreakdown ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                      {showBreakdown ? 'Hide landed cost breakdown' : 'Edit landed cost breakdown'}
+                    </button>
+                    {showBreakdown && (
+                      <div className="grid-4" style={{ marginTop: 8 }}>
+                        {[
+                          ['base_product_cost', 'Base Product'],
+                          ['inbound_freight_per_unit', 'Inbound Freight'],
+                          ['customs_duty_per_unit', 'Customs / Duty'],
+                          ['packaging_kitting_per_unit', 'Packaging / Kit'],
+                        ].map(([k, lbl]) => (
+                          <div key={k} className="card-muted">
+                            <div className="section-label" style={{ marginBottom: 4 }}>{lbl}</div>
+                            <div className="num-input-box" style={{ width: '100%' }}>
+                              <span>{curr === 'INR' ? '₹' : '$'}</span>
+                              <input
+                                type="number"
+                                step="1"
+                                min="0"
+                                value={Number(twin.landed_cost_breakdown?.[k] || 0)}
+                                onChange={(e) => onLandedBreakdownChange(k, Number(e.target.value))}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Conversion rate lost its only control with the same removal. */}
@@ -293,6 +329,260 @@ export default function ScreenOurUnderstanding({
                 </div>
               </div>
 
+              {/* Operations & Bills */}
+              {twin.is_physical !== false && (
+                <div className="grid-3" style={{ marginTop: 12 }}>
+                  <div className="card-muted">
+                    <div className="section-label" style={{ marginBottom: 6 }}>
+                      Forward Shipping / Order
+                    </div>
+                    <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
+                      <span>{curr === 'INR' ? '₹' : '$'}</span>
+                      <input
+                        type="number"
+                        step="1"
+                        value={Number(twin.forward_shipping_cost || 0)}
+                        onChange={(e) => onParamChange('forward_shipping_cost', Number(e.target.value))}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="card-muted">
+                    <div className="section-label" style={{ marginBottom: 6 }}>
+                      COD Order Share
+                    </div>
+                    <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
+                      <input
+                        type="number"
+                        step="5"
+                        min="0"
+                        max="100"
+                        value={Math.round((twin.cod_ratio || 0) * 100)}
+                        onChange={(e) =>
+                          onParamChange('cod_ratio', Math.max(0, Math.min(1, Number(e.target.value) / 100)))
+                        }
+                      />
+                      <span>%</span>
+                    </div>
+                  </div>
+
+                  <div className="card-muted">
+                    <div className="section-label" style={{ marginBottom: 6 }}>
+                      COD RTO Refusal Rate
+                    </div>
+                    <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="100"
+                        value={Math.round((twin.cod_rto_rate || 0) * 100)}
+                        onChange={(e) =>
+                          onParamChange('cod_rto_rate', Math.max(0, Math.min(1, Number(e.target.value) / 100)))
+                        }
+                      />
+                      <span>%</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid-2-asym" style={{ gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
+                <div className="card-muted">
+                  <div className="section-label" style={{ marginBottom: 6 }}>
+                    Payment Gateway Fee (MDR)
+                  </div>
+                  <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="25"
+                      value={((twin.payment_gateway_fee_pct || 0) * 100).toFixed(1)}
+                      onChange={(e) =>
+                        onParamChange(
+                          'payment_gateway_fee_pct',
+                          Math.max(0, Math.min(0.5, Number(e.target.value) / 100)),
+                        )
+                      }
+                    />
+                    <span>%</span>
+                  </div>
+                </div>
+
+                {twin.is_physical !== false && (
+                  <div className="card-muted">
+                    <div className="section-label" style={{ marginBottom: 6 }}>
+                      Reverse Courier / Return
+                    </div>
+                    <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
+                      <span>{curr === 'INR' ? '₹' : '$'}</span>
+                      <input
+                        type="number"
+                        step="1"
+                        value={Number(twin.reverse_shipping_cost || 0)}
+                        onChange={(e) => onParamChange('reverse_shipping_cost', Number(e.target.value))}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Discounts & GST */}
+              <div className="grid-3" style={{ marginTop: 10 }}>
+                <div className="card-muted">
+                  <div className="section-label" style={{ marginBottom: 6 }}>
+                    Avg Discount %
+                  </div>
+                  <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
+                    <input
+                      type="number"
+                      step="1"
+                      min="0"
+                      max="70"
+                      value={Math.round((twin.discount_rate_pct || 0) * 100)}
+                      onChange={(e) =>
+                        onParamChange('discount_rate_pct', Math.max(0, Math.min(0.75, Number(e.target.value) / 100)))
+                      }
+                    />
+                    <span>%</span>
+                  </div>
+                </div>
+
+                <div className="card-muted">
+                  <div className="section-label" style={{ marginBottom: 6 }}>
+                    Prepaid / UPI Disc %
+                  </div>
+                  <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
+                    <input
+                      type="number"
+                      step="1"
+                      min="0"
+                      max="40"
+                      value={Math.round((twin.prepaid_discount_pct || 0) * 100)}
+                      onChange={(e) =>
+                        onParamChange('prepaid_discount_pct', Math.max(0, Math.min(0.5, Number(e.target.value) / 100)))
+                      }
+                    />
+                    <span>%</span>
+                  </div>
+                </div>
+
+                <div className="card-muted">
+                  <div className="section-label" style={{ marginBottom: 6 }}>
+                    GST / Tax Rate %
+                  </div>
+                  <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
+                    <input
+                      type="number"
+                      step="1"
+                      min="0"
+                      max="40"
+                      value={Math.round((twin.gst_rate_pct || 0) * 100)}
+                      onChange={(e) =>
+                        onParamChange('gst_rate_pct', Math.max(0, Math.min(0.5, Number(e.target.value) / 100)))
+                      }
+                    />
+                    <span>%</span>
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, marginTop: 6, color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={twin.price_includes_gst !== false}
+                      onChange={(e) => onParamChange('price_includes_gst', e.target.checked)}
+                    />
+                    Shelf price includes GST
+                  </label>
+                </div>
+              </div>
+
+              {/* Working Capital, Payment Terms & Monthly Growth */}
+              {onWorkingCapitalChange && twin.working_capital && (
+                <div className="grid-4" style={{ marginTop: 10 }}>
+                  {twin.is_physical !== false && (
+                    <div className="card-muted">
+                      <div className="section-label" style={{ marginBottom: 6 }}>Inventory Cover</div>
+                      <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
+                        <input
+                          type="number"
+                          step="5"
+                          min="0"
+                          max="180"
+                          value={Number(twin.working_capital.target_inventory_days ?? 30)}
+                          onChange={(e) => onWorkingCapitalChange('target_inventory_days', Math.max(0, Number(e.target.value)))}
+                        />
+                        <span style={{ fontSize: 11 }}>days</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {twin.is_physical !== false && (
+                    <div className="card-muted">
+                      <div className="section-label" style={{ marginBottom: 6 }}>
+                        {twin.primary_channel === 'existing_platforms' ? 'Marketplace Payout' : 'COD Payout Lag'}
+                      </div>
+                      <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
+                        <input
+                          type="number"
+                          step="1"
+                          min="0"
+                          max="90"
+                          value={Number(
+                            twin.primary_channel === 'existing_platforms'
+                              ? (twin.working_capital.marketplace_payout_days ?? 14)
+                              : (twin.working_capital.cod_remittance_days ?? 10)
+                          )}
+                          onChange={(e) =>
+                            onWorkingCapitalChange(
+                              twin.primary_channel === 'existing_platforms' ? 'marketplace_payout_days' : 'cod_remittance_days',
+                              Math.max(0, Number(e.target.value)),
+                            )
+                          }
+                        />
+                        <span style={{ fontSize: 11 }}>days</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {twin.is_physical !== false && (
+                    <div className="card-muted">
+                      <div className="section-label" style={{ marginBottom: 6 }}>Supplier Credit</div>
+                      <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
+                        <input
+                          type="number"
+                          step="5"
+                          min="0"
+                          max="120"
+                          value={Number(twin.working_capital.supplier_credit_days ?? 0)}
+                          onChange={(e) => onWorkingCapitalChange('supplier_credit_days', Math.max(0, Number(e.target.value)))}
+                        />
+                        <span style={{ fontSize: 11 }}>days</span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="card-muted">
+                    <div className="section-label" style={{ marginBottom: 6 }}>Monthly Growth</div>
+                    <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
+                      <input
+                        type="number"
+                        step="1"
+                        min="-20"
+                        max="50"
+                        value={Math.round((twin.working_capital.monthly_growth_rate_pct ?? 0.05) * 100)}
+                        onChange={(e) =>
+                          onWorkingCapitalChange(
+                            'monthly_growth_rate_pct',
+                            Math.max(-0.5, Math.min(1.0, Number(e.target.value) / 100)),
+                          )
+                        }
+                      />
+                      <span>%</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* A single category average was subtracted every month under a name that
                   said nothing about what was in it, so a founder could neither check it
                   nor correct it. What it covers, and what it deliberately does not,
@@ -313,7 +603,7 @@ export default function ScreenOurUnderstanding({
 
             {/* Startup Costs Card — ONLY in New Idea / Pre-Launch Mode */}
             {isNew && (
-              <div className="card">
+              <div className="card" style={{ marginBottom: 16 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                   <span className="section-label" style={{ margin: 0 }}>
                     C. Planned One-Time Startup Costs
@@ -348,6 +638,47 @@ export default function ScreenOurUnderstanding({
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {/* Complete Assumptions & Benchmarks Ledger */}
+            {Array.isArray(twin.assumptions_ledger) && twin.assumptions_ledger.length > 0 && (
+              <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+                <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <div>
+                    <span className="section-label" style={{ margin: 0 }}>
+                      D. All Assumptions &amp; Benchmarks Behind This Model
+                    </span>
+                    <div className="text-muted" style={{ fontSize: 12, marginTop: 2 }}>
+                      Every input, benchmark source, and category rule is listed transparently below.
+                    </div>
+                  </div>
+                  <span className="pill pill-blue">{twin.assumptions_ledger.length} parameters</span>
+                </div>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Parameter</th>
+                      <th scope="col">Value</th>
+                      <th scope="col">Source &amp; Rationale</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {twin.assumptions_ledger.map((item) => (
+                      <tr key={item.key}>
+                        <td style={{ fontWeight: 600 }}>{item.label}</td>
+                        <td className="tnum" style={{ whiteSpace: 'nowrap' }}>{item.value_display}</td>
+                        <td className="text-muted" style={{ fontSize: 12 }}>
+                          <span className={`pill ${item.is_assumed ? 'pill-amber' : 'pill-green'}`} style={{ marginRight: 6 }}>
+                            {item.is_assumed ? 'Benchmark / Rule' : 'Your Input'}
+                          </span>
+                          <strong>{item.source_name}</strong> ({item.data_vintage})
+                          {item.rationale ? ` — ${item.rationale}` : ''}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>

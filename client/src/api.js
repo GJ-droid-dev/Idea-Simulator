@@ -125,6 +125,14 @@ export async function fetchDefaultTwin(mode = 'new_idea', category = 'Apparel', 
   });
 }
 
+export async function switchTwinCurrency(twin, targetCurrency, answers = {}) {
+  return fetchWithRetry(`${API_BASE}/twin/switch-currency`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ twin, target_currency: targetCurrency, answers }),
+  });
+}
+
 export async function runSimulation(twin) {
   return fetchWithRetry(`${API_BASE}/simulate`, {
     method: 'POST',

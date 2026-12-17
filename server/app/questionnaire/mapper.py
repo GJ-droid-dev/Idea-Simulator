@@ -5,14 +5,22 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List, Tuple
 
-from app.engine.benchmark_sql import benchmark_service, repeat_order_share_from_frequency
+from app.engine.assumptions import build_assumptions_ledger
+from app.engine.benchmark_sql import (
+    benchmark_service,
+    default_gst_rate_india,
+    repeat_order_share_from_frequency,
+)
+from app.engine.unit_economics import resolve_ex_gst_unit_price
 from app.models.schemas import (
     BusinessDigitalTwin,
     BusinessMode,
     CurrencyCode,
+    LandedUnitCostBreakdown,
     ParameterValue,
     ProvenanceSource,
     StartupCosts,
+    WorkingCapitalConfig,
 )
 
 
@@ -379,7 +387,9 @@ def build_twin_from_state(
     }
     crowding = answers.get("s4_market_crowding")
     crowd_mult = crowding_cac_multiplier.get(crowding)
-    if crowd_mult and crowd_mult != 1.0:
+    # Apply market crowding only when CAC is still the unadjusted category benchmark;
+    # founder-supplied free-text CAC, manual edits, or actual ad spend must not be scaled.
+    if crowd_mult and crowd_mult != 1.0 and cac.provenance == ProvenanceSource.BENCHMARK_AVG:
         cac = ParameterValue(
             nominal=cac.nominal * crowd_mult,
             min_val=cac.min_val * crowd_mult,
@@ -503,6 +513,21 @@ def build_twin_from_state(
             c = margin_to_cogs[margin_range]
             cogs = ParameterValue(nominal=c, min_val=max(0.05, c - 0.1), max_val=min(0.95, c + 0.1), provenance=ProvenanceSource.FOUNDER_ESTIMATE, source_note="Derived from selected gross margin")
 
+    business_type = str(
+        answers.get("s1_business_type")
+        or extracted_text.get("business_type_hint")
+        or (base_twin.business_type if base_twin else "Direct online selling of products")
+    )
+    is_physical = not (
+        business_type in ("digital_products", "online_services") or category == "Digital"
+    )
+    fulfillment_model = str(
+        answers.get("s1_fu_marketplace")
+        or answers.get("s1_fu_direct")
+        or answers.get("s1_fu_subscription")
+        or (base_twin.fulfillment_model if base_twin else "default")
+    )
+
     # An unanswered channel used to default to "own_website", which carries a 0%
     # marketplace commission. A founder selling on Amazon was never charged the 25% take
     # rate unless they happened to answer this question - on a ₹600 item that is ₹150 an
@@ -511,12 +536,24 @@ def build_twin_from_state(
     channel_is_assumed = channel_ans is None
     channel = channel_ans or (base_twin.primary_channel if base_twin else "own_website")
     mkt_fee = 0.25 if channel == "existing_platforms" else (0.08 if channel == "omnichannel" else 0.0)
-    # Cash on delivery was a flat 40% for anyone in India and nobody was asked. It
-    # decides more of the month than almost any other single figure - at 40% with a
-    # 28% refusal rate it destroys roughly one order in nine before anything is sold -
-    # so a founder who knows their own split should be able to say so. The old
-    # hard-coded value survives as the fallback for "not sure" and for a founder who
-    # never reached the question.
+
+    fwd_ship = 0.0 if not is_physical else float(bench["forward_shipping_cost"])
+    rev_ship = 0.0 if not is_physical else float(bench["reverse_shipping_cost"])
+    if is_physical:
+        if fulfillment_model == "platform_ships":
+            fwd_ship = round(fwd_ship * 0.85, 2)
+        elif fulfillment_model == "hybrid_warehouse":
+            fwd_ship = round(fwd_ship * 0.80, 2)
+            if bills.provenance == ProvenanceSource.BENCHMARK_AVG:
+                bills = bills.model_copy(
+                    update={
+                        "nominal": round(bills.nominal * 1.15, 2),
+                        "min_val": round(bills.min_val * 1.15, 2),
+                        "max_val": round(bills.max_val * 1.15, 2),
+                        "source_note": f"{bills.source_note} + hybrid warehouse fulfillment",
+                    }
+                )
+
     cod_share_map = {
         "mostly_prepaid": 0.15,
         "half_half": 0.45,
@@ -524,10 +561,17 @@ def build_twin_from_state(
         "all_cod": 0.95,
     }
     cod_ans = answers.get("s1_cod_share")
-    cod_default = 0.40 if geography == "India" else 0.0
-    cod_ratio = cod_share_map.get(cod_ans, cod_default)
-    cod_ratio_is_assumed = cod_ans not in cod_share_map
-    cod_fee = 35.0 if geography == "India" else 0.0
+    if not is_physical:
+        cod_ratio = 0.0
+        cod_ratio_is_assumed = False
+        cod_rto_rate = 0.0
+        cod_fee = 0.0
+    else:
+        cod_default = 0.40 if geography == "India" else 0.0
+        cod_ratio = cod_share_map.get(cod_ans, cod_default)
+        cod_ratio_is_assumed = cod_ans not in cod_share_map and geography == "India"
+        cod_rto_rate = 0.28 if geography == "India" else 0.15
+        cod_fee = 35.0 if geography == "India" else 0.0
 
     # Acquisition cost is only paid on customers who arrived through an ad. A seller
     # living off marketplace search pays none of it, which the engine had no way to say:
@@ -567,97 +611,8 @@ def build_twin_from_state(
     if channel == "existing_platforms":
         risk_flags.append("MARKETPLACE_TAKE_RATE")
 
-    # Setup cost, worked out rather than asked for.
-    #
-    # This was a flat 1,20,000 for every Indian business on the site - the same figure
-    # whether they sold 600-rupee containers on Amazon or 6,000-rupee furniture on their
-    # own Shopify. It is also a question a founder answers badly: "how much went on
-    # one-off setup" invites a round number, and the app already knows what they sell,
-    # how they sell it, what it costs them and what they pay for a customer.
-    #
-    # So each line is derived from what we have, and stays editable:
-    #
-    #   stock      one month of product at the order volume being modelled, which is
-    #              what a seller has to have on the shelf to serve that month
-    #   platform   what the channel actually charges to open: a marketplace listing is
-    #              near-free, a hosted store is a subscription and a theme
-    #   creative   photography plus a few sample units, so it rises with the product
-    #   test spend a cohort of 30 customers at this market's own CAC
-    monthly_orders = max(1.0, visitors.nominal * cvr.nominal)
-    unit_cost = aov.nominal * cogs.nominal
-
-    platform_setup = {
-        "existing_platforms": 0.08,  # listing and cataloguing, little else
-        "own_website": 0.35,         # a subscription, a theme, a payment gateway
-        "omnichannel": 0.30,
-        "social_media": 0.05,
-    }.get(channel, 0.20)
-    month_of_bills = bills.nominal
-
-    startup_costs = StartupCosts(
-        initial_inventory=round(monthly_orders * unit_cost, 2),
-        store_and_tech_setup=round(month_of_bills * platform_setup, 2),
-        creative_and_samples=round(unit_cost * 6 + month_of_bills * 0.15, 2),
-        launch_marketing_test=round(cac.nominal * 30, 2),
-    )
-    # A stated launch budget replaces the category estimate outright. It is spread across
-    # the same four lines in the proportions above, so the breakdown the founder is shown
-    # still adds up to the figure they gave.
-    stated_launch_spend = _safe_float(answers.get("s6_launch_spend"), -1.0)
-    startup_costs_are_assumed = stated_launch_spend < 0
-    if not startup_costs_are_assumed:
-        estimated_total = startup_costs.total or 1.0
-        scale = stated_launch_spend / estimated_total
-        startup_costs = StartupCosts(
-            initial_inventory=round(startup_costs.initial_inventory * scale, 2),
-            store_and_tech_setup=round(startup_costs.store_and_tech_setup * scale, 2),
-            creative_and_samples=round(startup_costs.creative_and_samples * scale, 2),
-            launch_marketing_test=round(startup_costs.launch_marketing_test * scale, 2),
-        )
-
-    # Opening cash was assumed at ₹5,00,000 and never asked. The runway headline rested
-    # on it, so a founder saw months of cover they had not told the app they had.
-    stated_capital = _safe_float(answers.get("s6_starting_capital"), -1.0)
-    starting_cash_is_assumed = stated_capital < 0
-
-    default_cash = 500000.0 if currency == CurrencyCode.INR else 30000.0
-    if not starting_cash_is_assumed:
-        carried_cash = stated_capital
-    elif base_twin is None:
-        carried_cash = default_cash
-    elif currency_changed:
-        # Same reasoning as the monetary parameters above: $30,000 of runway is
-        # not ₹30,000. Scale by the two currencies' default float.
-        prev_default_cash = 500000.0 if base_twin.currency == CurrencyCode.INR else 30000.0
-        carried_cash = round(base_twin.starting_cash * (default_cash / prev_default_cash), 2)
-    else:
-        carried_cash = base_twin.starting_cash
-    starting_cash = _safe_float(extracted_text.get("starting_cash"), carried_cash)
-
-    def _auto_name(cat: str, m: BusinessMode) -> str:
-        return f"{cat} {'Launch Plan' if m == BusinessMode.NEW_IDEA else 'Store'}"
-
-    # The name is generated from whatever category is known at the time, but the
-    # category is often learned several questions later — so a store named
-    # "Apparel Launch Plan" on turn two stayed that way even once the founder
-    # said home decor. Regenerate while the name is still auto-generated, and
-    # leave anything the founder named themselves alone.
-    if base_twin is None:
-        venture_name = _auto_name(category, mode)
-    elif base_twin.venture_name == _auto_name(base_twin.category, base_twin.mode):
-        venture_name = _auto_name(category, mode)
-    else:
-        venture_name = base_twin.venture_name
-
-    # How often a customer comes back. The founder is asked this outright
-    # (s3_frequency) and the answer used to be filed and ignored, while the engine ran
-    # on a repeat rate measured from a 2011 UK gift wholesaler and copied to all six
-    # categories. Their answer is about their business, so it wins; the benchmark is
-    # what stands in when they have not answered or said "not sure yet".
-    #
-    # A plan on paper still gets nothing. There is no customer base to re-sell to yet,
-    # so a launch forecast pays full CAC on every order it projects however often the
-    # founder expects people to come back.
+    # How often a customer comes back & actual monthly marketing spend are evaluated
+    # BEFORE startup_costs so launch_marketing_test reflects the true CAC and paid share.
     stated_frequency = answers.get("s3_frequency")
     frequency_share = (
         repeat_order_share_from_frequency(
@@ -672,16 +627,20 @@ def build_twin_from_state(
     elif frequency_share is not None:
         repeat_share = frequency_share
         repeat_share_is_assumed = False
+    elif fulfillment_model in ("monthly", "quarterly"):
+        sub_share = repeat_order_share_from_frequency(
+            fulfillment_model, float(bench.get("repeat_purchase_rate", 0.0))
+        )
+        if sub_share is not None:
+            repeat_share = sub_share
+            repeat_share_is_assumed = False
+        else:
+            repeat_share = float(bench.get("repeat_order_share", 0.0))
+            repeat_share_is_assumed = repeat_share > 0.0
     else:
         repeat_share = float(bench.get("repeat_order_share", 0.0))
         repeat_share_is_assumed = repeat_share > 0.0
 
-    # A seller knows what they spend on ads in a month; nobody knows their cost per
-    # customer off the top of their head. So ask the figure they have and divide it by
-    # the customers it actually buys - orders, less the ones from people who already
-    # bought, less the ones who arrived without an ad - which is exactly the population
-    # the engine charges CAC to. Doing it here rather than asking for CAC directly also
-    # means the two can never disagree.
     stated_ad_spend = _safe_float(answers.get("s2_actual_marketing"), -1.0)
     if stated_ad_spend >= 0:
         monthly_orders_for_cac = (
@@ -704,6 +663,182 @@ def build_twin_from_state(
                 is_unknown=False,
             )
 
+    # Discounts, GST, and Landed Unit Cost
+    discount_map = {"no_discount": 0.0, "disc_5": 0.05, "disc_10": 0.10, "disc_20": 0.20}
+    disc_ans = answers.get("s5_discount_rate")
+    if disc_ans in discount_map:
+        discount_rate_pct = discount_map[disc_ans]
+    elif base_twin is not None:
+        discount_rate_pct = base_twin.discount_rate_pct
+    else:
+        discount_rate_pct = 0.0
+
+    gst_map = {"gst_0": 0.0, "gst_5": 0.05, "gst_12": 0.12, "gst_18": 0.18}
+    gst_ans = answers.get("s5_gst_rate")
+    if gst_ans in gst_map:
+        gst_rate_pct = gst_map[gst_ans]
+    elif base_twin is not None and not currency_changed and gst_ans != "not_sure":
+        gst_rate_pct = base_twin.gst_rate_pct
+    elif geography == "India":
+        gst_rate_pct = default_gst_rate_india(category, aov.nominal)
+    else:
+        gst_rate_pct = 0.0
+    price_includes_gst = base_twin.price_includes_gst if base_twin is not None else (geography == "India")
+
+    ex_gst_price = max(
+        1.0,
+        resolve_ex_gst_unit_price(aov.nominal, discount_rate_pct, gst_rate_pct, price_includes_gst),
+    )
+
+    stated_landed = _safe_float(answers.get("s5_landed_unit_cost"), -1.0)
+    if stated_landed < 0 and "landed_unit_cost" in extracted_text:
+        stated_landed = _safe_float(extracted_text.get("landed_unit_cost"), -1.0)
+
+    if stated_landed >= 0:
+        landed_param = ParameterValue(
+            nominal=round(stated_landed, 2),
+            min_val=round(stated_landed * 0.85, 2),
+            max_val=round(stated_landed * 1.15, 2),
+            provenance=ProvenanceSource.ACTUAL_30D if mode == BusinessMode.RUNNING_BUSINESS else ProvenanceSource.FOUNDER_ESTIMATE,
+            source_note="Landed unit cost you entered",
+            is_unknown=False,
+        )
+        share = max(0.01, min(0.95, stated_landed / ex_gst_price))
+        cogs = ParameterValue(
+            nominal=round(share, 4),
+            min_val=max(0.01, round(share * 0.85, 4)),
+            max_val=min(0.95, round(share * 1.15, 4)),
+            provenance=landed_param.provenance,
+            source_note="Computed from landed unit cost and ex-GST price",
+            is_unknown=False,
+        )
+        landed_breakdown = LandedUnitCostBreakdown(base_product_cost=round(stated_landed, 2))
+    elif (
+        base_twin is not None
+        and base_twin.landed_unit_cost is not None
+        and base_twin.landed_unit_cost.provenance in (ProvenanceSource.FOUNDER_ESTIMATE, ProvenanceSource.ACTUAL_30D, ProvenanceSource.IMPORTED_CSV)
+        and margin_range is None
+    ):
+        existing_lc = base_twin.landed_unit_cost
+        if currency_changed:
+            prev_aov = float(prev_bench["average_order_value"]) if prev_bench else 1.0
+            ratio = float(bench["average_order_value"]) / max(1.0, prev_aov)
+            lc_val = round(existing_lc.nominal * ratio, 2)
+            landed_param = existing_lc.model_copy(
+                update={"nominal": lc_val, "min_val": round(lc_val * 0.85, 2), "max_val": round(lc_val * 1.15, 2)}
+            )
+            landed_breakdown = (
+                LandedUnitCostBreakdown(base_product_cost=lc_val)
+                if base_twin.landed_cost_breakdown is None
+                else LandedUnitCostBreakdown(
+                    base_product_cost=round(base_twin.landed_cost_breakdown.base_product_cost * ratio, 2),
+                    inbound_freight_per_unit=round(base_twin.landed_cost_breakdown.inbound_freight_per_unit * ratio, 2),
+                    customs_duty_per_unit=round(base_twin.landed_cost_breakdown.customs_duty_per_unit * ratio, 2),
+                    packaging_kitting_per_unit=round(base_twin.landed_cost_breakdown.packaging_kitting_per_unit * ratio, 2),
+                )
+            )
+        else:
+            landed_param = existing_lc
+            landed_breakdown = base_twin.landed_cost_breakdown or LandedUnitCostBreakdown(
+                base_product_cost=round(existing_lc.nominal, 2)
+            )
+        share = max(0.01, min(0.95, landed_param.nominal / ex_gst_price))
+        cogs = cogs.model_copy(update={"nominal": round(share, 4)})
+    else:
+        lc_val = round(ex_gst_price * cogs.nominal, 2)
+        landed_param = ParameterValue(
+            nominal=lc_val,
+            min_val=round(lc_val * 0.85, 2),
+            max_val=round(lc_val * 1.15, 2),
+            provenance=cogs.provenance,
+            source_note=f"Derived from {cogs.source_note}",
+            is_unknown=cogs.is_unknown,
+        )
+        landed_breakdown = (
+            LandedUnitCostBreakdown(
+                base_product_cost=round(lc_val * 0.85, 2),
+                inbound_freight_per_unit=round(lc_val * 0.08, 2),
+                packaging_kitting_per_unit=round(lc_val - round(lc_val * 0.85, 2) - round(lc_val * 0.08, 2), 2),
+            )
+            if is_physical
+            else LandedUnitCostBreakdown(base_product_cost=lc_val)
+        )
+
+    wc_defaults = bench.get("working_capital_defaults") or {}
+    if base_twin is not None:
+        wc_cfg = base_twin.working_capital
+    else:
+        inv_days = 0 if (not is_physical or fulfillment_model == "reselling") else int(wc_defaults.get("target_inventory_days", 30))
+        lead_days = 0 if not is_physical else int(wc_defaults.get("supplier_lead_time_days", 14))
+        cred_days = 0 if not is_physical else int(wc_defaults.get("supplier_credit_days", 0))
+        wc_cfg = WorkingCapitalConfig(
+            target_inventory_days=inv_days,
+            supplier_lead_time_days=lead_days,
+            supplier_credit_days=cred_days,
+            prepaid_settlement_days=2,
+            cod_remittance_days=10 if geography == "India" else 5,
+            marketplace_payout_days=14 if channel == "existing_platforms" else 7,
+            monthly_growth_rate_pct=0.05,
+        )
+
+    # Setup cost, worked out from business type, fulfillment model, CAC & paid mix.
+    monthly_orders = max(1.0, visitors.nominal * cvr.nominal)
+    unit_cost = landed_param.nominal
+
+    platform_setup = {
+        "existing_platforms": 0.08,
+        "own_website": 0.35,
+        "omnichannel": 0.30,
+        "social_media": 0.05,
+    }.get(channel, 0.20)
+    month_of_bills = bills.nominal
+    inv_months = 0.0 if not is_physical else (0.25 if fulfillment_model == "reselling" else 1.0)
+    creative_mult = 1.2 if fulfillment_model == "own_mfg" else 1.0
+
+    startup_costs = StartupCosts(
+        initial_inventory=round(monthly_orders * unit_cost * inv_months, 2),
+        store_and_tech_setup=round(month_of_bills * platform_setup, 2),
+        creative_and_samples=round((unit_cost * 6 + month_of_bills * 0.15) * creative_mult, 2),
+        launch_marketing_test=round(cac.nominal * 30 * max(0.0, paid_traffic_share), 2),
+    )
+    stated_launch_spend = _safe_float(answers.get("s6_launch_spend"), -1.0)
+    startup_costs_are_assumed = stated_launch_spend < 0
+    if not startup_costs_are_assumed:
+        estimated_total = startup_costs.total or 1.0
+        scale = stated_launch_spend / estimated_total
+        startup_costs = StartupCosts(
+            initial_inventory=round(startup_costs.initial_inventory * scale, 2),
+            store_and_tech_setup=round(startup_costs.store_and_tech_setup * scale, 2),
+            creative_and_samples=round(startup_costs.creative_and_samples * scale, 2),
+            launch_marketing_test=round(startup_costs.launch_marketing_test * scale, 2),
+        )
+
+    # Opening cash was assumed at ₹5,00,000 and never asked.
+    stated_capital = _safe_float(answers.get("s6_starting_capital"), -1.0)
+    starting_cash_is_assumed = stated_capital < 0
+
+    default_cash = 500000.0 if currency == CurrencyCode.INR else 30000.0
+    if not starting_cash_is_assumed:
+        carried_cash = stated_capital
+    elif base_twin is None:
+        carried_cash = default_cash
+    elif currency_changed:
+        prev_default_cash = 500000.0 if base_twin.currency == CurrencyCode.INR else 30000.0
+        carried_cash = round(base_twin.starting_cash * (default_cash / prev_default_cash), 2)
+    else:
+        carried_cash = base_twin.starting_cash
+    starting_cash = _safe_float(extracted_text.get("starting_cash"), carried_cash)
+
+    def _auto_name(cat: str, m: BusinessMode) -> str:
+        return f"{cat} {'Launch Plan' if m == BusinessMode.NEW_IDEA else 'Store'}"
+
+    if base_twin is None:
+        venture_name = _auto_name(category, mode)
+    elif base_twin.venture_name == _auto_name(base_twin.category, base_twin.mode):
+        venture_name = _auto_name(category, mode)
+    else:
+        venture_name = base_twin.venture_name
+
     twin = BusinessDigitalTwin(
         venture_name=venture_name,
         idea_summary=base_twin.idea_summary if base_twin else "",
@@ -711,17 +846,25 @@ def build_twin_from_state(
         currency=currency,
         geography=geography,
         category=category,
-        business_type=str(answers.get("s1_business_type", "Direct online selling of products")),
+        business_type=business_type,
         primary_channel=str(channel),
+        is_physical=is_physical,
+        fulfillment_model=fulfillment_model,
         monthly_visitors=visitors,
         site_conversion_rate=cvr,
         customer_acquisition_cost=cac,
         daily_packing_limit=packing,
         average_order_value=aov,
         cogs_percentage=cogs,
+        landed_unit_cost=landed_param,
+        landed_cost_breakdown=landed_breakdown,
+        discount_rate_pct=discount_rate_pct,
+        prepaid_discount_pct=base_twin.prepaid_discount_pct if base_twin is not None else 0.0,
+        gst_rate_pct=gst_rate_pct,
+        price_includes_gst=price_includes_gst,
         return_rate=ret_rate,
-        forward_shipping_cost=float(bench["forward_shipping_cost"]),
-        reverse_shipping_cost=float(bench["reverse_shipping_cost"]),
+        forward_shipping_cost=fwd_ship,
+        reverse_shipping_cost=rev_ship,
         fixed_monthly_bills=bills,
         marketplace_take_rate_pct=mkt_fee,
         paid_traffic_share=paid_traffic_share,
@@ -734,24 +877,25 @@ def build_twin_from_state(
                 ("startup_costs", startup_costs_are_assumed),
                 ("paid_traffic_share", paid_traffic_share_is_assumed),
                 ("repeat_order_share", repeat_share_is_assumed),
-                ("cod_ratio", cod_ratio_is_assumed and geography == "India"),
+                ("cod_ratio", cod_ratio_is_assumed),
             )
             if assumed
         ],
-        # Physical, so it applies to a launch plan as much as to a running store.
-        restock_recovery_prepaid=float(bench.get("restock_recovery_prepaid", 0.0)),
-        restock_recovery_rto=float(bench.get("restock_recovery_rto", 0.0)),
+        restock_recovery_prepaid=0.0 if not is_physical else float(bench.get("restock_recovery_prepaid", 0.0)),
+        restock_recovery_rto=0.0 if not is_physical else float(bench.get("restock_recovery_rto", 0.0)),
         repeat_order_share=repeat_share,
         cod_ratio=cod_ratio,
-        cod_rto_rate=0.28 if geography == "India" else 0.15,
+        cod_rto_rate=cod_rto_rate,
         cod_handling_fee=cod_fee,
         starting_cash=max(0.0, starting_cash),
         startup_costs=startup_costs,
+        working_capital=wc_cfg,
         market_size_estimate=market_size,
         qualitative_risk_flags=risk_flags,
         questionnaire_answers=answers,
         version=base_twin.version if base_twin else "v1.0",
     )
+    twin.assumptions_ledger = build_assumptions_ledger(twin, bench)
 
     summary = [
         "Existing Business" if mode == BusinessMode.RUNNING_BUSINESS else "New Idea",
@@ -765,3 +909,95 @@ def build_twin_from_state(
         summary.append(f"Packing Cap: {int(packing.nominal)}/day")
 
     return twin, summary
+
+
+def rescale_twin_currency(
+    twin: BusinessDigitalTwin, target_currency: CurrencyCode
+) -> BusinessDigitalTwin:
+    """Preserves a founder's active twin across a currency toggle while rescaling monetary amounts."""
+    bench = benchmark_service.get_benchmarks(twin.category, target_currency.value)
+    if twin.currency == target_currency:
+        updated = twin.model_copy(deep=True)
+        updated.assumptions_ledger = build_assumptions_ledger(updated, bench)
+        return updated
+
+    prev_bench = benchmark_service.get_benchmarks(twin.category, twin.currency.value)
+    updated = twin.model_copy(deep=True)
+    updated.currency = target_currency
+    updated.geography = "India" if target_currency == CurrencyCode.INR else "Global"
+
+    for key in ("customer_acquisition_cost", "average_order_value", "fixed_monthly_bills"):
+        before = float(prev_bench.get(key, 0.0))
+        after = float(bench.get(key, 0.0))
+        if before > 0 and after > 0:
+            ratio = after / before
+            pv: ParameterValue = getattr(updated, key)
+            setattr(
+                updated,
+                key,
+                pv.model_copy(
+                    update={
+                        "nominal": round(pv.nominal * ratio, 2),
+                        "min_val": round(pv.min_val * ratio, 2),
+                        "max_val": round(pv.max_val * ratio, 2),
+                    }
+                ),
+            )
+
+    prev_cash = 500000.0 if twin.currency == CurrencyCode.INR else 30000.0
+    next_cash = 500000.0 if target_currency == CurrencyCode.INR else 30000.0
+    cash_ratio = next_cash / prev_cash
+    updated.starting_cash = round(updated.starting_cash * cash_ratio, 2)
+    if updated.landed_unit_cost is not None:
+        prev_aov = float(prev_bench.get("average_order_value", 1.0))
+        next_aov = float(bench.get("average_order_value", 1.0))
+        aov_ratio = next_aov / max(1.0, prev_aov)
+        lc_val = round(updated.landed_unit_cost.nominal * aov_ratio, 2)
+        updated.landed_unit_cost = updated.landed_unit_cost.model_copy(
+            update={"nominal": lc_val, "min_val": round(lc_val * 0.85, 2), "max_val": round(lc_val * 1.15, 2)}
+        )
+        if updated.landed_cost_breakdown is not None:
+            b = updated.landed_cost_breakdown
+            updated.landed_cost_breakdown = LandedUnitCostBreakdown(
+                base_product_cost=round(b.base_product_cost * aov_ratio, 2),
+                inbound_freight_per_unit=round(b.inbound_freight_per_unit * aov_ratio, 2),
+                customs_duty_per_unit=round(b.customs_duty_per_unit * aov_ratio, 2),
+                packaging_kitting_per_unit=round(b.packaging_kitting_per_unit * aov_ratio, 2),
+            )
+    updated.gst_rate_pct = (
+        default_gst_rate_india(updated.category, updated.average_order_value.nominal)
+        if target_currency == CurrencyCode.INR
+        else 0.0
+    )
+    updated.price_includes_gst = target_currency == CurrencyCode.INR
+    updated.startup_costs = StartupCosts(
+        initial_inventory=round(updated.startup_costs.initial_inventory * cash_ratio, 2),
+        store_and_tech_setup=round(updated.startup_costs.store_and_tech_setup * cash_ratio, 2),
+        creative_and_samples=round(updated.startup_costs.creative_and_samples * cash_ratio, 2),
+        launch_marketing_test=round(updated.startup_costs.launch_marketing_test * cash_ratio, 2),
+    )
+
+    if updated.is_physical:
+        updated.forward_shipping_cost = float(bench["forward_shipping_cost"])
+        updated.reverse_shipping_cost = float(bench["reverse_shipping_cost"])
+        updated.cod_handling_fee = 35.0 if target_currency == CurrencyCode.INR else 0.0
+        updated.cod_rto_rate = 0.28 if target_currency == CurrencyCode.INR else 0.15
+        if "cod_ratio" in updated.assumed_fields or (
+            target_currency == CurrencyCode.INR and updated.cod_ratio == 0.0
+        ):
+            if target_currency == CurrencyCode.INR:
+                updated.cod_ratio = 0.40
+                if "cod_ratio" not in updated.assumed_fields:
+                    updated.assumed_fields.append("cod_ratio")
+            else:
+                updated.cod_ratio = 0.0
+                updated.assumed_fields = [f for f in updated.assumed_fields if f != "cod_ratio"]
+    else:
+        updated.forward_shipping_cost = 0.0
+        updated.reverse_shipping_cost = 0.0
+        updated.cod_handling_fee = 0.0
+        updated.cod_rto_rate = 0.0
+        updated.cod_ratio = 0.0
+
+    updated.assumptions_ledger = build_assumptions_ledger(updated, bench)
+    return updated

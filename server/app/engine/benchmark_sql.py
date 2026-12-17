@@ -123,6 +123,30 @@ RESTOCK_RECOVERY: Dict[str, Dict[str, float]] = {
     "Electronics": {"prepaid": 0.55, "rto": 0.90},  # open-box markdown
     "Home":        {"prepaid": 0.60, "rto": 0.90},
     "General":     {"prepaid": 0.50, "rto": 0.85},
+    "Digital":     {"prepaid": 0.00, "rto": 0.00},
+}
+
+
+# Indicative Indian GST slabs by category (Apparel uses 5% <= ₹1,000, 12% > ₹1,000).
+def default_gst_rate_india(category: str, aov: float) -> float:
+    norm = BenchmarkService._normalize_category(category)
+    if norm == "Apparel":
+        return 0.05 if aov <= 1000.0 else 0.12
+    if norm == "Food":
+        return 0.05
+    if norm in ("Beauty", "Electronics", "Home", "General", "Digital"):
+        return 0.18
+    return 0.18
+
+
+CATEGORY_WORKING_CAPITAL_DEFAULTS: Dict[str, Dict[str, int]] = {
+    "Apparel": {"target_inventory_days": 45, "supplier_lead_time_days": 21, "supplier_credit_days": 15},
+    "Beauty": {"target_inventory_days": 45, "supplier_lead_time_days": 21, "supplier_credit_days": 15},
+    "Food": {"target_inventory_days": 15, "supplier_lead_time_days": 7, "supplier_credit_days": 7},
+    "Electronics": {"target_inventory_days": 30, "supplier_lead_time_days": 21, "supplier_credit_days": 15},
+    "Home": {"target_inventory_days": 35, "supplier_lead_time_days": 21, "supplier_credit_days": 15},
+    "General": {"target_inventory_days": 30, "supplier_lead_time_days": 14, "supplier_credit_days": 0},
+    "Digital": {"target_inventory_days": 0, "supplier_lead_time_days": 0, "supplier_credit_days": 0},
 }
 
 
@@ -235,6 +259,21 @@ CATEGORY_BENCHMARKS_USD: Dict[str, Dict[str, Any]] = {
         "reverse_shipping_cost": 6.50,
         "sample_size": "Olist + UCI + Damodaran Retail Benchmark",
     },
+    "Digital": {
+        "monthly_visitors": 18000,
+        "site_conversion_rate": 0.025,
+        "customer_acquisition_cost": 26.0,
+        "cac_min": 14.0,
+        "cac_max": 45.0,
+        "average_order_value": 45.0,
+        "cogs_percentage": 0.25,
+        "return_rate": 0.03,
+        "daily_packing_limit": 9999,
+        "fixed_monthly_bills": 1800.0,
+        "forward_shipping_cost": 0.0,
+        "reverse_shipping_cost": 0.0,
+        "sample_size": "Digital Goods & Online Services SaaS/Creator Benchmark",
+    },
 }
 
 
@@ -248,6 +287,7 @@ def _scale_for_inr(bench: Dict[str, Any]) -> Dict[str, Any]:
         "Electronics": {"aov": 2400.0, "cac": 720.0, "cac_min": 450.0, "cac_max": 1150.0, "bills": 55000.0, "fwd": 95.0, "rev": 90.0},
         "Home": {"aov": 1850.0, "cac": 610.0, "cac_min": 380.0, "cac_max": 950.0, "bills": 48000.0, "fwd": 110.0, "rev": 100.0},
         "General": {"aov": 1150.0, "cac": 460.0, "cac_min": 280.0, "cac_max": 750.0, "bills": 40000.0, "fwd": 75.0, "rev": 65.0},
+        "Digital": {"aov": 990.0, "cac": 380.0, "cac_min": 200.0, "cac_max": 650.0, "bills": 28000.0, "fwd": 0.0, "rev": 0.0},
     }
     p = inr_presets.get(category, inr_presets["General"])
     scaled = dict(bench)
@@ -258,9 +298,14 @@ def _scale_for_inr(bench: Dict[str, Any]) -> Dict[str, Any]:
     scaled["fixed_monthly_bills"] = p["bills"]
     scaled["forward_shipping_cost"] = p["fwd"]
     scaled["reverse_shipping_cost"] = p["rev"]
-    scaled["cod_ratio"] = 0.40
-    scaled["cod_rto_rate"] = 0.28
-    scaled["cod_handling_fee"] = 35.0
+    if category == "Digital":
+        scaled["cod_ratio"] = 0.0
+        scaled["cod_rto_rate"] = 0.0
+        scaled["cod_handling_fee"] = 0.0
+    else:
+        scaled["cod_ratio"] = 0.40
+        scaled["cod_rto_rate"] = 0.28
+        scaled["cod_handling_fee"] = 35.0
     return scaled
 
 
@@ -366,19 +411,30 @@ class BenchmarkService:
 
         base["category_key"] = norm_cat
         base["cod_ratio"] = 0.0
-        base["cod_rto_rate"] = 0.18
+        base["cod_rto_rate"] = 0.0 if norm_cat == "Digital" else 0.18
         base["cod_handling_fee"] = 0.0
 
         if currency.upper() == "INR":
-            return _scale_for_inr(base)
+            scaled = _scale_for_inr(base)
+            scaled["gst_rate_pct"] = default_gst_rate_india(norm_cat, float(scaled["average_order_value"]))
+            scaled["working_capital_defaults"] = CATEGORY_WORKING_CAPITAL_DEFAULTS.get(
+                norm_cat, CATEGORY_WORKING_CAPITAL_DEFAULTS["General"]
+            )
+            return scaled
+        base["gst_rate_pct"] = 0.0
+        base["working_capital_defaults"] = CATEGORY_WORKING_CAPITAL_DEFAULTS.get(
+            norm_cat, CATEGORY_WORKING_CAPITAL_DEFAULTS["General"]
+        )
         return base
 
     @staticmethod
     def _normalize_category(category: str) -> str:
         c = (category or "").lower()
+        if any(k in c for k in ["digital", "ebook", "course", "template", "software", "saas", "download"]):
+            return "Digital"
         if any(k in c for k in ["apparel", "fashion", "cloth", "activewear", "legging", "shoe", "footwear"]):
             return "Apparel"
-        if any(k in c for k in ["beauty", "skin", "cosmetic", "personal care", "serum", "hair"]):
+        if any(k in c for k in ["beauty", "skin", "cosmetic", "personal care", "serum", "hair", "health", "wellness", "supplement"]):
             return "Beauty"
         if any(k in c for k in ["food", "snack", "coffee", "tea", "grocery", "beverage", "treat", "pet"]):
             return "Food"
