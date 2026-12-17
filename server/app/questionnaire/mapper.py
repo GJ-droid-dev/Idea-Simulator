@@ -540,7 +540,12 @@ def build_twin_from_state(
     fwd_ship = 0.0 if not is_physical else float(bench["forward_shipping_cost"])
     rev_ship = 0.0 if not is_physical else float(bench["reverse_shipping_cost"])
     if is_physical:
-        if fulfillment_model == "platform_ships":
+        # A marketplace whose sellers ship directly arranges no delivery itself. Charging
+        # the operator full forward shipping put a cost from somebody else's balance
+        # sheet into its P&L - this was the one option on that card nothing acted on.
+        if fulfillment_model == "seller_ships":
+            fwd_ship = 0.0
+        elif fulfillment_model == "platform_ships":
             fwd_ship = round(fwd_ship * 0.85, 2)
         elif fulfillment_model == "hybrid_warehouse":
             fwd_ship = round(fwd_ship * 0.80, 2)
@@ -627,7 +632,7 @@ def build_twin_from_state(
     elif frequency_share is not None:
         repeat_share = frequency_share
         repeat_share_is_assumed = False
-    elif fulfillment_model in ("monthly", "quarterly"):
+    elif fulfillment_model in ("monthly", "quarterly", "annual"):
         sub_share = repeat_order_share_from_frequency(
             fulfillment_model, float(bench.get("repeat_purchase_rate", 0.0))
         )
@@ -792,7 +797,14 @@ def build_twin_from_state(
         "social_media": 0.05,
     }.get(channel, 0.20)
     month_of_bills = bills.nominal
-    inv_months = 0.0 if not is_physical else (0.25 if fulfillment_model == "reselling" else 1.0)
+    # How goods are obtained decides how much cash sits in stock before a sale. Buying
+    # to resell as orders arrive is the shortest cycle; a contract manufacturer imposes
+    # minimum order quantities, so stock arrives in batches larger than a month's sales.
+    # third_party was the last option on these cards that nothing read.
+    inv_months_by_sourcing = {"reselling": 0.25, "third_party": 1.25}
+    inv_months = (
+        0.0 if not is_physical else inv_months_by_sourcing.get(fulfillment_model, 1.0)
+    )
     creative_mult = 1.2 if fulfillment_model == "own_mfg" else 1.0
 
     startup_costs = StartupCosts(

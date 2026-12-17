@@ -298,8 +298,14 @@ def test_digital_products_skip_physical_questions_and_shipping_costs():
 
 
 def test_stage1_followups_actually_drive_twin_economics():
+    # This used "seller_ships" as the baseline, which worked only while that option
+    # did nothing: picking it gave the same twin as not answering at all. It now
+    # zeroes the operator's forward shipping, because a marketplace whose sellers
+    # ship directly arranges no delivery itself. The comparison below is about
+    # warehousing earning a volume rate, so it wants the real baseline - a
+    # marketplace that has not said how it fulfils.
     self_ship, _ = build_twin_from_state(
-        answers={"s1_category": ["Home"], "s1_business_type": "marketplace", "s1_fu_marketplace": "seller_ships"},
+        answers={"s1_category": ["Home"], "s1_business_type": "marketplace"},
         extracted_text={},
     )
     hybrid, _ = build_twin_from_state(
