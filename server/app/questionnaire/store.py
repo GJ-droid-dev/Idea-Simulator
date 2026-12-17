@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Tuple, Optional
 
 from app.config import data_file
 from app.models.schemas import InteractivePromptCard
@@ -181,6 +181,27 @@ class QuestionStore:
         "Instagram / WhatsApp / TikTok Shop": "Instagram / WhatsApp",
     }
 
+    # Prompts that were actively misleading, and the wording that replaces them.
+    #
+    # Rewording a question in catalog.py does not reach a store that already has
+    # the card: existing questions are left exactly as they are, so an admin's own
+    # wording is never trampled. That is the right default and the wrong one for a
+    # question that was asking for the wrong figure, which no environment should
+    # keep asking just because it booted first.
+    #
+    # Keyed by the *old* text, so a question someone has deliberately rewritten
+    # since is left alone - only the original wording is replaced.
+    _CORRECTED_PROMPTS: Dict[str, Tuple[str, str]] = {
+        # It feeds average_order_value, a selling price, but "enter your actual
+        # price if you know it" sits next to a landed-cost question and invited
+        # founders to type their cost into it.
+        "s5_exact_aov": (
+            "What does a typical order come to? Enter your actual price if you know it.",
+            "What does a customer pay for one typical order? The price on the label - "
+            "GST included, before any discount.",
+        ),
+    }
+
     def _apply_wording_fixes(self) -> None:
         changed = False
         for card in self._questions.values():
@@ -189,6 +210,11 @@ class QuestionStore:
                 if replacement:
                     option.label = replacement
                     changed = True
+
+            correction = self._CORRECTED_PROMPTS.get(card.question_id)
+            if correction and card.prompt == correction[0]:
+                card.prompt = correction[1]
+                changed = True
         if changed:
             self._save()
 
