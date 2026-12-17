@@ -2287,3 +2287,96 @@ input[type='range'] {
   .mmb-fig { grid-column: 2; text-align: left; min-width: 0; }
   .mmb-note { padding-left: 0; }
 }
+
+/* ------------------------------------------------------------------
+   Field help — the "i" beside a label, and what it says
+   ------------------------------------------------------------------
+   The mark stays quiet until it is wanted: a founder scanning the figures
+   should see the figures, not a column of icons competing with them. The
+   bubble is positioned against the mark rather than the table cell, so it
+   does not stretch a row or shift the ones under it when it opens.
+*/
+.fh {
+  position: relative;
+  display: inline-flex;
+  margin-left: 6px;
+  vertical-align: baseline;
+}
+
+.fh-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 10px;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--muted, #78716c);
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  cursor: help;
+  opacity: 0.55;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.fh-mark:hover,
+.fh-mark:focus-visible {
+  opacity: 1;
+  color: var(--ink, #1c1917);
+}
+
+.fh-mark:focus-visible {
+  outline: 2px solid var(--accent, #8a5410);
+  outline-offset: 2px;
+}
+
+.fh-bubble {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: 60;
+  width: max-content;
+  max-width: 270px;
+  transform: translateX(-50%);
+  padding: 9px 11px;
+  font-family: inherit;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: 0;
+  text-align: left;
+  text-transform: none;
+  color: #faf8f5;
+  background: #292524;
+  border-radius: 7px;
+  box-shadow: 0 6px 18px rgba(28, 25, 23, 0.22);
+  pointer-events: none;
+}
+
+.fh-bubble::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top-color: #292524;
+}
+
+/* Near the right edge of a table the bubble would run off the card. */
+.ava-table th:first-child .fh-bubble { left: 0; transform: none; }
+.ava-table th:first-child .fh-bubble::after { left: 16px; }
+
+@media (max-width: 620px) {
+  .fh-bubble { max-width: 210px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fh-mark { transition: none; }
+}

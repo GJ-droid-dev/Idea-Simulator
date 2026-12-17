@@ -8,7 +8,7 @@ from typing import Dict, List, Optional
 
 from app.config import data_file
 from app.models.schemas import InteractivePromptCard
-from app.questionnaire.catalog import CORE_SEQUENCE, QUESTION_CATALOG
+from app.questionnaire.catalog import CORE_SEQUENCE, QUESTION_CATALOG, RETIRED_QUESTION_IDS
 from app.storage import quarantine_corrupt_file
 
 DATA_FILE = data_file("questions.json")
@@ -121,10 +121,30 @@ class QuestionStore:
             )
 
         self._questions = kept
+        self._retire_withdrawn_questions()
         self._reconcile_with_catalog()
         self._apply_wording_fixes()
         if unreadable and not self._questions:
             self.reset_to_defaults()
+
+    def _retire_withdrawn_questions(self) -> None:
+        """Drops questions the catalog has withdrawn, and remembers that it did.
+
+        Reconciling only ever adds, so a question deleted from catalog.py went on
+        being asked forever in any environment that had already written its store -
+        which is every deployed one.
+
+        The reconcile below cannot bring one back, since it only offers what the
+        catalog still holds, so there is nothing to record here: removing it once is
+        enough, and a second load finds nothing to do and writes nothing.
+        """
+        changed = False
+        for qid in RETIRED_QUESTION_IDS:
+            if qid in self._questions:
+                del self._questions[qid]
+                changed = True
+        if changed:
+            self._save()
 
     def _reconcile_with_catalog(self) -> None:
         """Adds questions the catalog has gained since this file was written.

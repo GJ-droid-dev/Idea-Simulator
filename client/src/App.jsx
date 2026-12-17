@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { X, History, MessageSquarePlus, Clock, Trash2 } from 'lucide-react';
 import {
   deleteChatSession,
@@ -21,6 +21,10 @@ import ChangePasswordDialog from './components/ChangePasswordDialog';
 import Screen3CashLeaks from './components/Screen3CashLeaks';
 import Screen4WhatToFix from './components/Screen4WhatToFix';
 import AdminConsole from './components/AdminConsole';
+
+// Long enough that a founder typing a five-digit figure sends one request rather
+// than five, short enough that the numbers still feel live.
+const SIM_DEBOUNCE_MS = 350;
 
 // Keys are namespaced by account id, so two people using the same browser never
 // see each other's in-progress work. The list of saved conversations is no longer
@@ -263,15 +267,37 @@ function Workspace({ user, onSignedOut }) {
     onSignedOut();
   }
 
-  async function refreshSim(updatedTwin) {
+  // Re-simulating is a round trip, and it used to be fired on every keystroke.
+  // Typing "50115" sent five of them, each replacing the whole result set, and
+  // the replies did not have to come back in the order they went out: a late
+  // answer for "5" would land on top of the answer for "50115" and the figures
+  // would visibly jump about. Two things fix it - wait for a pause in the
+  // typing, and ignore any reply that is not the newest one asked for.
+  const simSeq = useRef(0);
+  const simTimer = useRef(null);
+
+  const runSimNow = useCallback(async (updatedTwin) => {
+    const seq = ++simSeq.current;
     try {
-      setError(null);
       const nextSim = await runSimulation(updatedTwin);
+      if (seq !== simSeq.current) return; // a newer edit has already been sent
+      setError(null);
       setSimData(nextSim);
     } catch (err) {
+      if (seq !== simSeq.current) return;
       setError(err.message);
     }
+  }, []);
+
+  function refreshSim(updatedTwin) {
+    // Bump the sequence at once, so a reply already in flight for an older
+    // value cannot land while we are waiting out the pause.
+    simSeq.current += 1;
+    if (simTimer.current) clearTimeout(simTimer.current);
+    simTimer.current = setTimeout(() => runSimNow(updatedTwin), SIM_DEBOUNCE_MS);
   }
+
+  useEffect(() => () => { if (simTimer.current) clearTimeout(simTimer.current); }, []);
 
   function handleModeChange(newMode) {
     if (!simData || simData.twin.mode === newMode) return;

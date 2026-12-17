@@ -1,5 +1,6 @@
 import React from 'react';
 import { fmtMoney } from '../api';
+import FieldHelp from './FieldHelp';
 
 /**
  * Your figure, beside the category average it is being judged against.
@@ -16,16 +17,77 @@ import { fmtMoney } from '../api';
  * tells a founder nothing, and the chip above already says where it came from.
  */
 
+// The twin carries the category's key ("Home"), while the question that set it
+// offered a fuller name ("Home decor & furniture"). A founder selling candles
+// who picked the nearest option is entitled to see which bucket that was, not a
+// one-word version of it that reads like a claim about what they sell.
+const CATEGORY_LABELS = {
+  Apparel: 'fashion & apparel',
+  Beauty: 'beauty & personal care',
+  Food: 'food & grocery',
+  Electronics: 'electronics & gadgets',
+  Home: 'home decor & furniture',
+  Health: 'health & wellness',
+  Pet: 'pet products',
+  Handicrafts: 'handmade & handicrafts',
+  Digital: 'digital products',
+  Other: 'general retail',
+  General: 'general retail',
+};
+
+function categoryLabel(key) {
+  return CATEGORY_LABELS[key] || String(key || 'general retail').toLowerCase();
+}
+
 const ROWS = [
-  { key: 'average_order_value', label: 'A typical order is worth', money: true },
-  { key: 'customer_acquisition_cost', label: 'Marketing, to win one customer', money: true },
-  { key: 'monthly_visitors', label: 'Visitors a month' },
-  { key: 'site_conversion_rate', label: 'Visitors who actually buy', pct: true },
-  { key: 'return_rate', label: 'Orders that come back', pct: true },
-  { key: 'cogs_percentage', label: 'Of the price, the product costs', pct: true },
-  { key: 'fixed_monthly_bills', label: 'Fixed bills a month', money: true },
-  { key: 'daily_packing_limit', label: 'Orders you can pack a day' },
-  { key: 'repeat_order_share', label: 'Orders from a customer who already bought', pct: true },
+  {
+    key: 'average_order_value',
+    label: 'A typical order is worth',
+    money: true,
+    help: 'What one customer pays in one order - the price on the label, GST included, before any discount. Not your cost, and not a month of sales.',
+  },
+  {
+    key: 'customer_acquisition_cost',
+    label: 'Marketing, to win one customer',
+    money: true,
+    help: 'Your whole ad spend for the month divided by the number of new customers it brought in. Someone who buys again next month costs nothing the second time.',
+  },
+  { key: 'monthly_visitors', label: 'Visitors a month', help: 'People who reach your store or page in a month, whether or not they buy.' },
+  {
+    key: 'site_conversion_rate',
+    label: 'Visitors who actually buy',
+    pct: true,
+    help: 'Of everyone who reaches you, the share who place an order. Two in a hundred is 2%.',
+  },
+  {
+    key: 'return_rate',
+    label: 'Orders that come back',
+    pct: true,
+    help: 'Orders refused at the door or sent back after delivery. You pay shipping both ways on these, and only some of the stock can be sold again.',
+  },
+  {
+    key: 'cogs_percentage',
+    label: 'What the product itself costs, out of the price',
+    pct: true,
+    help: 'The landed cost of one unit - product, inbound freight and packaging - as a share of the price without GST. It leaves out ads, delivery to the customer and your monthly bills.',
+  },
+  {
+    key: 'fixed_monthly_bills',
+    label: 'Fixed bills a month',
+    money: true,
+    help: 'What you owe whether you sell nothing or sell out: rent, salaries, software, utilities.',
+  },
+  {
+    key: 'daily_packing_limit',
+    label: 'Orders you can pack a day',
+    help: 'How many orders you can actually get out of the door in a day. It caps your month however much demand you have - it is not a forecast of orders.',
+  },
+  {
+    key: 'repeat_order_share',
+    label: 'Orders from a customer who already bought',
+    pct: true,
+    help: 'The share of a month\u2019s orders placed by someone who has bought before. You paid to win them once, so these orders carry no marketing cost.',
+  },
 ];
 
 // Below this, two figures are the same number for a founder's purposes.
@@ -73,7 +135,9 @@ export default function AssumptionsVsAverage({ twin, benchmark }) {
 
   return (
     <section className="card ava-card" aria-label="Your figures against the category average">
-      <h2 className="ava-title">Where you differ from a typical {twin.category} seller</h2>
+      <h2 className="ava-title">
+        Where you differ from a typical {categoryLabel(twin.category)} seller
+      </h2>
       <p className="ava-note">
         These are the figures that set your forecast apart. If one of them is wrong, it
         matters more than anything else on this screen.
@@ -92,7 +156,18 @@ export default function AssumptionsVsAverage({ twin, benchmark }) {
             <tr key={row.key}>
               <th scope="row">
                 {row.label}
-                {!row.isYours && <span className="ava-guess">our guess</span>}
+                <FieldHelp text={row.help} label={row.label} />
+                {!row.isYours && (
+                  <span className="ava-guess">
+                    our guess
+                    <FieldHelp
+                      label="our guess"
+                      text={`You have not given us this one, so the forecast is using the ${categoryLabel(
+                        twin.category,
+                      )} average from our 2024-25 benchmark set - the same figure in the Typical column. Give us yours and it stops being a guess.`}
+                    />
+                  </span>
+                )}
               </th>
               <td className="ava-mine">{row.mine}</td>
               <td className="ava-avg">
