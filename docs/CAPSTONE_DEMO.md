@@ -82,12 +82,12 @@ is left to correct by hand.
 
 | | Net / month | Margin | Per order | Breakeven | Month 1 | 12-month |
 |---|---:|---:|---:|---:|---:|---:|
-| **Beat 1** — straight from the questions | ₹95,336 | 24.5% | ₹294 | 78 of 324 | ₹8,395 | ₹1,209,543 |
+| **Beat 1** — straight from the questions | ₹95,358 | 24.5% | ₹294 | 78 of 324 | ₹8,395 | ₹1,209,543 |
 | **Beat 2** — landed cost → **298** | **₹113,130** | **29.1%** | ₹349 | 68 | ₹14,616 | ₹1,437,505 |
 
 **Beat 1.** Month 1 is already a profit, because the ₹30,000 of real bills went in
 as an answer rather than being assumed at ₹48,000. The one figure still ours is
-landed cost at ₹356 — a margin band is a band.
+landed cost, which the app puts at ₹355.93 — a margin band is a band.
 
 **Beat 2.** Edit *Landed Cost per Unit* to **298** — two candles at ₹149. The badge
 on that row flips from `2024–25 INDUSTRY AVG` to `YOUR INPUT`.
@@ -127,7 +127,9 @@ Also worth pointing at:
 
 ## 4. "Same result whether I type it or answer it"
 
-**Now yes, for every field.** Tested both ways against production: **19 of 19 match**, the two new questions included.
+**Now yes, for every field.** Re-tested against production on 18 December: all **24 answers come out identical** either way, and every figure on screen — the settled month, the 12-month total, the cash available — matches to the rupee.
+
+One difference that does not reach the screen: reading the opening sentence also sets the supplier terms (21 days' lead time, 15 days' credit, 35 days of stock) where answering the questions alone leaves the defaults (14 / 0 / 30). Neither moves any figure the demo shows. Do not raise it; if someone finds it, that is the answer.
 
 The two that used to diverge were return rate and monthly bills, and they diverged
 for one reason — a launch plan was never asked either, so typing "returns are
@@ -393,7 +395,7 @@ held the whole model to: every number states what it is, and what it is not.
 | "Three percent returns is convenient." | The model flags it too, unprompted. Made to order, paid in advance, nothing to size incorrectly. At the full 14% benchmark it still clears ₹85,764 a month, so the conclusion does not rest on that figure. |
 | "Where is your own salary?" | Zero in this run, and the screen says so under Monthly Bills. Put ₹25,000 in and it still clears ₹88,130 a month. |
 | "What if the market is crowded?" | Switch question 14 to *Fragmented*: acquisition cost goes ₹488 → ₹610 and it stays profitable. |
-| "What if you spend more on ads?" | It gets worse, not better: at half-paid traffic the margin falls to roughly 15%. Growth here comes from word of mouth and in-person stalls, not from buying traffic. |
+| "What if you spend more on ads?" | It gets worse, not better: at half-paid traffic the margin falls from 29.1% to 23.0% and the month drops from ₹113,130 to ₹89,259. Growth here comes from word of mouth and in-person stalls, not from buying traffic. |
 | "The app says 29%. You said 25%." | Both are right about different things. The hand calculation assumed every order is bought fresh. The model counts the repeat rate we gave it — 128 of 324 orders in a settled month — and those cost nothing to acquire. |
 | "Did you change the product for this demo?" | Yes. Preparing this run surfaced three defects and we fixed all three: two questions asked only of businesses already trading, and a stated repeat rate the settled-month view was discarding. Each is a commit with tests. |
 | "Can it be wrong?" | Yes, and it says where. Anything marked *we assumed this* or *our guess* is a benchmark, and hovering tells you which. |
