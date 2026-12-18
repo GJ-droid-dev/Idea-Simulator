@@ -18,9 +18,19 @@ if you paste it all in.
 
 ---
 
-## 2. The answers, in the order the app asks
+## 2. The answers to give
 
-21 questions.
+All 24 below. **The app will prompt you 19 times**, because the opening line
+already tells it the stage, the category, the geography, the channel and the
+business type — it does not ask what it has just read. Verified on production:
+19 prompts, returns 4th, own pay 18th, bills last.
+
+If it asks **21** times, the sentence-reading step did not fire and it is asking
+the stage and the category as well. Harmless — answer them from the table — but
+do not count the questions out loud on stage.
+
+The numbers below are the catalog order, so use the table as a lookup rather
+than a script.
 
 | # | Question | Answer |
 |---:|---|---|
@@ -101,14 +111,14 @@ Also worth pointing at:
 
 ## 4. "Same result whether I type it or answer it"
 
-**Now yes, for every field.** Tested both ways: **18 of 18 match.**
+**Now yes, for every field.** Tested both ways against production: **19 of 19 match**, the two new questions included.
 
 The two that used to diverge were return rate and monthly bills, and they diverged
 for one reason — a launch plan was never asked either, so typing "returns are
 minimal" in the opening line set 3% while answering the questions left the 14%
 benchmark. Both are asked of everyone now, so both paths land in the same place.
 
-**For the demo:** use the short opening line and the 23 answers. Repeatable, and
+**For the demo:** use the short opening line and the 24 answers. Repeatable, and
 every figure on the screen is one you gave.
 
 **If you paste the whole brief anyway:** the app extracts ten answers — category,
