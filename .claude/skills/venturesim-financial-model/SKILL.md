@@ -250,6 +250,12 @@ Take the scale word that follows a number, with a word boundary: `25 kg` is 25
 and `25 crates` is not thirty million. Leave bare `m` alone - metres, or an
 initial. Percentage bands must stay unscaled.
 
-The same blind spot exists separately in `parse_free_text_metrics`, which is
-about ten regexes each capturing their own number, some with a `(k)?` group and
-most without. Any new number regex there needs the same treatment.
+Both routes in now share one table: `SCALE_WORDS` and `_amount` live in
+`mapper.py` and `tracker.py` imports them. Two copies is how the two paths came
+to disagree in the first place, so there is a test asserting they are the same
+object. A new number regex uses `_amount(t, match)` rather than converting its
+own capture, and `_SCALE_OPT` where the scale word can sit between the number
+and the word identifying it ("25k visitors").
+
+Percentages must stay unscaled. The return-rate and margin patterns are safe
+because they require `%` immediately after the number - keep it that way.
