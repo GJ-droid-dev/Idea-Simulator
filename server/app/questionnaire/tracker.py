@@ -196,14 +196,47 @@ def _collect_inferred(
 
 _NUM_IN_TEXT = re.compile(r"-?\d[\d,]*\.?\d*")
 
+# What a number may be multiplied by when the word comes straight after it.
+_SCALE_WORDS = {
+    "k": 1_000.0,
+    "thousand": 1_000.0,
+    "thousands": 1_000.0,
+    "lakh": 100_000.0,
+    "lakhs": 100_000.0,
+    "lac": 100_000.0,
+    "lacs": 100_000.0,
+    "crore": 10_000_000.0,
+    "crores": 10_000_000.0,
+    "cr": 10_000_000.0,
+    "million": 1_000_000.0,
+    "mn": 1_000_000.0,
+}
+_SCALE_AFTER_NUMBER = re.compile(
+    r"\s*(" + "|".join(sorted(_SCALE_WORDS, key=len, reverse=True)) + r")\b"
+)
+
 
 def _numbers_in(text: str) -> List[float]:
+    """Numbers in a typed reply, with the scale word that follows them.
+
+    "25k", "25 thousand" and "2 lakh" are how people write these amounts, and
+    reading them as 25, 25 and 2 is worse than reading nothing: the figure is
+    recorded silently, wearing the founder's own provenance, three to five orders
+    of magnitude out. Lakh and crore are the ordinary units here, not a flourish.
+
+    Bare "m" is deliberately absent - too easily metres, or a stray initial.
+    """
     out: List[float] = []
-    for raw in _NUM_IN_TEXT.findall(text or ""):
+    for match in _NUM_IN_TEXT.finditer(text or ""):
         try:
-            out.append(float(raw.replace(",", "")))
+            value = float(match.group(0).replace(",", ""))
         except ValueError:
             continue
+        trailing = (text or "")[match.end() : match.end() + 12].lower()
+        scale = _SCALE_AFTER_NUMBER.match(trailing)
+        if scale:
+            value *= _SCALE_WORDS[scale.group(1)]
+        out.append(value)
     return out
 
 
@@ -409,6 +442,20 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
     # no slot, and the same question comes back with no word about why. Typing
     # "20%" at a margin question, or "about 40" at a numeric one, is an answer.
     unmatched_reply = False
+    # Nothing NEW, rather than nothing at all.
+    #
+    # This used to ask whether slot extraction returned anything, and extraction
+    # returns the category and the stage from almost any sentence - including
+    # ones already answered. So a reply that taught the model nothing still
+    # counted as informative and the nudge stayed silent: type "Home decor" at a
+    # question about ad spend and the same question comes straight back, with no
+    # word about why and nothing recorded. That is the re-ask founders reported.
+    #
+    # answers starts as a copy of payload.answers, so anything added or changed
+    # above came from this message.
+    taught_us_something = any(
+        answers.get(qid) != payload.answers.get(qid) for qid in answers
+    )
     # Only once a card has actually been on screen. The opening message of a
     # conversation answers nothing - it describes the business - and telling a
     # founder their first sentence could not be matched is a poor hello.
@@ -419,9 +466,9 @@ def process_chat_turn(payload: ChatMessageInput) -> ChatIntakeResponse:
             if bound is not None:
                 answers[pending.question_id] = bound
                 sources[pending.question_id] = SELECTED
-            elif _looks_like_a_reply(payload.message) and not extracted:
-                # Said nothing this question wanted, and nothing any other did
-                # either. If the message taught the model something, it was not a
+            elif _looks_like_a_reply(payload.message) and not taught_us_something:
+                # Said nothing this question wanted, and told us nothing we did
+                # not already have. A message that moved the model on is not a
                 # failed answer and deserves no complaint.
                 unmatched_reply = True
 
