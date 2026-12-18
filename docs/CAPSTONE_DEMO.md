@@ -82,16 +82,32 @@ is left to correct by hand.
 
 | | Net / month | Margin | Per order | Breakeven | Month 1 | 12-month |
 |---|---:|---:|---:|---:|---:|---:|
-| **Beat 1** — straight from the questions | ₹79,701 | 20.5% | ₹246 | 89 of 324 | ₹8,395 | ₹1,209,543 |
-| **Beat 2** — landed cost → **298** | **₹97,473** | **25.1%** | ₹301 | 77 | ₹14,616 | ₹1,437,505 |
+| **Beat 1** — straight from the questions | ₹95,336 | 24.5% | ₹294 | 78 of 324 | ₹8,395 | ₹1,209,543 |
+| **Beat 2** — landed cost → **298** | **₹113,130** | **29.1%** | ₹349 | 68 | ₹14,616 | ₹1,437,505 |
 
 **Beat 1.** Month 1 is already a profit, because the ₹30,000 of real bills went in
 as an answer rather than being assumed at ₹48,000. The one figure still ours is
 landed cost at ₹356 — a margin band is a band.
 
-**Beat 2.** Edit *Landed Cost per Unit* to **298** — two candles at ₹149. Lands on
-**25.1%**, which is the margin you calculated by hand before any of this was
-built. The badge on that row flips from `2024–25 INDUSTRY AVG` to `YOUR INPUT`.
+**Beat 2.** Edit *Landed Cost per Unit* to **298** — two candles at ₹149. The badge
+on that row flips from `2024–25 INDUSTRY AVG` to `YOUR INPUT`.
+
+**On the 29.1%.** Your own hand calculation came to 25%, and for a long time the
+app agreed with it — because it was throwing your answer away. You had said
+customers come back every three to six months; the settled month was being
+costed as though none of them ever did. It now keeps that answer: 128 of the 324
+orders in a settled month are repeat buyers, you pay nothing to win those, and
+the ad bill falls from ₹39,528 to ₹23,871.
+
+Say that gap out loud rather than smoothing it over. Your 25% assumed every
+order had to be bought fresh. The 29.1% is the same business with your own
+repeat rate applied. **If anyone asks why the app beats your figure, the answer
+is that you under-counted your own customers** — a better moment than matching
+the number would have been.
+
+The 12-month totals are identical either way. The schedule always honoured the
+repeat answer; it was only this one settled month that did not, which is exactly
+why the two disagreed on screen.
 
 Both beats raise an amber *"Return Rate May Be Optimistic"*. **Do not avoid it —
 use it.** The app is comparing your 3% against a 14% category average and asking
@@ -204,9 +220,9 @@ is showing**, under Monthly Bills:
 - *Nothing in here for your own time, so the profit below is before paying
   yourself.*
 
-**For the demo, answer 0.** The headline stays ₹97,473 and the app volunteers the
+**For the demo, answer 0.** The headline stays ₹113,130 and the app volunteers the
 caveat for you — which is far better than being asked about it. Answering ₹25,000
-instead gives ₹72,473 a month, still comfortably profitable, if you would rather
+instead gives ₹88,130 a month, still comfortably profitable, if you would rather
 show a fully costed business.
 
 ### 5.6 Let a founder who knows their cost give it
@@ -239,114 +255,133 @@ Generic: it applies to any maker, baker, printer or assembler.
 
 ## 6. Two-person demo transcript
 
-**A** drives the laptop. **B** narrates and takes questions. Target 7–8 minutes.
+**A** drives the laptop. **B** narrates and takes questions. Target 7-8 minutes.
 
 ---
 
-**B:** Most people validate a business idea with a spreadsheet, and the spreadsheet
-agrees with whatever they already believed. We wanted to see what happens when the
-model argues back. Aditya will type in an idea. We will not touch a spreadsheet at
-all.
+**B:** Most people test a business idea in a spreadsheet, and the spreadsheet
+agrees with whatever they already believed. We wanted to build the opposite:
+a model that pushes back. Aditya will describe an idea in one sentence. We will
+not open a spreadsheet at any point.
 
 **A:** *(types)* "I want to open a luxury candle business, selling online on
 Instagram and also setting up offline stalls, and engaging with leads to take
 orders."
 
-**B:** That is all it gets — no numbers. Watch what it does and does not ask,
-because that turns out to be the whole story.
+**B:** That is everything it gets. No numbers. Watch which questions it asks and
+which it declines to ask, because that is where most of the work is.
 
-**A:** *(answers the first few)* Just an idea. Hardly any COD, we take payment up
-front. Pre-orders from a waitlist.
+**A:** *(answers the opening block)* Just an idea. Hardly any cash on delivery,
+we take payment upfront. Pre-orders from a waitlist.
 
-**B:** Notice it has not asked the category or the channel. It read "candles" and
-"Instagram" out of that sentence and did not ask us to say it twice. It also never
-asks which GST slab a candle falls under — it knows, eighteen percent, and we will
-come back to that.
+**B:** It has not asked for the category or the sales channel. It read "candles"
+and "Instagram" out of that sentence and will not make us say it twice. It also
+never asks which GST slab a candle falls under. It knows: eighteen percent. We
+will come back to that one.
 
-**A:** Now it is asking how many orders come back. *(picks "Under 5")*
+**A:** It is asking how many orders come back. *(selects "Under 5")*
 
-**B:** Hold on that one, because a week ago it would not have asked us at all. That
-question used to appear only for a business already trading, so a plan like ours was
-handed the home-décor average — fourteen percent returns — and shown it as though we
-had said it. For candles made to order and paid for in advance, fourteen percent is
-not conservative, it is wrong.
+**B:** This question is worth pausing on. In an earlier build it appeared only
+for a business already trading, on the assumption that a plan has nothing to
+report. A launch plan was therefore given the home-decor average of fourteen
+percent and shown it as settled fact. For candles made to order and paid for in
+advance, fourteen percent is not a cautious estimate, it is the wrong number.
+The rule we arrived at is that a figure nobody stated must never be presented as
+though the founder had given it.
 
-**A:** *(answers the middle block)* Medium market. Interviewed about a dozen people.
-Repeat every three to six months. Personalisation. Emerging market.
+**A:** *(answers the middle block)* Medium market. Interviewed about a dozen
+people. Repeat every three to six months. Personalisation. Emerging market.
 
-**B:** Now the money.
+**B:** Now the economics.
 
 **A:** Twelve hundred rupees an order. Margin between fifty-five and seventy-five
 percent.
 
-**B:** A candle sells at six hundred and people buy two. Materials are forty-nine
-rupees — wax, fragrance, colour, decoration — and the luxury box is a hundred on
-top. A hundred and forty-nine a candle, so two hundred and ninety-eight an order.
-The box costs twice everything inside it, which is why we are not claiming
-seventy-five percent.
+**B:** A candle sells at six hundred and customers buy two. Materials are
+forty-nine rupees - wax, fragrance, colour, decoration - and the presentation box
+is a hundred more. A hundred and forty-nine a candle, so two hundred and
+ninety-eight an order. The box costs twice what goes inside it, which is why we
+are not claiming the top of that band.
 
 **A:** *(continues)* No discounts. Twenty-five to fifty orders a day. A little
-paid. Eighty thousand on setup. And the last one — what will we pay every month,
-whatever we sell. *(types 30000)*
+paid promotion. Eighty thousand on setup. And the last one: what we pay every
+month regardless of sales. *(enters 30000)*
 
-**B:** Two workers at ten thousand each, plus about ten thousand of overheads. That
-question was the other one gated behind "already selling", so until last week a
-founder who knew they were hiring two people had nowhere to put it and the app
-assumed forty-eight thousand. The difference between those two numbers is whether
-month one reads as a profit or a loss.
+**B:** Two staff at ten thousand each, plus roughly ten thousand of overheads.
+This question was also reserved for trading businesses, so a founder who knew
+they were hiring two people had nowhere to record it, and the model assumed
+forty-eight thousand. That single difference decides whether month one reads as
+a profit or a loss.
 
-**A:** *(opens Our Understanding)* Seventy-nine thousand a month, and month one is
+**A:** *(opens Our Understanding)* Ninety-five thousand a month, and month one is
 already positive.
 
-**B:** And look at what is marked as ours rather than theirs. One thing: the GST
-slab. Everything else on this screen, we said. Aditya, change the slab.
+**B:** Before the number, look at what the screen admits to. One figure is marked
+as the model's rather than ours: the GST slab. Everything else here, we supplied.
+Change the slab.
 
-**A:** *(clicks 12%, then back to 18%)*
+**A:** *(selects 12%, then returns to 18%)*
 
-**B:** The badge vanished the moment he touched it. It stopped being ours and became
-his. There is one figure left that the app guessed, and it is product cost — two
-hundred and ninety-eight is what we know, three hundred and fifty-six is what a
-margin band gives you.
+**B:** The badge cleared the moment it was touched. It stopped being the model's
+assumption and became a stated input. One figure remains estimated, and it is
+product cost: two hundred and ninety-eight is what we know it to be, three
+hundred and fifty-six is what a margin band gives you.
 
 **A:** *(edits Landed Cost per Unit to 298)*
 
-**B:** Ninety-seven thousand four hundred and seventy-three. Twenty-five point one
-percent net margin. Aditya worked out twenty-five percent by hand before we built
-any of this, and the model got there on its own. I would rather show you that than a
-number we tuned.
+**B:** One lakh thirteen thousand. Twenty-nine point one percent net margin.
 
-**A:** And it is pushing back. *(points at the amber alert)*
+**A:** Which is not the figure I calculated. I worked out twenty-five percent by
+hand.
 
-**B:** *"Return rate may be optimistic."* It is comparing our three percent with a
-fourteen percent category average and asking us to justify it. We think we can —
-made to order, paid in advance, no size to get wrong — but the app is right to ask,
-and that is the point of it. At the fourteen percent benchmark this business still
-clears seventy thousand a month, so nothing here depends on winning that argument.
+**B:** You did, and the model agreed with you until recently, because it was
+discarding something you had told it. You said customers return every three to
+six months. Open Cash Leak Two.
 
-**A:** *(opens Profit Forecast, scrolls to the 12-month table)*
+**A:** *(scrolls)* A hundred and twenty-eight of the three hundred and twenty-four
+orders are repeat buyers.
 
-**B:** Last thing. Month one is fourteen thousand, not ninety-seven. Hover the
+**B:** Which cost nothing to acquire. The advertising bill is twenty-four
+thousand rather than thirty-nine. The hand calculation assumed every order had to
+be bought fresh; the model is counting customers that calculation left out. Until
+we corrected it, this card reported all three hundred and twenty-four as first
+orders while the schedule beside it showed the repeats. A model that contradicts
+itself across two screens is only found by reading both.
+
+**A:** And it is still pushing back. *(indicates the amber alert)*
+
+**B:** *"Return rate may be optimistic."* It is holding our three percent against
+a fourteen percent category average and asking us to account for the gap. We
+believe we can - made to order, paid in advance, nothing to size incorrectly -
+but the model is right to ask. At the full fourteen percent benchmark this
+business still clears eighty-five thousand a month, so none of the conclusion
+rests on winning that argument.
+
+**A:** *(opens Profit Forecast, scrolls to the twelve-month table)*
+
+**B:** One more. Month one is fourteen thousand, not one thirteen. Hover the
 Orders Shipped row.
 
-**A:** *(hovers the (i))*
+**A:** *(hovers the information mark)*
 
-**B:** A shop that opens on the first of the month does not sell at full rate on the
-first day. Thirty-five percent, sixty, eighty-five, full from month four. The model
-would be lying if month one matched month twelve.
+**B:** A business that opens on the first of the month does not trade at full
+rate on day one. Thirty-five percent, sixty, eighty-five, full from month four.
+A model whose first month matched its twelfth would be telling you something
+false.
 
-**B:** One point four million over twelve months, breakeven at seventy-seven orders
-out of three hundred and twenty-four, and six hundred and forty-eight candles a
-month against fifteen hundred we can make — so what limits this business is finding
-customers, not making candles.
+**B:** One point four million across twelve months. Breakeven at sixty-eight
+orders of three hundred and twenty-four. Six hundred and forty-eight candles a
+month against fifteen hundred we can produce, which tells us the constraint on
+this business is finding customers, not making candles.
 
-**A:** One last thing, and it is my favourite. *(points under Monthly Bills)*
+**A:** One final point. *(indicates the caption under Monthly Bills)*
 
 **B:** *"Nothing in here for your own time, so the profit below is before paying
-yourself."* We put the two workers in. Aditya's own hours are not costed, and the
-app says so without being asked. A week ago it did not ask that question at all,
-and a profit figure with no owner's wage in it looked exactly like one with it.
-If you take one thing from this, take that — the number is only worth what it
-tells you about its own gaps.
+yourself."* We costed the two staff. The founder's own hours are not in that
+figure, and the screen says so without being asked. A profit figure that excludes
+an owner's wage looks identical to one that includes it, and the difference
+matters to anyone deciding whether to do this full time. That is the standard we
+held the whole model to: every number states what it is, and what it is not.
 
 ---
 
@@ -355,9 +390,10 @@ tells you about its own gaps.
 | They ask | Say |
 |---|---|
 | "Why is a candle home décor?" | Nearest benchmark bucket. The heading says *home décor & furniture*, not "candles" — the app is explicit about which averages it borrowed, and the category is editable. |
-| "Three percent returns is convenient." | The app flags it too. Made to order, paid in advance, no size to get wrong. At the 14% benchmark it still clears ₹70,107 a month — the business does not depend on that number. |
-| "Where is your own salary?" | Zero in this run, and the screen says so under Monthly Bills. Put ₹25,000 in and it still clears ₹72,473 a month. |
+| "Three percent returns is convenient." | The model flags it too, unprompted. Made to order, paid in advance, nothing to size incorrectly. At the full 14% benchmark it still clears ₹85,764 a month, so the conclusion does not rest on that figure. |
+| "Where is your own salary?" | Zero in this run, and the screen says so under Monthly Bills. Put ₹25,000 in and it still clears ₹88,130 a month. |
 | "What if the market is crowded?" | Switch question 14 to *Fragmented*: acquisition cost goes ₹488 → ₹610 and it stays profitable. |
-| "What if you spend more on ads?" | It gets worse, not better — at half-paid traffic the margin falls to about 15%. This business grows on word of mouth and stalls. |
-| "Did you change the product for this demo?" | Yes, and that is the interesting part — we found two questions the app only asked businesses already trading, and shipped the fix. Both paths now give identical numbers. |
+| "What if you spend more on ads?" | It gets worse, not better: at half-paid traffic the margin falls to roughly 15%. Growth here comes from word of mouth and in-person stalls, not from buying traffic. |
+| "The app says 29%. You said 25%." | Both are right about different things. The hand calculation assumed every order is bought fresh. The model counts the repeat rate we gave it — 128 of 324 orders in a settled month — and those cost nothing to acquire. |
+| "Did you change the product for this demo?" | Yes. Preparing this run surfaced three defects and we fixed all three: two questions asked only of businesses already trading, and a stated repeat rate the settled-month view was discarding. Each is a commit with tests. |
 | "Can it be wrong?" | Yes, and it says where. Anything marked *we assumed this* or *our guess* is a benchmark, and hovering tells you which. |

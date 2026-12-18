@@ -107,15 +107,54 @@ def test_an_unanswered_question_falls_back_and_says_so():
     assert "repeat_order_share" in _twin().assumed_fields
 
 
-def test_a_plan_on_paper_has_no_repeat_base_however_often_they_expect_returns():
-    """A launch forecast pays full CAC on every order: there is nobody to re-sell to."""
+def _launch_plan_expecting_returns():
     twin, _ = build_twin_from_state(
         answers={"s1_stage": "just_idea", "s1_category": ["Home"], "s3_frequency": "monthly"},
         extracted_text={},
     )
+    return twin
+
+
+def test_a_plan_that_says_customers_return_is_believed():
+    """This answer used to be discarded for anything not yet trading, because a
+    plan on paper has nobody to re-sell to.
+
+    That is true of its first month, and the projection still holds month 1 at
+    zero. But this field feeds the single steady-state month, which runs at the
+    full order rate - months after launch. Zero there put the launch month's
+    behaviour on the settled month's volume, and the cash-leak card told a
+    founder who had said customers return that nobody comes back, beside a
+    table showing that they do.
+    """
+    twin = _launch_plan_expecting_returns()
     assert twin.mode == BusinessMode.NEW_IDEA
-    assert twin.repeat_order_share == 0.0
+    assert twin.repeat_order_share > 0.0
+    # Their answer, so no benchmark badge on it.
     assert "repeat_order_share" not in twin.assumed_fields
+
+
+def test_the_first_month_still_has_nobody_to_re_sell_to():
+    """The part of the old rule that was right, kept where it belongs."""
+    from app.engine.calculator import run_full_simulation
+
+    months = run_full_simulation(_launch_plan_expecting_returns()).projections_12m["baseline"].months
+    assert months[0].repeat_orders == 0
+    assert months[0].repeat_order_share_effective == 0.0
+    # and the base builds from there rather than arriving all at once
+    assert months[1].repeat_orders > 0
+    assert months[5].repeat_orders > months[1].repeat_orders
+
+
+def test_the_steady_month_and_the_schedule_no_longer_contradict_each_other():
+    """The cash-leak card reads the single steady-state month; the 12-month
+    table reads the projection. One said every order was a first order while
+    the other showed repeat buyers in the same month."""
+    from app.engine.calculator import run_full_simulation
+
+    result = run_full_simulation(_launch_plan_expecting_returns())
+    full_rate_month = result.projections_12m["baseline"].months[3]  # month 4
+    assert full_rate_month.repeat_orders > 0
+    assert result.baseline.repeat_orders > 0
 
 
 # --- what it does to the forecast --------------------------------------------

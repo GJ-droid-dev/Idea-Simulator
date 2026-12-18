@@ -12,6 +12,7 @@ from app.models.schemas import (
     ParameterValue,
     ProvenanceSource,
 )
+from app.questionnaire.catalog import category_label
 
 
 def _fmt_currency(val: float, currency: CurrencyCode) -> str:
@@ -285,7 +286,7 @@ def build_assumptions_ledger(
                     numeric_value=round(twin.restock_recovery_prepaid, 4),
                     unit="%",
                     provenance="CATEGORY_RULE",
-                    source_name=f"Category trade rule ({twin.category})",
+                    source_name=f"Category trade rule ({category_label(twin.category)})",
                     data_vintage="2025",
                     rationale="Share of returned product cost recovered as resalable inventory (sealed COD RTO parcels recover more than opened prepaid returns).",
                     is_assumed=True,
@@ -332,7 +333,7 @@ def build_assumptions_ledger(
                 numeric_value=round(twin.gst_rate_pct, 4),
                 unit="%",
                 provenance="CATEGORY_RULE" if twin.geography == "India" else "CATEGORY_RULE",
-                source_name=f"Indicative India GST slab ({twin.category})" if twin.geography == "India" else "Pass-through / 0% default",
+                source_name=f"Indicative India GST slab ({category_label(twin.category)})" if twin.geography == "India" else "Pass-through / 0% default",
                 data_vintage="2025",
                 rationale="Carved out of shelf price when tax-inclusive to compute true ex-GST Net Revenue and remitted monthly.",
                 is_assumed=True,
@@ -350,7 +351,7 @@ def build_assumptions_ledger(
                 numeric_value=float(twin.working_capital.target_inventory_days),
                 unit="days",
                 provenance="CATEGORY_RULE",
-                source_name=f"Working capital defaults ({twin.category})",
+                source_name=f"Working capital defaults ({category_label(twin.category)})",
                 data_vintage="2025",
                 rationale="Drives cash collection lags, inventory reorder outlays, and supplier payables in the 12-month cash flow schedule.",
                 is_assumed=True,

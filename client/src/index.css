@@ -1233,7 +1233,9 @@ input[type='range'] {
 .bis-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .bis-head-actions { display: flex; gap: 8px; flex-shrink: 0; }
 .bis-title { font-size: 19px; font-weight: 700; letter-spacing: -0.022em; margin: 0 0 3px; }
-.bis-sub { margin: 0; font-size: 13.5px; color: var(--text-muted); max-width: 72ch; }
+/* 72ch wrapped "straight away." onto a line of its own with 470px spare beside
+   it. This is a caption, not body copy, and it is the only sentence here. */
+.bis-sub { margin: 0; font-size: 13.5px; color: var(--text-muted); max-width: 80ch; }
 
 .bis-btn {
   display: inline-flex; align-items: center; gap: 6px;
@@ -1261,7 +1263,7 @@ input[type='range'] {
   display: block; margin-bottom: 5px;
   font-size: 12px; font-weight: 600; color: var(--text-secondary);
 }
-.bis-field input, .bis-field textarea, .bis-cell input {
+.bis-field input, .bis-field textarea, .bis-cell input, .bis-cell select {
   width: 100%; font: inherit; font-size: 14px;
   padding: 9px 11px; border-radius: 9px;
   border: 1px solid var(--border-strong);
@@ -2373,6 +2375,31 @@ input[type='range'] {
 .ava-table th:first-child .fh-bubble { left: 0; transform: none; }
 .ava-table th:first-child .fh-bubble::after { left: 16px; }
 
+/* The 12-month table scrolls sideways, and a box that scrolls on one axis clips
+   on both - CSS gives you no way to scroll across and overflow upwards. So a
+   centred bubble above the first row lost its left half mid-word AND its top
+   line, while what survived sat over the column headings.
+
+   Anchoring it to the column's left edge fixes the sideways half. For the
+   upwards half it opens downwards instead, into the rows, where there is room.
+   That is only safe while the hints sit near the top of a table: one on a last
+   row would lose its bottom the same way. There is one hint in this table and
+   it is on the first row. */
+.data-table th:first-child .fh-bubble,
+.data-table td:first-child .fh-bubble { left: 0; transform: none; }
+
+.data-table .fh-bubble {
+  bottom: auto;
+  top: calc(100% + 8px);
+}
+.data-table .fh-bubble::after {
+  top: auto;
+  bottom: 100%;
+  left: 16px;
+  border-top-color: transparent;
+  border-bottom-color: #292524;
+}
+
 @media (max-width: 620px) {
   .fh-bubble { max-width: 210px; }
 }
@@ -2439,4 +2466,32 @@ input[type='range'] {
   font-size: 11px;
   line-height: 1.45;
   color: var(--ink-soft, #78716c);
+}
+
+/* --- "Here is what we understood": use the width the card actually has ------
+   The description is capped at a readable measure (74ch). Inside the 1240px
+   page that left 489px of the card - 41% of it - empty, and the eye reads that
+   gap as something missing. Widening the paragraph would have run lines past
+   150 characters, which is the opposite of readable, so the facts move up
+   beside it instead: the void goes and the measure gets shorter, not longer.
+   Below 1000px there is no room for two columns and it stacks as before. */
+@media (min-width: 1001px) {
+  .bis {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 34px;
+    align-items: start;
+  }
+  .bis-head {
+    grid-column: 1 / -1;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--grid);
+  }
+  .bis-block { margin: 18px 0 4px; }
+  .bis-grid {
+    grid-template-columns: repeat(2, 1fr);
+    margin: 18px 0 4px;
+    padding-top: 0;
+    border-top: none;
+  }
 }

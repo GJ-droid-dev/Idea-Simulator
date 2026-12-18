@@ -512,6 +512,34 @@ RETIRED_QUESTION_IDS: set[str] = {"s5_gst_rate"}
 PROMOTED_TO_ROOT: set[str] = {"s2_actual_returns", "s6_monthly_bills"}
 
 
+# The category key is a benchmark lookup ("Home"), not a phrase anybody writes.
+# Printed raw it reached founders as "real Home stores pay..." and "normal Home
+# ranges". These are the names to use wherever a person reads one: shorter than
+# the question's own option labels, because they have to sit inside a sentence.
+#
+# client/src/utils/categoryLabel.js holds the same names for the screens it
+# draws. test_category_names_match_the_catalog.py keeps the two in step.
+CATEGORY_DISPLAY_NAMES: Dict[str, str] = {
+    "Apparel": "fashion & apparel",
+    "Beauty": "beauty & personal care",
+    "Food": "food & grocery",
+    "Electronics": "electronics & gadgets",
+    "Home": "home decor & furniture",
+    "Health": "health & wellness",
+    "Pet": "pet products",
+    "Handicrafts": "handmade & handicrafts",
+    "Digital": "digital products",
+    "Other": "general retail",
+    "General": "general retail",
+}
+
+
+def category_label(key: str) -> str:
+    """The name of a category as a reader should see it, mid-sentence."""
+    return CATEGORY_DISPLAY_NAMES.get(key) or str(key or "general retail").lower()
+
+
+
 # Ordered core questions to surface selectively when not yet covered by user text
 CORE_SEQUENCE: List[str] = [
     "s1_stage",

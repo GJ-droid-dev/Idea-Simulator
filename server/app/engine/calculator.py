@@ -10,6 +10,7 @@ from app.engine.assumptions import build_assumptions_ledger
 from app.engine.benchmark_sql import benchmark_service
 from app.engine.projections import project_all_scenarios_12m
 from app.engine.unit_economics import compute_month_economics
+from app.questionnaire.catalog import category_label
 from app.models.schemas import (
     BreakevenPath,
     BusinessDigitalTwin,
@@ -191,7 +192,7 @@ def build_reality_checks(
                 title="Your Marketing Cost Looks Too Low",
                 message=(
                     f"You entered {_fmt_money(twin.customer_acquisition_cost.nominal, curr)} to get a customer, "
-                    f"but real {twin.category.lower()} stores pay {_fmt_money(bench_cac, curr)} on average "
+                    f"but real {category_label(twin.category)} stores pay {_fmt_money(bench_cac, curr)} on average "
                     f"(typically {_fmt_money(bench['cac_min'], curr)}–{_fmt_money(bench['cac_max'], curr)})."
                 ),
                 your_value=_fmt_money(twin.customer_acquisition_cost.nominal, curr),
@@ -231,7 +232,7 @@ def build_reality_checks(
                 title="Return Rate May Be Optimistic",
                 message=(
                     f"Your return rate ({twin.return_rate.nominal * 100:.1f}%) is well below the "
-                    f"{twin.category} market average of {bench_ret * 100:.1f}%."
+                    f"{category_label(twin.category)} market average of {bench_ret * 100:.1f}%."
                 ),
                 your_value=f"{twin.return_rate.nominal * 100:.1f}%",
                 market_average=f"{bench_ret * 100:.1f}%",
@@ -367,7 +368,7 @@ def build_reality_checks(
                 alert_id="ALL_ALIGNED",
                 severity="INFO",
                 title="Assumptions Align With 2024–2025 Benchmarks",
-                message=f"Your numbers sit within normal {twin.category} ranges ({bench.get('sample_size')}).",
+                message=f"Your numbers sit within normal {category_label(twin.category)} ranges ({bench.get('sample_size')}).",
             )
         )
 

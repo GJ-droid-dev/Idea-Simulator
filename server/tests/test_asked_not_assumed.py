@@ -264,14 +264,16 @@ def test_the_reported_kitchen_storage_case():
     # The GST slab is deliberate: nobody is asked to classify their own product
     # against a tax schedule when the category and the price already settle it.
     #
-    # The other two are this walk's own doing - it answers neither the bills
-    # question nor the returns question, so both fall back to a benchmark. They
-    # are listed here because a benchmark must never wear the founder's badge on
-    # the confirm screen; answer either one and it leaves this list. See
-    # test_launch_plan_can_state_its_costs.py.
+    # The others are this walk's own doing - it answers neither the bills
+    # question, the returns question nor how often a customer comes back, so all
+    # three fall back to a benchmark. They are listed here because a benchmark
+    # must never wear the founder's badge on the confirm screen; answer any one
+    # of them and it leaves this list. See test_launch_plan_can_state_its_costs.py
+    # and test_stated_purchase_frequency.py.
     assert sorted(twin.assumed_fields) == [
         "fixed_monthly_bills",
         "gst_rate_pct",
+        "repeat_order_share",
         "return_rate",
     ]
 

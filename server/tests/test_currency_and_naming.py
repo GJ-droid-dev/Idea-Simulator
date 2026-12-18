@@ -99,25 +99,45 @@ def test_no_rescale_when_currency_is_unchanged():
     assert again.starting_cash == usd.starting_cash
 
 
-# --- venture name follows the category as it is learned ---
+# --- the venture name is a placeholder until a founder gives one ---
 
-def test_auto_name_follows_a_later_category_answer():
+def test_an_unnamed_business_is_not_named_after_its_benchmark_key():
     early = _twin(mode=BusinessMode.RUNNING_BUSINESS)
-    # Unknown category reads as unknown. This used to say "Apparel Store", which handed
-    # an unclassified product Apparel's ₹1,450 AOV and named the business after it.
-    assert early.venture_name == "General Store"
+    # This used to read "General Store", then "Home Store" once a category was
+    # picked: the benchmark key set in the heading as if it were a name somebody
+    # chose. A candle maker got "Home Launch Plan" and could not tell whether the
+    # app had understood anything at all.
+    assert early.venture_name == "Your store"
     assert "category" in early.assumed_fields
 
     later = _twin(answers={"s1_category": ["Home"]}, base=early, mode=BusinessMode.RUNNING_BUSINESS)
     assert later.category == "Home"
-    assert later.venture_name == "Home Store"
+    assert later.venture_name == "Your store"
 
 
 def test_auto_name_tracks_mode_as_well():
     idea = _twin(answers={"s1_category": ["Beauty"]}, mode=BusinessMode.NEW_IDEA)
-    assert idea.venture_name == "Beauty Launch Plan"
+    assert idea.venture_name == "Your launch plan"
     running = _twin(answers={"s1_category": ["Beauty"]}, base=idea, mode=BusinessMode.RUNNING_BUSINESS)
-    assert running.venture_name == "Beauty Store"
+    assert running.venture_name == "Your store"
+
+
+def test_a_name_left_over_from_the_old_wording_still_follows_the_mode():
+    """A twin saved before the wording changed carries "Home Store".
+
+    No founder typed that, so it must not be mistaken for a chosen name and
+    frozen - otherwise every founder who opened the app before this change keeps
+    the old heading for good.
+    """
+    base = _twin(answers={"s1_category": ["Home"]}, mode=BusinessMode.RUNNING_BUSINESS)
+    base.venture_name = "Home Store"
+    later = _twin(answers={"s1_category": ["Home"]}, base=base, mode=BusinessMode.NEW_IDEA)
+    assert later.venture_name == "Your launch plan"
+
+    plan = _twin(answers={"s1_category": ["Beauty"]}, mode=BusinessMode.NEW_IDEA)
+    plan.venture_name = "Beauty Launch Plan"
+    now_running = _twin(answers={"s1_category": ["Beauty"]}, base=plan, mode=BusinessMode.RUNNING_BUSINESS)
+    assert now_running.venture_name == "Your store"
 
 
 def test_a_name_the_founder_set_is_never_overwritten():
@@ -130,14 +150,14 @@ def test_a_name_the_founder_set_is_never_overwritten():
 
 def test_name_survives_a_currency_switch():
     usd = _twin(answers={"s1_category": ["Home"]}, mode=BusinessMode.RUNNING_BUSINESS)
-    assert usd.venture_name == "Home Store"
+    assert usd.venture_name == "Your store"
     inr = _twin(
         answers={"s1_category": ["Home"]},
         extracted={"currency": CurrencyCode.INR},
         base=usd,
         mode=BusinessMode.RUNNING_BUSINESS,
     )
-    assert inr.venture_name == "Home Store"
+    assert inr.venture_name == "Your store"
     assert inr.currency == CurrencyCode.INR
 
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Pencil, Check, X } from 'lucide-react';
 import FieldHelp from './FieldHelp';
+import { CATEGORY_OPTIONS, categoryName } from '../utils/categoryLabel';
 
 /* Values arrive from the mapper as slugs like "own_website". Nothing on this
    screen should read like a database field. */
@@ -95,6 +96,8 @@ export default function BusinessIdeaSummary({ twin, onProfileChange }) {
           {
             k: 'category',
             label: 'What you sell',
+            // "Home" is the benchmark key, not an answer to "what do you sell".
+            value: categoryName(twin.category),
             help: 'The closest bucket to your product. It picks which set of industry averages fills in any figure you have not given us, so it is worth being right even when nothing fits exactly.',
           },
           {
@@ -112,7 +115,7 @@ export default function BusinessIdeaSummary({ twin, onProfileChange }) {
             label: 'Where customers find you',
             help: 'The route most buyers arrive by. It sets what winning a new customer is assumed to cost.',
           },
-        ].map(({ k, label, help }) => (
+        ].map(({ k, label, help, value }) => (
           <div key={k} className="bis-cell">
             <p className="bis-k">
               {label}
@@ -128,9 +131,23 @@ export default function BusinessIdeaSummary({ twin, onProfileChange }) {
               )}
             </p>
             {editing ? (
-              <input type="text" value={draft[k]} onChange={set(k)} />
+              /* The category is a fixed list the benchmarks are keyed on, so it
+                 is picked rather than typed - a typed "Candles" matches nothing
+                 and silently falls back to general retail's economics. */
+              k === 'category' ? (
+                <select value={draft.category} onChange={set('category')}>
+                  {CATEGORY_OPTIONS.map(({ id, label: name }) => (
+                    <option key={id} value={id}>{name}</option>
+                  ))}
+                  {!CATEGORY_OPTIONS.some((c) => c.id === draft.category) && (
+                    <option value={draft.category}>{categoryName(draft.category)}</option>
+                  )}
+                </select>
+              ) : (
+                <input type="text" value={draft[k]} onChange={set(k)} />
+              )
             ) : (
-              <p className="bis-val">{humanise(twin[k]) || <span className="bis-empty">not set</span>}</p>
+              <p className="bis-val">{value || humanise(twin[k]) || <span className="bis-empty">not set</span>}</p>
             )}
           </div>
         ))}
