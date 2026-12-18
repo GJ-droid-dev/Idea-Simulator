@@ -318,6 +318,26 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
         ],
         order=104,
     ),
+    # Nothing asked this, anywhere, at any stage. A business run from home reports a
+    # profit while the founder works unpaid, and the figure looks like earnings when
+    # it is really earnings plus their uncosted labour. Asking makes the choice
+    # explicit instead of silent: 0 is a perfectly good answer, and the confirm
+    # screen says so rather than leaving the reader to assume a wage is in there.
+    #
+    # It folds into fixed_monthly_bills rather than becoming a cost of its own, so
+    # the engine needs no new term and there is one number on screen to edit. The
+    # bills question above is worded to exclude it so the two cannot be counted twice.
+    "s6_founder_pay": InteractivePromptCard(
+        question_id="s6_founder_pay",
+        stage=6,
+        stage_title="Your Real Numbers",
+        prompt="How much do you pay yourself each month out of this business?",
+        selection_type="numeric",
+        numeric_unit="currency",
+        numeric_min=0,
+        numeric_placeholder="e.g. 25000, or 0 if you take nothing yet",
+        options=[OptionItem(id="not_sure", label="Not sure", is_not_sure=True)],
+    ),
     "s6_starting_capital": InteractivePromptCard(
         question_id="s6_starting_capital",
         stage=6,
@@ -427,7 +447,7 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
         # asked, so a founder who knows they will pay two people 10,000 each had
         # nowhere to say so - and that figure decides whether month 1 is a profit
         # or a loss.
-        prompt="What will you pay every month whether you sell anything or not? Rent, salaries, electricity, software, accounting.",
+        prompt="What will you pay every month whether you sell anything or not? Rent, other people's salaries, electricity, software, accounting - but not your own pay, which is the next question.",
         selection_type="numeric",
         numeric_unit="currency",
         numeric_min=0,
@@ -513,5 +533,6 @@ CORE_SEQUENCE: List[str] = [
     # Understanding, where the four lines behind it are shown.
     "s6_paid_traffic_share",
     "s6_monthly_bills",
+    "s6_founder_pay",
     "s6_starting_capital",
 ]

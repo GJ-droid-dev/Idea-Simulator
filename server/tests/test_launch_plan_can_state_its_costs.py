@@ -39,6 +39,7 @@ LAUNCH_PLAN = {
     "s5_discount_rate": "no_discount",
     "s5_packing_capacity": "25_50",
     "s6_paid_traffic_share": "mostly_organic",
+    "s6_founder_pay": 0,
     "s6_starting_capital": 300000,
     "s6_launch_spend": 80000,
 }

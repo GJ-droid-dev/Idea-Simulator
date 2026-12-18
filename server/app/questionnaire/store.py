@@ -219,27 +219,36 @@ class QuestionStore:
     #
     # Keyed by the *old* text, so a question someone has deliberately rewritten
     # since is left alone - only the original wording is replaced.
-    _CORRECTED_PROMPTS: Dict[str, Tuple[str, str]] = {
+    # Each entry is (every superseded wording, the wording to land on). A card
+    # can be reworded more than once - s6_monthly_bills has been through three
+    # versions - and an environment can be sitting on any of them, so listing
+    # one predecessor is not enough.
+    _CORRECTED_PROMPTS: Dict[str, Tuple[Tuple[str, ...], str]] = {
         # It feeds average_order_value, a selling price, but "enter your actual
         # price if you know it" sits next to a landed-cost question and invited
         # founders to type their cost into it.
         "s5_exact_aov": (
-            "What does a typical order come to? Enter your actual price if you know it.",
-            "What does a customer pay for one typical order? The price on the label - "
-            "GST included, before any discount.",
+            ("What does a typical order come to? Enter your actual price if you know it.",),
+            'What does a customer pay for one typical order? The price on the label - GST included, before any discount.',
         ),
-        # Both were follow-ups of "already selling" and are now asked of everyone
-        # (PROMOTED_TO_ROOT). Promoting a card does not reword it, so without
-        # these a launch plan gets asked, in the present tense, what it already
-        # pays and what already comes back to it.
+        # These two were follow-ups of "already selling" and are now asked of
+        # everyone (PROMOTED_TO_ROOT). Promoting a card does not reword it, so
+        # without this a launch plan gets asked, in the present tense, what it
+        # already pays and what already comes back to it.
         "s2_actual_returns": (
-            "Out of every 100 orders, how many come back to you?",
+            ("Out of every 100 orders, how many come back to you?",),
             'Out of every 100 orders, how many come back to you - refused at the door, or returned after delivery?',
         ),
         "s6_monthly_bills": (
-            "What do you pay every month whether you sell anything or not? "
-            "Rent, salaries, electricity, software, accounting.",
-            'What will you pay every month whether you sell anything or not? Rent, salaries, electricity, software, accounting.',
+            (
+                # the original, gated behind a store that already trades
+                "What do you pay every month whether you sell anything or not? "
+                "Rent, salaries, electricity, software, accounting.",
+                # what the promotion deploy shipped, before founder pay was asked
+                "What will you pay every month whether you sell anything or not? "
+                "Rent, salaries, electricity, software, accounting.",
+            ),
+            "What will you pay every month whether you sell anything or not? Rent, other people's salaries, electricity, software, accounting - but not your own pay, which is the next question.",
         ),
     }
 
@@ -253,7 +262,7 @@ class QuestionStore:
                     changed = True
 
             correction = self._CORRECTED_PROMPTS.get(card.question_id)
-            if correction and card.prompt == correction[0]:
+            if correction and card.prompt in correction[0]:
                 card.prompt = correction[1]
                 changed = True
         if changed:

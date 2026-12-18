@@ -36,6 +36,10 @@ export default function ScreenOurUnderstanding({
   const { twin, reality_checks, category_benchmark } = simData;
   const isNew = twin.mode === 'new_idea';
   const curr = twin.currency;
+  // Folded into fixed_monthly_bills by the mapper, and kept here only so this
+  // screen can say whether a wage is inside that number. A business run from
+  // home otherwise shows a profit that is really profit plus unpaid hours.
+  const founderPay = Number(twin.founder_monthly_pay) || 0;
   const [showBreakdown, setShowBreakdown] = useState(false);
 
   // The wording has to follow the figure, not the mode. These labels were picked by
@@ -324,6 +328,10 @@ export default function ScreenOurUnderstanding({
                 <div className="card-muted">
                   <div className="section-label" style={{ marginBottom: 6 }}>
                     {rowLabel(twin.fixed_monthly_bills, isNew ? 'Est. Monthly Bills' : 'Actual Monthly Bills', 'Monthly Bills')}
+                    <FieldHelp
+                      label="monthly bills"
+                      text="Everything you pay whether you sell anything or not - rent, other people's salaries, electricity, software, accounting. What you pay yourself is inside this figure too."
+                    />
                   </div>
                   <div className="num-input-box" style={{ width: '100%', justifyContent: 'space-between' }}>
                     <span>{curr === 'INR' ? '₹' : '$'}</span>
@@ -333,6 +341,11 @@ export default function ScreenOurUnderstanding({
                       value={Math.round(twin.fixed_monthly_bills.nominal)}
                       onChange={(e) => onParamChange('fixed_monthly_bills', Number(e.target.value))}
                     />
+                  </div>
+                  <div className="own-pay-note">
+                    {founderPay > 0
+                      ? `Includes ${fmtMoney(founderPay, curr)} a month for you.`
+                      : 'Nothing in here for your own time, so the profit below is before paying yourself.'}
                   </div>
                 </div>
               </div>

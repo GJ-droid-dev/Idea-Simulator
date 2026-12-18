@@ -439,15 +439,32 @@ def build_twin_from_state(
             is_unknown=False,
         )
 
+    # What the founder pays themselves belongs in fixed bills like any other wage.
+    # Folding it in keeps one bills term in the engine and one number to edit on
+    # the confirm screen; the bills question is worded to exclude it, so the two
+    # cannot be counted twice. 0 is a real answer and is kept as one - a business
+    # run from home otherwise books the founder's labour at nothing and reports
+    # the result as profit.
+    founder_pay = max(0.0, _safe_float(answers.get("s6_founder_pay"), 0.0))
     stated_bills = _safe_float(answers.get("s6_monthly_bills"), 0.0)
     bills_are_assumed = stated_bills <= 0
-    if stated_bills > 0:
+    if stated_bills > 0 or founder_pay > 0:
+        total_bills = max(0.0, stated_bills) + founder_pay
+        if stated_bills <= 0:
+            # Only the wage was given, so the rest of the bills stay a benchmark
+            # and the total is still partly ours. Say so.
+            total_bills = bills.nominal + founder_pay
+            note = "A category average for your bills, plus what you pay yourself"
+        elif founder_pay > 0:
+            note = "Your own monthly bills, including what you pay yourself"
+        else:
+            note = "Your own monthly bills, with nothing in them for your own time"
         bills = ParameterValue(
-            nominal=stated_bills,
-            min_val=stated_bills * 0.9,
-            max_val=stated_bills * 1.15,
+            nominal=total_bills,
+            min_val=total_bills * 0.9,
+            max_val=total_bills * 1.15,
             provenance=ProvenanceSource.ACTUAL_30D,
-            source_note="Your own monthly bills",
+            source_note=note,
             is_unknown=False,
         )
 
@@ -904,6 +921,7 @@ def build_twin_from_state(
         forward_shipping_cost=fwd_ship,
         reverse_shipping_cost=rev_ship,
         fixed_monthly_bills=bills,
+        founder_monthly_pay=founder_pay,
         marketplace_take_rate_pct=mkt_fee,
         paid_traffic_share=paid_traffic_share,
         assumed_fields=[
