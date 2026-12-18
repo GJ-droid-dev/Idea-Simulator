@@ -149,3 +149,61 @@ def test_a_lakh_answer_survives_the_whole_turn():
     result = _turn("2 lakh")
     assert result.answers["s2_actual_marketing"] == pytest.approx(200000)
     assert not result.assistant_message.strip()
+
+
+# --------------------------------------------------------------------------
+# 3. the same units, through the free-text extractor
+# --------------------------------------------------------------------------
+#
+# Same blind spot, different route in. The binding path above reads a reply to
+# the question on screen; this one reads a sentence and pulls slots out of it.
+# "my price is 2 lakh" set an average order value of 2.
+
+
+from app.questionnaire.mapper import parse_free_text_metrics  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    "sentence,slot,expected",
+    [
+        ("my price is 2 lakh", "average_order_value", 200000),
+        ("my price is 1200", "average_order_value", 1200),
+        ("aov of 25k", "average_order_value", 25000),
+        ("₹1.5 lakh product", "average_order_value", 150000),
+        ("i get 25k visitors a month", "monthly_visitors", 25000),
+        ("i get 18000 visitors a month", "monthly_visitors", 18000),
+        ("50 orders a day", "daily_packing_limit", 50),
+        ("2 lakh orders a day", "daily_packing_limit", 200000),
+        ("starting with 3 lakh capital", "starting_cash", 300000),
+        ("starting with 300000 capital", "starting_cash", 300000),
+        ("budget of 80k", "starting_cash", 80000),
+    ],
+)
+def test_the_extractor_reads_an_amount_at_its_real_size(sentence, slot, expected):
+    assert parse_free_text_metrics(sentence).get(slot) == pytest.approx(expected)
+
+
+def test_a_percentage_is_never_scaled_by_a_neighbouring_word():
+    assert parse_free_text_metrics("14% returns")["return_rate"] == pytest.approx(0.14)
+
+
+def test_a_weight_is_not_an_amount_of_money():
+    """The word boundary that keeps "kg" from reading as "k"."""
+    extracted = parse_free_text_metrics("i use 25 kg of wax a month")
+    assert "average_order_value" not in extracted
+    assert "starting_cash" not in extracted
+
+
+def test_both_paths_share_one_table():
+    """Two copies of this table is how they drift apart again."""
+    from app.questionnaire import mapper, tracker
+
+    assert tracker.SCALE_WORDS is mapper.SCALE_WORDS
+
+
+def test_the_capstone_brief_still_reads_correctly():
+    """The demo types plain numbers - this must not have moved them."""
+    extracted = parse_free_text_metrics(
+        "A typical order is about 1200 rupees and i get 18000 visitors a month"
+    )
+    assert extracted["monthly_visitors"] == pytest.approx(18000)

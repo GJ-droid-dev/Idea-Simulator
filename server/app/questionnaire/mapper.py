@@ -40,6 +40,49 @@ def _safe_float(val: Any, default: float) -> float:
     return default
 
 
+# How this market writes amounts. "2 lakh" read as 2 is not a near miss - it is a
+# figure five orders of magnitude out, recorded silently and wearing the
+# founder's own provenance, on a number nothing downstream will question.
+#
+# Shared with tracker.py, which binds a typed reply to the question on screen.
+# Same blind spot, different route in, so one table serves both.
+#
+# Bare "m" is deliberately absent: too easily metres, or a stray initial.
+SCALE_WORDS: Dict[str, float] = {
+    "k": 1_000.0,
+    "thousand": 1_000.0,
+    "thousands": 1_000.0,
+    "lakh": 100_000.0,
+    "lakhs": 100_000.0,
+    "lac": 100_000.0,
+    "lacs": 100_000.0,
+    "crore": 10_000_000.0,
+    "crores": 10_000_000.0,
+    "cr": 10_000_000.0,
+    "million": 1_000_000.0,
+    "mn": 1_000_000.0,
+}
+
+# The word boundary is what keeps "25 kg" at 25 and "25 crates" off thirty million.
+SCALE_AFTER_NUMBER = re.compile(
+    r"\s*(" + "|".join(sorted(SCALE_WORDS, key=len, reverse=True)) + r")\b"
+)
+
+# Drop-in for a pattern that has to keep matching when a scale word sits between
+# the number and the word identifying it - "25k visitors", "2 lakh orders a day".
+# Non-capturing, so group(1) stays the number and _amount still finds the scale.
+_SCALE_OPT = r"(?:\s*(?:" + "|".join(sorted(SCALE_WORDS, key=len, reverse=True)) + r")\b)?"
+
+
+def _amount(text: str, match: "re.Match", group: int = 1) -> float:
+    """The captured number, times whatever scale word is written right after it."""
+    value = float(match.group(group).replace(",", ""))
+    scale = SCALE_AFTER_NUMBER.match(text[match.end(group) : match.end(group) + 12])
+    if scale:
+        value *= SCALE_WORDS[scale.group(1)]
+    return value
+
+
 def parse_free_text_metrics(text: str) -> Dict[str, Any]:
     """Deterministic NLP/regex extractor for concrete numbers and domain cues in user messages."""
     t = (text or "").lower()
@@ -111,33 +154,30 @@ def parse_free_text_metrics(text: str) -> Dict[str, Any]:
         extracted["business_type_hint"] = "direct_selling"
 
     # Visitors
-    vis_m = re.search(r"(\d[\d,]*\.?\d*)\s*(k)?\s*(?:monthly\s*)?(?:store\s*)?visitors", t)
+    vis_m = re.search(r"(\d[\d,]*\.?\d*)" + _SCALE_OPT + r"\s*(?:monthly\s*)?(?:store\s*)?visitors", t)
     if vis_m:
-        val = float(vis_m.group(1).replace(",", ""))
-        if vis_m.group(2) == "k":
-            val *= 1000
-        extracted["monthly_visitors"] = val
+        extracted["monthly_visitors"] = _amount(t, vis_m)
 
     # Packing limit / orders per day
-    pack_m = re.search(r"(\d[\d,]*)\s*(?:orders|boxes|units)\s*(?:/|per|a)\s*day", t)
+    pack_m = re.search(r"(\d[\d,]*)" + _SCALE_OPT + r"\s*(?:orders|boxes|units)\s*(?:/|per|a)\s*day", t)
     if pack_m:
-        extracted["daily_packing_limit"] = float(pack_m.group(1).replace(",", ""))
+        extracted["daily_packing_limit"] = _amount(t, pack_m)
 
     # AOV
     aov_m = re.search(r"(?:aov|order\s*(?:size|value)|price(?:\s*point)?(?:\s*is)?)\s*(?:of\s*|at\s*)?[$₹]?\s*(\d[\d,]*\.?\d*)", t)
     if not aov_m:
-        aov_m = re.search(r"(\d[\d,]*\.?\d*)\s*[$₹]?\s*aov", t)
+        aov_m = re.search(r"(\d[\d,]*\.?\d*)" + _SCALE_OPT + r"\s*[$₹]?\s*aov", t)
     if not aov_m:
-        aov_m = re.search(r"[$₹]\s*(\d[\d,]*\.?\d*)\s*(?:legging|product|order|aov|set|unit|pack|serum|item|kit|box|bundle|natural)", t)
+        aov_m = re.search(r"[$₹]\s*(\d[\d,]*\.?\d*)" + _SCALE_OPT + r"\s*(?:legging|product|order|aov|set|unit|pack|serum|item|kit|box|bundle|natural)", t)
     if aov_m:
-        extracted["average_order_value"] = float(aov_m.group(1).replace(",", ""))
+        extracted["average_order_value"] = _amount(t, aov_m)
 
     # CAC
     cac_m = re.search(r"(?:cac|ad\s*cost(?:\s*per\s*customer)?)\s*(?:of\s*)?[$₹]?\s*(\d[\d,]*\.?\d*)", t)
     if not cac_m:
-        cac_m = re.search(r"[$₹]\s*(\d[\d,]*\.?\d*)\s*(?:test\s*ads?|cac|per\s*customer)", t)
+        cac_m = re.search(r"[$₹]\s*(\d[\d,]*\.?\d*)" + _SCALE_OPT + r"\s*(?:test\s*ads?|cac|per\s*customer)", t)
     if cac_m:
-        extracted["customer_acquisition_cost"] = float(cac_m.group(1).replace(",", ""))
+        extracted["customer_acquisition_cost"] = _amount(t, cac_m)
 
     # Return rate
     ret_m = re.search(r"(\d+\.?\d*)\s*%\s*(?:return|returns|rto)", t)
@@ -145,12 +185,9 @@ def parse_free_text_metrics(text: str) -> Dict[str, Any]:
         extracted["return_rate"] = float(ret_m.group(1)) / 100.0
 
     # Starting cash
-    cash_m = re.search(r"(?:starting\s*(?:with|cash)|capital|budget)\s*(?:of\s*)?[$₹]?\s*(\d[\d,]*\.?\d*)\s*(k)?", t)
+    cash_m = re.search(r"(?:starting\s*(?:with|cash)|capital|budget)\s*(?:of\s*)?[$₹]?\s*(\d[\d,]*\.?\d*)", t)
     if cash_m:
-        val = float(cash_m.group(1).replace(",", ""))
-        if cash_m.group(2) == "k":
-            val *= 1000
-        extracted["starting_cash"] = val
+        extracted["starting_cash"] = _amount(t, cash_m)
 
     return extracted
 
