@@ -224,3 +224,32 @@ gating it forever. Add the id to `PROMOTED_TO_ROOT`, which rewrites the gating o
 load and leaves wording, options and order alone. Three things now need that
 treatment - `RETIRED_QUESTION_IDS`, `_CORRECTED_PROMPTS`, `PROMOTED_TO_ROOT` - so
 assume any catalog change that is not a brand-new card needs one.
+
+## "Did we learn anything" is not "did the extractor return anything"
+
+`parse_free_text_metrics` reads a category and a stage out of almost any
+sentence, whether or not they are already answered. So a guard written as
+`not extracted` means "the message contained words" and never "the message told
+us something". Typing "Home decor" at a question about ad spend returned both
+slots, already known, and that was enough to suppress the explanation the
+founder needed - the question came back in silence with nothing recorded.
+
+Compare the answers a turn produced against the ones it was given. `answers`
+starts as `dict(payload.answers)`, so anything added or changed came from this
+message, and that is the only honest test of whether a reply moved the model on.
+
+## Read the units this market actually writes in
+
+`25k`, `25 thousand`, `2 lakh`, `1.5 crore`. A bare number regex reads those as
+25, 25, 2 and 1.5, and the binding path then records the figure *with the
+founder's own provenance on it* - three to five orders of magnitude out, on a
+number nothing downstream will question. That is strictly worse than recording
+nothing, because an unanswered question still shows as ours.
+
+Take the scale word that follows a number, with a word boundary: `25 kg` is 25
+and `25 crates` is not thirty million. Leave bare `m` alone - metres, or an
+initial. Percentage bands must stay unscaled.
+
+The same blind spot exists separately in `parse_free_text_metrics`, which is
+about ten regexes each capturing their own number, some with a `(k)?` group and
+most without. Any new number regex there needs the same treatment.
