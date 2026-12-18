@@ -249,3 +249,32 @@ def test_both_questions_have_a_not_sure_escape():
     for qid in PROMOTED_TO_ROOT:
         card = QUESTION_CATALOG[qid]
         assert any(o.is_not_sure for o in card.options), qid
+
+
+def test_promoting_a_card_also_rewords_it_on_a_deployed_store(tmp_path):
+    """Promotion and wording are two separate migrations, and the first deploy of
+    this change shipped only the first - production ended up asking a founder with
+    no shop, in the present tense, what already comes back to them."""
+    path = tmp_path / "questions.json"
+    live = {
+        "s2_actual_returns": "Out of every 100 orders, how many come back to you?",
+        "s6_monthly_bills": (
+            "What do you pay every month whether you sell anything or not? "
+            "Rent, salaries, electricity, software, accounting."
+        ),
+    }
+    cards = []
+    for qid, prompt in live.items():
+        card = QUESTION_CATALOG[qid].model_copy(deep=True)
+        card.prompt = prompt
+        cards.append(json.loads(card.model_dump_json()))
+    path.write_text(json.dumps({"questions": cards}))
+
+    migrated = QuestionStore(path).as_dict()
+    for qid in live:
+        assert migrated[qid].prompt == QUESTION_CATALOG[qid].prompt, qid
+
+
+def test_the_bills_question_asks_a_plan_what_it_will_pay_not_what_it_pays():
+    prompt = QUESTION_CATALOG["s6_monthly_bills"].prompt
+    assert prompt.startswith("What will you pay")

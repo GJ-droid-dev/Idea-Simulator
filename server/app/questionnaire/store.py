@@ -228,6 +228,19 @@ class QuestionStore:
             "What does a customer pay for one typical order? The price on the label - "
             "GST included, before any discount.",
         ),
+        # Both were follow-ups of "already selling" and are now asked of everyone
+        # (PROMOTED_TO_ROOT). Promoting a card does not reword it, so without
+        # these a launch plan gets asked, in the present tense, what it already
+        # pays and what already comes back to it.
+        "s2_actual_returns": (
+            "Out of every 100 orders, how many come back to you?",
+            'Out of every 100 orders, how many come back to you - refused at the door, or returned after delivery?',
+        ),
+        "s6_monthly_bills": (
+            "What do you pay every month whether you sell anything or not? "
+            "Rent, salaries, electricity, software, accounting.",
+            'What will you pay every month whether you sell anything or not? Rent, salaries, electricity, software, accounting.',
+        ),
     }
 
     def _apply_wording_fixes(self) -> None:
