@@ -16,7 +16,13 @@ from app.models.schemas import (
     InferredAnswer,
     InteractivePromptCard,
 )
-from app.questionnaire.mapper import build_twin_from_state, infer_answers_from_text, parse_free_text_metrics
+from app.questionnaire.mapper import (
+    SCALE_AFTER_NUMBER,
+    SCALE_WORDS,
+    build_twin_from_state,
+    infer_answers_from_text,
+    parse_free_text_metrics,
+)
 from app.questionnaire.store import question_store
 
 
@@ -196,26 +202,6 @@ def _collect_inferred(
 
 _NUM_IN_TEXT = re.compile(r"-?\d[\d,]*\.?\d*")
 
-# What a number may be multiplied by when the word comes straight after it.
-_SCALE_WORDS = {
-    "k": 1_000.0,
-    "thousand": 1_000.0,
-    "thousands": 1_000.0,
-    "lakh": 100_000.0,
-    "lakhs": 100_000.0,
-    "lac": 100_000.0,
-    "lacs": 100_000.0,
-    "crore": 10_000_000.0,
-    "crores": 10_000_000.0,
-    "cr": 10_000_000.0,
-    "million": 1_000_000.0,
-    "mn": 1_000_000.0,
-}
-_SCALE_AFTER_NUMBER = re.compile(
-    r"\s*(" + "|".join(sorted(_SCALE_WORDS, key=len, reverse=True)) + r")\b"
-)
-
-
 def _numbers_in(text: str) -> List[float]:
     """Numbers in a typed reply, with the scale word that follows them.
 
@@ -233,9 +219,9 @@ def _numbers_in(text: str) -> List[float]:
         except ValueError:
             continue
         trailing = (text or "")[match.end() : match.end() + 12].lower()
-        scale = _SCALE_AFTER_NUMBER.match(trailing)
+        scale = SCALE_AFTER_NUMBER.match(trailing)
         if scale:
-            value *= _SCALE_WORDS[scale.group(1)]
+            value *= SCALE_WORDS[scale.group(1)]
         out.append(value)
     return out
 
