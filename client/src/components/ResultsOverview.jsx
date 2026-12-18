@@ -195,7 +195,12 @@ export default function ResultsOverview({ simData, onSeeLeaks, onBackToIdea }) {
                 <td>
                   Orders fall to break-even
                   <small>
-                    {breakeven != null ? `${breakeven} orders a month, against ${orders} today` : 'not reached at these numbers'}
+                    {/* "against 324 today" told a founder who has not opened yet what
+                        they are selling today, which is nothing. The figure is the
+                        rate the plan is built on, reached in month 4. */}
+                    {breakeven != null
+                      ? `${breakeven} orders a month, against ${orders} ${twin.mode === 'new_idea' ? 'at your full rate' : 'today'}`
+                      : 'not reached at these numbers'}
                   </small>
                 </td>
                 <td className={cushionPct != null && cushionPct >= 25 ? 'ok' : 'bad'}>

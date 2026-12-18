@@ -69,3 +69,40 @@ describe('ResultsOverview', () => {
     expect(buttons.length).toBeGreaterThan(0);
   });
 });
+
+describe('the break-even line speaks the right tense', () => {
+  /* This card only renders for a business that makes money, and the shipped
+     fixture is a loss-making store - break-even is -1 there and the whole
+     "how much has to go wrong" section is skipped. */
+  const profitable = {
+    ...simData,
+    breakeven_path: { ...simData.breakeven_path, is_profitable: true },
+    baseline: {
+      ...simData.baseline,
+      net_monthly_profit: 113130,
+      breakeven_orders: 68,
+      orders_shipped: 324,
+    },
+  };
+  const render_ = (mode) =>
+    render(
+      <ResultsOverview
+        simData={{ ...profitable, twin: { ...simData.twin, mode } }}
+        onSeeLeaks={noop}
+        onBackToIdea={noop}
+      />,
+    );
+
+  it('says "today" for a store that is already trading', () => {
+    const { container } = render_('running_business');
+    expect(container.textContent).toMatch(/against 324 today/);
+  });
+
+  it('does not tell a business that has not opened what it sells today', () => {
+    // It sells nothing today. 324 is the rate the plan is built on, and the
+    // projection does not reach it until month 4.
+    const { container } = render_('new_idea');
+    expect(container.textContent).not.toMatch(/against 324 today/);
+    expect(container.textContent).toMatch(/against 324 at your full rate/);
+  });
+});
