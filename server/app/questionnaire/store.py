@@ -8,7 +8,12 @@ from typing import Dict, List, Tuple, Optional
 
 from app.config import data_file
 from app.models.schemas import InteractivePromptCard
-from app.questionnaire.catalog import CORE_SEQUENCE, QUESTION_CATALOG, RETIRED_QUESTION_IDS
+from app.questionnaire.catalog import (
+    CORE_SEQUENCE,
+    PROMOTED_TO_ROOT,
+    QUESTION_CATALOG,
+    RETIRED_QUESTION_IDS,
+)
 from app.storage import quarantine_corrupt_file
 
 DATA_FILE = data_file("questions.json")
@@ -21,9 +26,7 @@ DEFAULT_TRIGGER_MAP: Dict[str, str] = {
     # already trading is two options on the stage card, not one, and both of them
     # own figures the app would otherwise guess at.
     "s2_actual_orders": "already_selling,existing_expanding",
-    "s2_actual_returns": "already_selling,existing_expanding",
     "s2_actual_marketing": "already_selling,existing_expanding",
-    "s6_monthly_bills": "already_selling,existing_expanding",
     # Cash on delivery and GST slabs are India-specific questions.
     "s1_cod_share": "local_india,multi_city_india,pan_india",
     "s5_gst_rate": "local_india,multi_city_india,pan_india",
@@ -122,6 +125,7 @@ class QuestionStore:
 
         self._questions = kept
         self._retire_withdrawn_questions()
+        self._promote_follow_ups_to_root()
         self._reconcile_with_catalog()
         self._apply_wording_fixes()
         if unreadable and not self._questions:
@@ -143,6 +147,30 @@ class QuestionStore:
             if qid in self._questions:
                 del self._questions[qid]
                 changed = True
+        if changed:
+            self._save()
+
+    def _promote_follow_ups_to_root(self) -> None:
+        """Stops asking a now-universal question only of a business already trading.
+
+        Reconciling leaves every existing card exactly as written, which protects
+        an admin's wording and also froze these two behind an "already selling"
+        trigger in every environment that had booted once. A launch plan was
+        therefore never asked what it would pay each month, nor what share of
+        orders it expected back, and silently took an assumed 48,000 and the
+        category's 14%.
+
+        Only the gating is rewritten. Wording, options and order stay as found.
+        """
+        changed = False
+        for qid in PROMOTED_TO_ROOT:
+            card = self._questions.get(qid)
+            if card is None or not card.is_follow_up:
+                continue
+            card.is_follow_up = False
+            card.parent_question_id = None
+            card.trigger_option_id = None
+            changed = True
         if changed:
             self._save()
 
