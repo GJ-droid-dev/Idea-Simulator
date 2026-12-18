@@ -421,9 +421,14 @@ def build_twin_from_state(
             is_unknown=False,
         )
 
-    # Figures a store that is already trading has, and was being handed averages for.
+    # Asked of everyone now, launch plans included. Until they were, a plan was
+    # handed the category's return rate and 48,000 of bills and shown both as its
+    # own - 14% is ruinous for anything made to order, and the bills decide
+    # whether month 1 reads as a profit. Both still fall back to a benchmark when
+    # the founder says "not sure", so both have to say so on the screen.
     returns_map = {"under_5": 0.03, "5_10": 0.075, "10_20": 0.15, "20_35": 0.275, "above_35": 0.45}
     stated_returns = returns_map.get(answers.get("s2_actual_returns"))
+    return_rate_is_assumed = stated_returns is None
     if stated_returns:
         ret_rate = ParameterValue(
             nominal=stated_returns,
@@ -435,6 +440,7 @@ def build_twin_from_state(
         )
 
     stated_bills = _safe_float(answers.get("s6_monthly_bills"), 0.0)
+    bills_are_assumed = stated_bills <= 0
     if stated_bills > 0:
         bills = ParameterValue(
             nominal=stated_bills,
@@ -911,6 +917,8 @@ def build_twin_from_state(
                 ("repeat_order_share", repeat_share_is_assumed),
                 ("cod_ratio", cod_ratio_is_assumed),
                 ("gst_rate_pct", gst_is_assumed),
+                ("return_rate", return_rate_is_assumed),
+                ("fixed_monthly_bills", bills_are_assumed),
             )
             if assumed
         ],

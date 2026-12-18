@@ -390,10 +390,13 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
         question_id="s2_actual_returns",
         stage=2,
         stage_title="Your Real Numbers",
-        prompt="Out of every 100 orders, how many come back to you?",
+        # Asked of everyone. This used to be a follow-up of "already selling", so a
+        # launch plan silently took the category benchmark - 14% for home decor,
+        # ruinous for anything made to order. The wording has to carry both
+        # readings now: the same card goes to a shop with a year of data and to
+        # an idea with none.
+        prompt="Out of every 100 orders, how many come back to you - refused at the door, or returned after delivery?",
         selection_type="single_choice",
-        is_follow_up=True,
-        parent_question_id="s1_stage",
         options=[
             OptionItem(id="under_5", label="Under 5", description="Almost nothing comes back"),
             OptionItem(id="5_10", label="About 5 to 10"),
@@ -420,13 +423,15 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
         question_id="s6_monthly_bills",
         stage=6,
         stage_title="Your Real Numbers",
-        prompt="What do you pay every month whether you sell anything or not? Rent, salaries, electricity, software, accounting.",
+        # Asked of everyone. A launch plan was handed an assumed 48,000 and never
+        # asked, so a founder who knows they will pay two people 10,000 each had
+        # nowhere to say so - and that figure decides whether month 1 is a profit
+        # or a loss.
+        prompt="What will you pay every month whether you sell anything or not? Rent, salaries, electricity, software, accounting.",
         selection_type="numeric",
         numeric_unit="currency",
         numeric_min=0,
-        numeric_placeholder="e.g. 48000",
-        is_follow_up=True,
-        parent_question_id="s1_stage",
+        numeric_placeholder="e.g. 30000",
         options=[OptionItem(id="not_sure", label="Not sure", is_not_sure=True)],
     ),
     # Cash on delivery decides more of an Indian month than almost anything else -
@@ -478,6 +483,14 @@ QUESTION_CATALOG: Dict[str, InteractivePromptCard] = {
 # them will get wrong.
 RETIRED_QUESTION_IDS: set[str] = {"s5_gst_rate"}
 
+# Questions that used to be follow-ups and are now asked of everyone.
+#
+# The same trap as RETIRED_QUESTION_IDS, from the other side: the store keeps
+# every existing card exactly as written, so flipping is_follow_up here reaches a
+# fresh environment and nothing else. Any environment that has booted once would
+# go on gating these behind "already selling" forever.
+PROMOTED_TO_ROOT: set[str] = {"s2_actual_returns", "s6_monthly_bills"}
+
 
 # Ordered core questions to surface selectively when not yet covered by user text
 CORE_SEQUENCE: List[str] = [
@@ -492,11 +505,13 @@ CORE_SEQUENCE: List[str] = [
     "s5_aov_range",  # dynamically resolves to _inr or _usd
     "s5_margin_range",
     "s5_packing_capacity",
+    "s2_actual_returns",
     # Asked, not assumed. Opening cash is the founder's own fact and nothing can derive
     # it. Setup cost used to be asked too, and is now worked out from what they sell, how
     # they sell it and what a customer costs - a better figure than the round number that
     # question invited, and one less thing to answer. It stays editable on Our
     # Understanding, where the four lines behind it are shown.
     "s6_paid_traffic_share",
+    "s6_monthly_bills",
     "s6_starting_capital",
 ]

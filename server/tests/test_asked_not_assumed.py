@@ -259,12 +259,21 @@ def test_the_reported_kitchen_storage_case():
     assert twin.starting_cash == 200000.0
     assert twin.paid_traffic_share == 0.0
     assert twin.cod_ratio == 0.75
-    # The GST slab is the one thing left here that is ours rather than theirs,
-    # and deliberately so: nobody is asked to classify their own product against
-    # a tax schedule when the category and the price already settle it. It is
-    # marked assumed so the confirm screen can say we chose it and let them
-    # change it - see test_demo_run_fixes.py.
-    assert twin.assumed_fields == ["gst_rate_pct"]
+    # Three figures here are ours rather than theirs, and each says so.
+    #
+    # The GST slab is deliberate: nobody is asked to classify their own product
+    # against a tax schedule when the category and the price already settle it.
+    #
+    # The other two are this walk's own doing - it answers neither the bills
+    # question nor the returns question, so both fall back to a benchmark. They
+    # are listed here because a benchmark must never wear the founder's badge on
+    # the confirm screen; answer either one and it leaves this list. See
+    # test_launch_plan_can_state_its_costs.py.
+    assert sorted(twin.assumed_fields) == [
+        "fixed_monthly_bills",
+        "gst_rate_pct",
+        "return_rate",
+    ]
 
     result = run_full_simulation(twin)
     assert result.baseline.ad_spend == 0.0
@@ -628,12 +637,37 @@ def test_a_trading_store_is_asked_for_its_own_figures(stage):
 
 
 def test_an_idea_is_not_asked_for_figures_it_cannot_have():
-    """A founder with no shop has no returns rate and no ad spend. Asking would
-    only invite a guess, and a guess wearing a founder's provenance is worse than
-    an honest benchmark."""
+    """A founder with no shop cannot count last month's orders or ad spend.
+    Asking would only invite a guess, and a guess wearing a founder's provenance
+    is worse than an honest benchmark.
+
+    Two questions used to be on this list and have moved to the one below.
+    The rule this test defends is about *measurements* - what a month of trading
+    produced - not about every figure a shop happens to know. Orders and ad spend
+    are measurements. What you will pay in rent and wages is a decision a founder
+    has already made, and whether a made-to-order product comes back is a property
+    of the product.
+    """
     asked = _walk("just_idea", "pan_india")
-    for qid in ("s2_actual_orders", "s2_actual_returns", "s2_actual_marketing", "s6_monthly_bills"):
+    for qid in ("s2_actual_orders", "s2_actual_marketing"):
         assert qid not in asked, f"{qid} asked of someone with nothing to report"
+
+
+def test_an_idea_is_asked_what_it_will_pay_and_what_will_come_back():
+    """The other half of the rule above, and the costlier half to get wrong.
+
+    These two were follow-ups of "already selling", so a launch plan was handed
+    48,000 of bills and the category's 14% returns and shown both as its own. A
+    founder paying two people 10,000 each had nowhere to say so, and that figure
+    decides whether month 1 reads as a profit or a loss.
+
+    The guess-wearing-provenance objection is answered by the provenance, not by
+    refusing to ask: "not sure" keeps the benchmark and lands in assumed_fields,
+    so the screen still says the figure is ours.
+    """
+    asked = _walk("just_idea", "pan_india")
+    for qid in ("s2_actual_returns", "s6_monthly_bills"):
+        assert qid in asked, f"{qid} still gated behind a shop that already trades"
 
 
 def test_cash_on_delivery_is_asked_in_india_and_nowhere_else():

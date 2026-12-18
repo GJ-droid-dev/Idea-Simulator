@@ -192,3 +192,35 @@ Two traps, both of which this code fell into:
 - A probe run from outside `server/` needs `PYTHONPATH=server`.
 - `server/app/data/questions.json` is local runtime data rewritten on reload. Keep it
   unstaged; never `git add server/app` wholesale.
+
+## A question gated behind a stage is a question nobody audits
+
+`s2_actual_returns` and `s6_monthly_bills` were follow-ups of "already selling".
+Every launch plan was therefore handed the category's return rate and an assumed
+48,000 of bills, and the confirm screen showed both as the founder's own. A
+founder paying two people 10,000 each had nowhere in the questionnaire to say so
+- and that figure decides whether month 1 reads as a profit or a loss.
+
+The reasoning that put them there was sound and is still in the tests: a founder
+with no shop cannot count last month's orders, and a guess wearing a founder's
+provenance is worse than an honest benchmark. The flaw is in the word *actual*.
+Orders shipped and ad spend are **measurements** - a month of trading produced
+them. Rent and wages are a **decision the founder has already made**, and whether
+a made-to-order product comes back is a **property of the product**. Only
+measurements belong behind a trading stage.
+
+Before gating a card on `s1_stage`, ask which of the three it is. If it is not a
+measurement, ask it of everyone and word it for both readings ("What *will* you
+pay every month" covers the plan and the shop).
+
+The guess objection is answered by provenance, not by silence: "not sure" keeps
+the benchmark and lands in `assumed_fields`, so the screen still says the figure
+is ours. A question that cannot be answered "not sure" should not be promoted.
+
+Promoting one needs the same migration as retiring one. `_reconcile_with_catalog`
+only ever adds, so flipping `is_follow_up` in the catalog reaches a fresh
+environment and nothing else - every environment that had booted once would go on
+gating it forever. Add the id to `PROMOTED_TO_ROOT`, which rewrites the gating on
+load and leaves wording, options and order alone. Three things now need that
+treatment - `RETIRED_QUESTION_IDS`, `_CORRECTED_PROMPTS`, `PROMOTED_TO_ROOT` - so
+assume any catalog change that is not a brand-new card needs one.
