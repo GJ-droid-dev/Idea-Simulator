@@ -2430,3 +2430,13 @@ input[type='range'] {
 @media (prefers-reduced-motion: reduce) {
   .gst-slab { transition: none; }
 }
+
+/* Says whether the founder's own wage is inside Monthly Bills. Quiet, because
+   it is a caption on a number, but always present - "nothing for your own time"
+   is as much a fact as a figure. */
+.own-pay-note {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-soft, #78716c);
+}

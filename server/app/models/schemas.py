@@ -126,6 +126,15 @@ class BusinessDigitalTwin(BaseModel):
     cogs_percentage: ParameterValue  # decimal e.g. 0.35 = 35% (derived from landed cost when set)
     landed_unit_cost: Optional[ParameterValue] = None
     landed_cost_breakdown: Optional[LandedUnitCostBreakdown] = None
+
+    # What the founder draws for themselves, already inside fixed_monthly_bills.
+    #
+    # It is folded in rather than charged separately so the engine has one bills
+    # term and the confirm screen has one number to edit. This field is kept only
+    # so the screen can say whether a wage is in that number at all - a business
+    # run from home otherwise reports a profit that is really profit plus the
+    # founder's uncosted labour, and nothing on screen would say which.
+    founder_monthly_pay: float = Field(default=0.0, ge=0)
     discount_rate_pct: float = Field(default=0.0, ge=0.0, le=0.75)
     prepaid_discount_pct: float = Field(default=0.0, ge=0.0, le=0.50)
     gst_rate_pct: float = Field(default=0.0, ge=0.0, le=0.50)
