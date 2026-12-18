@@ -32,19 +32,21 @@ if you paste it all in.
 | 6 | How will you source your products? | **Own manufacturing / in-house** |
 | 7 | How will you sell? | **Instagram / WhatsApp** |
 | 8 | What evidence do you have? | **Pre-orders / waitlist** |
-| 9 | How large is the market? | **Medium (1–10 Lakh)** |
-| 10 | How closely validated with customers? | **Interviewed 6–20 people** |
-| 11 | How often will a customer buy? | **Every 3–6 months** |
-| 12 | What makes you stand out? | **Better personalization / experience** |
-| 13 | How crowded is the market? | **Emerging, limited competition** |
-| 14 | Expected AOV? | **₹1,000 – ₹2,500** |
-| 15 | What does a customer pay for one order? | **1200** |
-| 16 | Gross margin before ads & shipping? | **55% – 75%** |
-| 17 | Regular discounts? | **No discounts (0%)** |
-| 18 | Orders you can pack a day? | **25 to 50** |
-| 19 | How do customers find you? | **A little paid** |
-| 20 | Money available right now? | **300000** |
+| 9 | Out of 100 orders, how many come back? | **Under 5** |
+| 10 | How large is the market? | **Medium (1–10 Lakh)** |
+| 11 | How closely validated with customers? | **Interviewed 6–20 people** |
+| 12 | How often will a customer buy? | **Every 3–6 months** |
+| 13 | What makes you stand out? | **Better personalization / experience** |
+| 14 | How crowded is the market? | **Emerging, limited competition** |
+| 15 | Expected AOV? | **₹1,000 – ₹2,500** |
+| 16 | What does a customer pay for one order? | **1200** |
+| 17 | Gross margin before ads & shipping? | **55% – 75%** |
+| 18 | Regular discounts? | **No discounts (0%)** |
+| 19 | Orders you can pack a day? | **25 to 50** |
+| 20 | How do customers find you? | **A little paid** |
 | 21 | One-off setup spend? | **80000** |
+| 22 | What will you pay every month? | **30000** |
+| 23 | Money available right now? | **300000** |
 
 **Why these are defensible, if challenged**
 
@@ -53,7 +55,7 @@ if you paste it all in.
   ₹1,800/L), colour ₹2, decoration ₹25 — plus a ₹100 luxury box. **₹149 a candle, ₹298 an
   order.**
 - That is 29.3% of the ex-GST price, so a **55–75% band** is the honest answer at question
-  16. Not "above 75%" — the box is two thirds of your unit cost and it keeps you out of
+  17. Not "above 75%" — the box is two thirds of your unit cost and it keeps you out of
   that band.
 - *Emerging market* and *a little paid* hold acquisition cost at ₹488. Against a ₹1,200
   order that works; it would not against a ₹600 one.
@@ -62,63 +64,55 @@ if you paste it all in.
 
 ---
 
-## 3. The four beats on the Understanding screen
+## 3. The two beats on the Understanding screen
 
-This is the demo. Each is one edit and the numbers move live.
+The questionnaire now carries the wages and the return rate, so only one figure
+is left to correct by hand.
 
 | | Net / month | Margin | Per order | Breakeven | Month 1 | 12-month |
 |---|---:|---:|---:|---:|---:|---:|
-| **Beat 1** — straight after the questions | ₹35,388 | 9.1% | ₹109 | 187 of 324 | −₹18,814 | ₹656,036 |
-| **Beat 2** — landed cost → **298** | ₹52,107 | 13.4% | ₹161 | 156 | −₹12,962 | ₹870,492 |
-| **Beat 3** — monthly bills → **30000** | ₹70,107 | 18.0% | ₹216 | 98 | **+₹5,038** | ₹1,086,492 |
-| **Beat 4** — returns → **3** | **₹97,473** | **25.1%** | ₹301 | 77 | ₹14,616 | ₹1,437,505 |
+| **Beat 1** — straight from the questions | ₹79,701 | 20.5% | ₹246 | 89 of 324 | ₹8,395 | ₹1,209,543 |
+| **Beat 2** — landed cost → **298** | **₹97,473** | **25.1%** | ₹301 | 77 | ₹14,616 | ₹1,437,505 |
 
-**Beat 1.** A margin band is a band, so the app puts landed cost at ₹356. Say it is a
-benchmark, not yours. Month 1 is a loss here — do not hide it, you are about to fix it.
+**Beat 1.** Month 1 is already a profit, because the ₹30,000 of real bills went in
+as an answer rather than being assumed at ₹48,000. The one figure still ours is
+landed cost at ₹356 — a margin band is a band.
 
-**Beat 2.** Edit *Landed Cost per Unit* to **298** — two candles at ₹149. The badge on that
-row flips from `2024–25 INDUSTRY AVG` to `YOUR INPUT`.
+**Beat 2.** Edit *Landed Cost per Unit* to **298** — two candles at ₹149. Lands on
+**25.1%**, which is the margin you calculated by hand before any of this was
+built. The badge on that row flips from `2024–25 INDUSTRY AVG` to `YOUR INPUT`.
 
-**Beat 3.** Edit *Monthly Bills* to **30000** — two workers at ₹10,000 plus about ₹10,000 of
-overheads. The app had assumed ₹48,000. **Month 1 turns positive here.** Note out loud that
-nobody was asked this: see 5.1.
-
-**Beat 4.** Edit *Realized Returns* to **3**. Lands on **25.1%** — your own hand
-calculation, reached independently by the model. Strongest moment in the demo.
-
-Beat 4 raises an amber *"Return Rate May Be Optimistic"*. **Do not avoid it — use it.** The
-app is comparing you with a 14% category average and asking you to justify 3%. The answer
-is that made-to-order candles are not returned the way fashion is.
+Both beats raise an amber *"Return Rate May Be Optimistic"*. **Do not avoid it —
+use it.** The app is comparing your 3% against a 14% category average and asking
+you to justify the gap. Made-to-order candles, paid for in advance, with no size
+to get wrong. Say that, and point out the app was right to ask.
 
 Also worth pointing at:
 
-- **GST slab 18%**, marked *"We worked this out"*. Click **12%** and back to **18%** to show
-  it is yours to correct.
-- **The 12-month table.** Month 1 is deliberately below the run rate. Hover the **(i)** on
-  *Orders Shipped*: 35%, 60%, 85%, full rate from month 4.
-- **Capacity.** 324 orders is 648 candles a month against 1,500 you can make. Volume is not
-  the constraint — acquisition is.
+- **GST slab 18%**, the only figure on the screen still marked *"We worked this
+  out"*. Click **12%** and back to **18%** to show it is yours to correct.
+- **The 12-month table.** Month 1 is deliberately below the run rate. Hover the
+  **(i)** on *Orders Shipped*: 35%, 60%, 85%, full rate from month 4.
+- **Capacity.** 324 orders is 648 candles a month against 1,500 you can make.
+  Volume is not the constraint — finding customers is.
 
 ---
 
 ## 4. "Same result whether I type it or answer it"
 
-Tested both ways against production. **17 of 18 fields come out identical** — category,
-geography, price, COGS, GST, COD share, packing limit, CAC, visitors, capital, discount,
-repeat share, channel, business type, sourcing, mode.
+**Now yes, for every field.** Tested both ways: **18 of 18 match.**
 
-The fields that **do not** converge are exactly the ones a launch plan is never asked:
-**return rate** and **monthly bills**. Typing "returns are minimal" in the opening line
-sets returns to 3%; answering through the questions leaves them at the 14% benchmark,
-because the question is a follow-up that only appears for a business already selling.
+The two that used to diverge were return rate and monthly bills, and they diverged
+for one reason — a launch plan was never asked either, so typing "returns are
+minimal" in the opening line set 3% while answering the questions left the 14%
+benchmark. Both are asked of everyone now, so both paths land in the same place.
 
-**For the demo:** use the short opening line and the 21 answers, then make returns and
-bills Beats 3 and 4. Repeatable, and both numbers are visibly yours.
+**For the demo:** use the short opening line and the 23 answers. Repeatable, and
+every figure on the screen is one you gave.
 
-**If you paste the whole brief anyway:** the app correctly extracts ten answers —
-category, geography, business type, channel, sourcing, COD share, returns,
-differentiation, AOV band, packing capacity — and asks the remaining eleven. The end state
-matches, except returns will already read 3%, so skip Beat 4.
+**If you paste the whole brief anyway:** the app extracts ten answers — category,
+geography, business type, channel, sourcing, COD share, returns, differentiation,
+AOV band, packing capacity — and asks the rest. Same end state.
 
 ---
 
@@ -126,32 +120,30 @@ matches, except returns will already read 3%, so skip Beat 4.
 
 All generic — gaps for any business, not candle-specific.
 
-### 5.1 A launch plan cannot state its fixed costs or its returns
+### 5.1 A launch plan could not state its fixed costs or its returns — **fixed**
 
-**The biggest gap, and this scenario walks straight into it.** Four questions are
-follow-ups of `already_selling` / `existing_expanding`:
+**Shipped.** This was the biggest gap and the demo walked straight into it. Four
+questions were follow-ups of `already_selling` / `existing_expanding`:
 
-| Question | What a launch plan gets instead |
-|---|---|
-| `s6_monthly_bills` — what you pay every month | **₹48,000 assumed** |
-| `s2_actual_returns` — returns out of 100 orders | **14% category benchmark** |
-| `s2_actual_marketing` — monthly ad spend | derived from CAC |
-| `s2_actual_orders` — orders a month | derived from traffic |
+| Question | What a launch plan used to get | Now |
+|---|---|---|
+| `s6_monthly_bills` — what you pay every month | ₹48,000 assumed | **asked of everyone** |
+| `s2_actual_returns` — returns out of 100 orders | 14% benchmark | **asked of everyone** |
+| `s2_actual_marketing` — monthly ad spend | derived from CAC | still gated, correctly |
+| `s2_actual_orders` — orders a month | derived from traffic | still gated, correctly |
 
-So a founder who knows they will pay **two workers ₹10,000 each** has nowhere to say it.
-The ₹20,000 goes in only by editing the Understanding screen afterwards — which is Beat 3,
-and it moves month 1 from a loss to a profit. A number that decides whether month 1 is
-positive should not be reachable only by someone who thinks to go and edit it.
+The distinction that decided it: orders shipped and ad spend are **measurements** a
+month of trading produced, and a founder with no shop cannot count them. Rent and
+wages are a **decision already made**, and whether a made-to-order product comes
+back is a **property of the product**. Only measurements belong behind a trading
+stage.
 
-Ask the first two of these of **everyone**, worded for both stages:
+Both now say so when nobody answers: pick *"Not sure"* and the benchmark stays,
+but the screen marks it ours rather than yours. That was broken for these two
+fields regardless of stage — a pure benchmark wore `YOUR INPUT`.
 
-> **What will you pay every month whether you sell anything or not?**
-> Rent, salaries, software, utilities. Numeric, currency, 0 allowed.
-
-> **Out of every 100 orders, how many do you expect to come back?**
-> Under 5 · About 5 to 10 · About 10 to 20 · About 20 to 35 · More than 35 · Not sure
-
-Both are already wired to the engine. This is a trigger change, not engine work.
+Worth ~₹45,000 a month on this scenario, and it moves month 1 from a loss to a
+profit before anyone edits anything.
 
 ### 5.2 What it costs to get one order to the customer
 
@@ -225,100 +217,103 @@ Generic: it applies to any maker, baker, printer or assembler.
 
 ---
 
-**B:** Most people validate a business idea with a spreadsheet, and the spreadsheet agrees
-with whatever they already believed. We wanted to see what happens when the model argues
-back. Aditya will type in an idea. We will not touch a spreadsheet at all.
+**B:** Most people validate a business idea with a spreadsheet, and the spreadsheet
+agrees with whatever they already believed. We wanted to see what happens when the
+model argues back. Aditya will type in an idea. We will not touch a spreadsheet at
+all.
 
-**A:** *(types)* "I want to open a luxury candle business, selling online on Instagram and
-also setting up offline stalls, and engaging with leads to take orders."
+**A:** *(types)* "I want to open a luxury candle business, selling online on
+Instagram and also setting up offline stalls, and engaging with leads to take
+orders."
 
-**B:** That is all it gets — no numbers. From here it asks about twenty questions, and
-watch that it never asks anything it can work out for itself.
+**B:** That is all it gets — no numbers. Watch what it does and does not ask,
+because that turns out to be the whole story.
 
-**A:** *(answers 1–7)* Just an idea. Home décor. Pan-India. Hardly any COD, we take payment
-up front. Direct selling, own manufacturing, Instagram and WhatsApp.
+**A:** *(answers the first few)* Just an idea. Hardly any COD, we take payment up
+front. Pre-orders from a waitlist.
 
-**B:** Those seven have already set the delivery cost, the payment-gateway fee and the
-return risk. Notice it never asked which GST slab a candle falls under. It knows —
-eighteen percent — and we will come back to that.
+**B:** Notice it has not asked the category or the channel. It read "candles" and
+"Instagram" out of that sentence and did not ask us to say it twice. It also never
+asks which GST slab a candle falls under — it knows, eighteen percent, and we will
+come back to that.
 
-**A:** *(answers 8–13)* Pre-orders. Medium market. Interviewed about a dozen people. Repeat
-every three to six months. Personalisation. Emerging market.
+**A:** Now it is asking how many orders come back. *(picks "Under 5")*
+
+**B:** Hold on that one, because a week ago it would not have asked us at all. That
+question used to appear only for a business already trading, so a plan like ours was
+handed the home-décor average — fourteen percent returns — and shown it as though we
+had said it. For candles made to order and paid for in advance, fourteen percent is
+not conservative, it is wrong.
+
+**A:** *(answers the middle block)* Medium market. Interviewed about a dozen people.
+Repeat every three to six months. Personalisation. Emerging market.
 
 **B:** Now the money.
 
-**A:** Twelve hundred rupees an order. Margin between fifty-five and seventy-five percent.
+**A:** Twelve hundred rupees an order. Margin between fifty-five and seventy-five
+percent.
 
-**B:** A candle sells at six hundred and people buy two. Materials are forty-nine rupees —
-wax, fragrance, colour, decoration — and the luxury box is a hundred on top. A hundred and
-forty-nine a candle, so two hundred and ninety-eight an order. The box costs twice
-everything inside it, which is why we are not claiming a seventy-five percent margin.
+**B:** A candle sells at six hundred and people buy two. Materials are forty-nine
+rupees — wax, fragrance, colour, decoration — and the luxury box is a hundred on
+top. A hundred and forty-nine a candle, so two hundred and ninety-eight an order.
+The box costs twice everything inside it, which is why we are not claiming
+seventy-five percent.
 
-**A:** *(answers 17–21)* No discounts. Twenty-five to fifty orders a day. A little paid.
-Three lakh available, eighty thousand on setup.
+**A:** *(continues)* No discounts. Twenty-five to fifty orders a day. A little
+paid. Eighty thousand on setup. And the last one — what will we pay every month,
+whatever we sell. *(types 30000)*
 
-**B:** That is the whole interview. Open what it understood.
+**B:** Two workers at ten thousand each, plus about ten thousand of overheads. That
+question was the other one gated behind "already selling", so until last week a
+founder who knew they were hiring two people had nowhere to put it and the app
+assumed forty-eight thousand. The difference between those two numbers is whether
+month one reads as a profit or a loss.
 
-**A:** *(opens Our Understanding)*
+**A:** *(opens Our Understanding)* Seventy-nine thousand a month, and month one is
+already positive.
 
-**B:** Thirty-five thousand a month, and month one is a loss. That is the honest starting
-point, and there are three things wrong with it that only we can fix. First, the GST slab —
-it says *"we worked this out."* The app read the category and the price and chose eighteen
-percent, and it tells you it did. Aditya, change it.
+**B:** And look at what is marked as ours rather than theirs. One thing: the GST
+slab. Everything else on this screen, we said. Aditya, change the slab.
 
 **A:** *(clicks 12%, then back to 18%)*
 
-**B:** The badge vanished the moment he touched it. It stopped being ours and became his.
-Now, the app has guessed our product cost at three hundred and fifty-six rupees, because a
-band is a band. We know it exactly.
+**B:** The badge vanished the moment he touched it. It stopped being ours and became
+his. There is one figure left that the app guessed, and it is product cost — two
+hundred and ninety-eight is what we know, three hundred and fifty-six is what a
+margin band gives you.
 
 **A:** *(edits Landed Cost per Unit to 298)*
 
-**B:** Thirty-five thousand to fifty-two. Second — and this one matters more — the app has
-assumed our monthly bills at forty-eight thousand. We employ two people at ten thousand
-each, plus about ten thousand of overheads.
-
-**A:** *(edits Monthly Bills to 30000)*
-
-**B:** Seventy thousand a month, and look at month one: it has just gone from a loss to a
-profit. Here is the thing — **the app never asked us that question.** It only asks a
-business that is already trading what its bills are. A founder who did not think to come
-and edit this would be shown a loss that is not real. That is the first change we would
-make to the product.
-
-**A:** One more. *(edits Realized Returns to 3)*
-
-**B:** Candles made to order are not returned the way fashion is. Three percent instead of
-fourteen.
-
-**A:** Ninety-seven thousand a month.
-
-**B:** Twenty-five point one percent net margin. Aditya calculated twenty-five percent by
-hand before we built any of this, and the model got there on its own from the questions. I
-would rather show you that than a number we tuned.
+**B:** Ninety-seven thousand four hundred and seventy-three. Twenty-five point one
+percent net margin. Aditya worked out twenty-five percent by hand before we built
+any of this, and the model got there on its own. I would rather show you that than a
+number we tuned.
 
 **A:** And it is pushing back. *(points at the amber alert)*
 
-**B:** *"Return rate may be optimistic."* It is comparing us with a fourteen percent
-category average and asking us to justify three. We think we can — made to order, paid in
-advance, no size to get wrong — but the app is right to ask, and that is the point of it.
+**B:** *"Return rate may be optimistic."* It is comparing our three percent with a
+fourteen percent category average and asking us to justify it. We think we can —
+made to order, paid in advance, no size to get wrong — but the app is right to ask,
+and that is the point of it. At the fourteen percent benchmark this business still
+clears seventy thousand a month, so nothing here depends on winning that argument.
 
 **A:** *(opens Profit Forecast, scrolls to the 12-month table)*
 
-**B:** Last thing. Month one is fourteen thousand, not ninety-seven. Hover the Orders
-Shipped row.
+**B:** Last thing. Month one is fourteen thousand, not ninety-seven. Hover the
+Orders Shipped row.
 
 **A:** *(hovers the (i))*
 
-**B:** A shop that opens on the first of the month does not sell at full rate on the first
-day. Thirty-five percent, sixty, eighty-five, full from month four. The model would be
-lying if month one matched month twelve.
+**B:** A shop that opens on the first of the month does not sell at full rate on the
+first day. Thirty-five percent, sixty, eighty-five, full from month four. The model
+would be lying if month one matched month twelve.
 
-**B:** One point four million over twelve months, breakeven at seventy-seven orders out of
-three hundred and twenty-four, and six hundred and forty-eight candles a month against
-fifteen hundred we can make — so what limits this business is finding customers, not making
-candles. The honest gap: the two workers are in the model and Aditya's own time is not.
-That is the second change we would make.
+**B:** One point four million over twelve months, breakeven at seventy-seven orders
+out of three hundred and twenty-four, and six hundred and forty-eight candles a
+month against fifteen hundred we can make — so what limits this business is finding
+customers, not making candles. The honest gap, before anyone asks: the two workers
+are in the model and Aditya's own time is not. That is the next question we want it
+to ask.
 
 ---
 
@@ -328,7 +323,8 @@ That is the second change we would make.
 |---|---|
 | "Why is a candle home décor?" | Nearest benchmark bucket. The heading says *home décor & furniture*, not "candles" — the app is explicit about which averages it borrowed, and the category is editable. |
 | "Three percent returns is convenient." | The app flags it too. Made to order, paid in advance, no size to get wrong. At the 14% benchmark it still clears ₹70,107 a month — the business does not depend on that number. |
-| "Where is your own salary?" | Not in the model, and we know it. The two employees are. It is the second change we would make. |
-| "What if the market is crowded?" | Switch question 13 to *Fragmented*: acquisition cost goes ₹488 → ₹610 and it stays profitable. |
-| "What if you spend more on ads?" | Then it gets worse, not better — at half-paid traffic the margin drops to about 15%. This business grows on word of mouth and stalls. |
-| "Can it be wrong?" | Yes, and it says where. Everything marked *we assumed this* or *our guess* is a benchmark, and hovering tells you which. |
+| "Where is your own salary?" | Not in the model, and we know it. The two employees are. It is the next question we would add. |
+| "What if the market is crowded?" | Switch question 14 to *Fragmented*: acquisition cost goes ₹488 → ₹610 and it stays profitable. |
+| "What if you spend more on ads?" | It gets worse, not better — at half-paid traffic the margin falls to about 15%. This business grows on word of mouth and stalls. |
+| "Did you change the product for this demo?" | Yes, and that is the interesting part — we found two questions the app only asked businesses already trading, and shipped the fix. Both paths now give identical numbers. |
+| "Can it be wrong?" | Yes, and it says where. Anything marked *we assumed this* or *our guess* is a benchmark, and hovering tells you which. |
