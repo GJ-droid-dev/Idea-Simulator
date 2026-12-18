@@ -129,21 +129,28 @@ def test_the_share_is_clamped_inside_the_engine():
 # --- how it reaches a real forecast ---------------------------------------
 
 
-def test_a_launch_plan_pays_full_cac_but_the_market_column_does_not():
-    """A plan on paper has no customers to re-sell to; an established store does."""
+def test_a_launch_plan_is_not_denied_what_the_market_column_is_given():
+    """The founder's own column used to be forced to zero repeat buyers while
+    the market column beside it was given the category's rate, so a launch plan
+    was judged against a benchmark on terms it was not allowed to have.
+
+    Nobody here has said how often customers buy, so the category's rate stands
+    in for both - and, being a figure nobody gave, it is marked as ours.
+    """
     twin, _ = build_twin_from_state(
         answers={}, extracted_text={}, base_twin=None, mode_override=BusinessMode.NEW_IDEA
     )
-    assert twin.repeat_order_share == 0.0
-
-    from app.engine.calculator import run_full_simulation
-
-    result = run_full_simulation(twin)
     bench_share = benchmark_service.get_benchmarks(twin.category, twin.currency.value)[
         "repeat_order_share"
     ]
     assert bench_share > 0
-    assert result.baseline.repeat_orders == 0
+    assert twin.repeat_order_share == bench_share
+    assert "repeat_order_share" in twin.assumed_fields
+
+    from app.engine.calculator import run_full_simulation
+
+    result = run_full_simulation(twin)
+    assert result.baseline.repeat_orders > 0
     assert result.market_average.repeat_orders > 0
 
 

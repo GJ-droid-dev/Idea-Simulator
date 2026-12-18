@@ -686,10 +686,17 @@ def build_twin_from_state(
         if isinstance(stated_frequency, str)
         else None
     )
-    if mode != BusinessMode.RUNNING_BUSINESS:
-        repeat_share = 0.0
-        repeat_share_is_assumed = False
-    elif frequency_share is not None:
+    # A launch plan used to be forced to 0 here, on the reasoning that a plan on
+    # paper has nobody to re-sell to. True of its first month - and the 12-month
+    # projection still holds month 1 at zero for exactly that reason - but this
+    # field feeds the single steady-state month, which runs at the FULL order
+    # rate the founder described, i.e. month 4 and beyond. Forcing it to zero
+    # put month 1's behaviour on month 4's volume, so the cash-leak card told a
+    # founder who had said customers return that "all 324 orders are first
+    # orders, because nobody comes back" while the table beside it showed 64 of
+    # those same 324 as repeat buyers. It also handed the market-average column
+    # repeat buyers the founder's own column was denied.
+    if frequency_share is not None:
         repeat_share = frequency_share
         repeat_share_is_assumed = False
     elif fulfillment_model in ("monthly", "quarterly", "annual"):
@@ -921,13 +928,28 @@ def build_twin_from_state(
         carried_cash = base_twin.starting_cash
     starting_cash = _safe_float(extracted_text.get("starting_cash"), carried_cash)
 
-    def _auto_name(cat: str, m: BusinessMode) -> str:
-        return f"{cat} {'Launch Plan' if m == BusinessMode.NEW_IDEA else 'Store'}"
+    # The name slot used to be filled with the benchmark key - "Home Launch Plan"
+    # for a candle maker - which reads like a product nobody got round to naming.
+    # Nothing here is a name a founder gave us, so it should stop pretending to
+    # be one: the description underneath says what the business is, and the field
+    # stays editable for whoever wants to name it properly.
+    def _auto_name(m: BusinessMode) -> str:
+        return "Your launch plan" if m == BusinessMode.NEW_IDEA else "Your store"
+
+    def _is_auto_name(name: str, cat: str, m: BusinessMode) -> bool:
+        """True when nobody typed this name.
+
+        Twins saved before the wording changed carry the old category-keyed form.
+        A founder did not type those either, so they have to keep following the
+        category and the mode rather than freezing as if they were chosen.
+        """
+        legacy = f"{cat} {'Launch Plan' if m == BusinessMode.NEW_IDEA else 'Store'}"
+        return name in (_auto_name(m), legacy)
 
     if base_twin is None:
-        venture_name = _auto_name(category, mode)
-    elif base_twin.venture_name == _auto_name(base_twin.category, base_twin.mode):
-        venture_name = _auto_name(category, mode)
+        venture_name = _auto_name(mode)
+    elif _is_auto_name(base_twin.venture_name, base_twin.category, base_twin.mode):
+        venture_name = _auto_name(mode)
     else:
         venture_name = base_twin.venture_name
 

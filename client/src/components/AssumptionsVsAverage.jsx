@@ -1,6 +1,7 @@
 import React from 'react';
 import { fmtMoney } from '../api';
 import FieldHelp from './FieldHelp';
+import { categoryLabel } from '../utils/categoryLabel';
 
 /**
  * Your figure, beside the category average it is being judged against.
@@ -17,27 +18,8 @@ import FieldHelp from './FieldHelp';
  * tells a founder nothing, and the chip above already says where it came from.
  */
 
-// The twin carries the category's key ("Home"), while the question that set it
-// offered a fuller name ("Home decor & furniture"). A founder selling candles
-// who picked the nearest option is entitled to see which bucket that was, not a
-// one-word version of it that reads like a claim about what they sell.
-const CATEGORY_LABELS = {
-  Apparel: 'fashion & apparel',
-  Beauty: 'beauty & personal care',
-  Food: 'food & grocery',
-  Electronics: 'electronics & gadgets',
-  Home: 'home decor & furniture',
-  Health: 'health & wellness',
-  Pet: 'pet products',
-  Handicrafts: 'handmade & handicrafts',
-  Digital: 'digital products',
-  Other: 'general retail',
-  General: 'general retail',
-};
-
-function categoryLabel(key) {
-  return CATEGORY_LABELS[key] || String(key || 'general retail').toLowerCase();
-}
+// The category's readable name comes from one place now - this screen says it
+// mid-sentence, the summary panel uses it as a field's value.
 
 const ROWS = [
   {
