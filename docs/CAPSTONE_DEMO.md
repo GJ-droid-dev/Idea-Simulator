@@ -46,7 +46,8 @@ if you paste it all in.
 | 20 | How do customers find you? | **A little paid** |
 | 21 | One-off setup spend? | **80000** |
 | 22 | What will you pay every month? | **30000** |
-| 23 | Money available right now? | **300000** |
+| 23 | What do you pay yourself each month? | **0** |
+| 24 | Money available right now? | **300000** |
 
 **Why these are defensible, if challenged**
 
@@ -171,17 +172,32 @@ shows *Inventory Cover* as a number but never asks the question behind it.
 > **Do you make or buy each order after it comes in, or sell from stock you already hold?**
 > Made or bought after the order · Some stock, topped up · Held in stock before selling
 
-### 5.5 Whether the founder's own time is costed
+### 5.5 Whether the founder's own time is costed — **shipped**
 
-5.1 covers paying *other people*. Nothing asks whether the founder pays **themselves**, and
-for a business run from home that is usually the largest uncosted input. Here two workers
-are in the model and the founder's own hours are not.
+Nothing asked this at any stage. 5.1 covers paying *other people*; this is the
+founder themselves, and for a business run from home it is usually the largest
+uncosted input. This scenario had two workers in the model and ~300 candles a
+month of hand-pouring at zero.
 
-> **Do you take a salary from this business yourself?**
-> Numeric, currency, 0 allowed — and if 0, say so on screen rather than silently.
+> **How much do you pay yourself each month out of this business?**
+> Numeric, currency, **0 allowed** — and 0 is the common answer.
 
-The honest version is that a profit figure with no owner's wage in it is a different number
-from one with it, and the screen should say which it is showing.
+It folds into monthly bills rather than becoming a cost of its own, so the engine
+keeps one bills term and the screen keeps one number to edit. The bills question
+is worded to exclude it (*"but not your own pay, which is the next question"*) so
+the two cannot be counted twice.
+
+The point is not the arithmetic, it is that the screen now **says which number it
+is showing**, under Monthly Bills:
+
+- *Includes ₹25,000 a month for you.*
+- *Nothing in here for your own time, so the profit below is before paying
+  yourself.*
+
+**For the demo, answer 0.** The headline stays ₹97,473 and the app volunteers the
+caveat for you — which is far better than being asked about it. Answering ₹25,000
+instead gives ₹72,473 a month, still comfortably profitable, if you would rather
+show a fully costed business.
 
 ### 5.6 Let a founder who knows their cost give it
 
@@ -311,9 +327,16 @@ would be lying if month one matched month twelve.
 **B:** One point four million over twelve months, breakeven at seventy-seven orders
 out of three hundred and twenty-four, and six hundred and forty-eight candles a
 month against fifteen hundred we can make — so what limits this business is finding
-customers, not making candles. The honest gap, before anyone asks: the two workers
-are in the model and Aditya's own time is not. That is the next question we want it
-to ask.
+customers, not making candles.
+
+**A:** One last thing, and it is my favourite. *(points under Monthly Bills)*
+
+**B:** *"Nothing in here for your own time, so the profit below is before paying
+yourself."* We put the two workers in. Aditya's own hours are not costed, and the
+app says so without being asked. A week ago it did not ask that question at all,
+and a profit figure with no owner's wage in it looked exactly like one with it.
+If you take one thing from this, take that — the number is only worth what it
+tells you about its own gaps.
 
 ---
 
@@ -323,7 +346,7 @@ to ask.
 |---|---|
 | "Why is a candle home décor?" | Nearest benchmark bucket. The heading says *home décor & furniture*, not "candles" — the app is explicit about which averages it borrowed, and the category is editable. |
 | "Three percent returns is convenient." | The app flags it too. Made to order, paid in advance, no size to get wrong. At the 14% benchmark it still clears ₹70,107 a month — the business does not depend on that number. |
-| "Where is your own salary?" | Not in the model, and we know it. The two employees are. It is the next question we would add. |
+| "Where is your own salary?" | Zero in this run, and the screen says so under Monthly Bills. Put ₹25,000 in and it still clears ₹72,473 a month. |
 | "What if the market is crowded?" | Switch question 14 to *Fragmented*: acquisition cost goes ₹488 → ₹610 and it stays profitable. |
 | "What if you spend more on ads?" | It gets worse, not better — at half-paid traffic the margin falls to about 15%. This business grows on word of mouth and stalls. |
 | "Did you change the product for this demo?" | Yes, and that is the interesting part — we found two questions the app only asked businesses already trading, and shipped the fix. Both paths now give identical numbers. |
